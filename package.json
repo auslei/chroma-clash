@@ -1,0 +1,10 @@
+{
+  "name": "chroma-clash",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A flashy pixel-art rune-matching roguelike.",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node tests/engine.test.cjs"
+  }
+}

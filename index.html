@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0820">
+  <meta name="description" content="Chroma Clash is a flashy pixel-art rune-matching roguelike. Swap runes to attack, ward, heal and charge — then watch the monster solve its own rune board against you.">
+  <title>Chroma Clash — Match the Light. Break the Dark.</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="is-title">
+
+  <!-- Ambient layers -->
+  <canvas id="star-canvas" aria-hidden="true"></canvas>
+  <div class="bg-scene" aria-hidden="true">
+    <div class="bg-moon"></div>
+    <div class="bg-mountains bg-mountains--back"></div>
+    <div class="bg-mountains bg-mountains--front"></div>
+    <div class="bg-grid"></div>
+  </div>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- Title screen -->
+  <section id="title-screen" class="title-screen" aria-labelledby="title-logo">
+    <div class="title-glow" aria-hidden="true"></div>
+    <div class="title-stars" id="title-stars" aria-hidden="true"></div>
+
+    <div class="title-inner">
+      <aside class="title-side" aria-hidden="true">
+        <div class="title-portal"><span id="title-hero"></span></div>
+        <span class="title-side-label">THE WAYFARER</span>
+      </aside>
+
+      <div class="title-center">
+        <div class="title-runes" id="title-runes" aria-hidden="true"></div>
+        <p class="title-overline">A PIXEL RUNE-MATCHING ROGUELIKE</p>
+        <h1 class="logo-big" id="title-logo">
+          <span class="logo-chroma">CHROMA</span>
+          <span class="logo-clash">CLASH</span>
+        </h1>
+        <p class="title-tagline">MATCH THE LIGHT. BREAK THE DARK.</p>
+
+        <div class="title-actions">
+          <button type="button" id="title-primary" class="btn btn-primary btn-xl">
+            <span id="title-primary-label">ENTER THE RIFT</span>
+            <span aria-hidden="true">▶</span>
+          </button>
+          <div class="title-actions-row">
+            <button type="button" id="title-rules" class="btn btn-ghost">HOW TO PLAY</button>
+            <button type="button" id="title-new" class="btn btn-ghost" hidden>NEW RUN</button>
+          </div>
+        </div>
+
+        <p class="title-best" id="title-best">BEST RIFT <span>00</span></p>
+      </div>
+
+      <aside class="title-side" aria-hidden="true">
+        <div class="title-portal title-portal--enemy"><span id="title-enemy"></span></div>
+        <span class="title-side-label">THE RIFT</span>
+      </aside>
+    </div>
+
+    <footer class="title-footer" aria-label="Game features">
+      <span>DUELING 6 × 7 BOARDS</span>
+      <span>4 COLOURED RUNES</span>
+      <span>ENDLESS RIFTS</span>
+    </footer>
+    <p class="title-hint">MOUSE · TOUCH · KEYBOARD</p>
+  </section>
+
+  <!-- Game -->
+  <div id="app" class="app" inert aria-hidden="true">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" id="brand-mark" aria-hidden="true"></span>
+        <div class="brand-text">
+          <span class="brand-title">CHROMA <em>CLASH</em></span>
+          <span class="brand-sub">RUNE-MATCH ROGUELIKE</span>
+        </div>
+      </div>
+
+      <div class="topbar-center" aria-live="polite">
+        <span class="ribbon-dot" aria-hidden="true"></span>
+        <span id="top-stage">RIFT 01 · WILD</span>
+        <span class="topbar-best">BEST <b id="top-best">00</b></span>
+      </div>
+
+      <nav class="topbar-actions" aria-label="Game menu">
+        <button type="button" class="btn btn-top" id="btn-rules" aria-label="How to play" title="How to play">
+          <span class="label-long">RULES</span><span class="label-short" aria-hidden="true">?</span>
+        </button>
+        <button type="button" class="btn btn-top" id="btn-sound" aria-label="Toggle sound" title="Toggle sound">
+          <span class="label-long" id="sound-label">SOUND ON</span>
+          <span class="label-short" id="sound-label-short" aria-hidden="true">SFX</span>
+        </button>
+        <button type="button" class="btn btn-top" id="btn-new" aria-label="Start a new run" title="Start a new run">
+          <span class="label-long">NEW RUN</span><span class="label-short" aria-hidden="true">NEW</span>
+        </button>
+      </nav>
+    </header>
+
+    <main class="game-grid">
+      <section class="enemy-col" aria-label="Enemy">
+        <article class="panel enemy-panel" id="enemy-panel">
+          <div class="enemy-heading">
+            <div>
+              <span class="eyebrow" id="enemy-eyebrow">RIFT 01 · WILD</span>
+              <h2 id="enemy-name">GLOOM SLIME</h2>
+            </div>
+            <span class="boss-chip" id="boss-chip" hidden>BOSS</span>
+          </div>
+          <p class="enemy-flavor" id="enemy-flavor">It jiggles with ill intent.</p>
+
+          <div class="enemy-portrait" id="enemy-portrait">
+            <div class="portal" aria-hidden="true">
+              <span class="portal-ring"></span>
+              <span class="portal-core"></span>
+            </div>
+            <span class="rune-spark rune-spark--1" aria-hidden="true"></span>
+            <span class="rune-spark rune-spark--2" aria-hidden="true"></span>
+            <span class="rune-spark rune-spark--3" aria-hidden="true"></span>
+            <div class="enemy-sprite" id="enemy-sprite" aria-hidden="true"></div>
+            <span class="enemy-ground" aria-hidden="true"></span>
+          </div>
+
+          <div class="hp-block">
+            <div class="hp-label">
+              <span class="hp-name"><i class="mini-gem mini-gem--red" aria-hidden="true"></i> ENEMY HP</span>
+              <span class="hp-value" id="enemy-hp-text">100 / 100</span>
+            </div>
+            <div class="hp-track hp-track--enemy" id="enemy-hp-track" role="progressbar" aria-label="Enemy health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <div class="hp-fill" id="enemy-hp-fill"></div>
+              <div class="hp-ticks" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <div class="stat-strip enemy-stat-strip">
+            <div class="stat">
+              <span class="stat-label">RED BASE</span>
+              <strong id="enemy-stat-attack">10</strong>
+            </div>
+            <div class="stat stat--enemy-charge">
+              <span class="stat-label">CHARGE</span>
+              <strong id="enemy-stat-charge">—</strong>
+            </div>
+            <div class="stat stat--enemy-ward">
+              <span class="stat-label">WARD</span>
+              <strong id="enemy-stat-ward">—</strong>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel enemy-puzzle-panel" id="enemy-puzzle-panel" aria-label="Monster rune puzzle">
+          <div class="enemy-puzzle-head">
+            <div>
+              <span class="eyebrow" id="enemy-board-eyebrow">MONSTER'S PUZZLE</span>
+              <strong id="enemy-board-title">WAITING FOR ITS TURN</strong>
+            </div>
+            <span class="enemy-board-live" id="enemy-board-live"><i aria-hidden="true"></i><span id="enemy-board-live-label">QUEUED</span></span>
+          </div>
+          <div class="enemy-board-shell">
+            <div class="board board--enemy" id="enemy-board" role="img" aria-label="Monster's 6 by 7 rune board"></div>
+          </div>
+          <p class="enemy-puzzle-note" id="enemy-puzzle-note">When your runes settle, it swaps on this board and triggers the same four effects.</p>
+        </article>
+
+        <article class="panel log-panel" aria-label="Battle log">
+          <div class="log-heading">
+            <span class="eyebrow">RIFT LOG</span>
+            <span class="log-live"><i aria-hidden="true"></i> LIVE</span>
+          </div>
+          <ul class="combat-log" id="combat-log" aria-live="polite"></ul>
+        </article>
+      </section>
+
+      <section class="board-col" aria-label="Rune board">
+        <div class="turn-bar" id="turn-bar" data-phase="idle">
+          <div class="turn-main">
+            <span class="turn-dot" aria-hidden="true"></span>
+            <strong id="turn-title">YOUR TURN</strong>
+            <span class="turn-sub" id="turn-sub">MAKE A MATCH</span>
+          </div>
+          <div class="chain-meter" id="chain-meter" hidden>CHAIN <b>×2</b></div>
+        </div>
+
+        <div class="board-frame" id="board-frame">
+          <div class="board-topline" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+          <div class="board" id="board" role="group" aria-label="6 by 7 rune board. Select two adjacent runes to swap them."></div>
+        </div>
+
+        <p class="board-hint" id="board-hint">
+          <span class="hint-key">SWAP</span>
+          <span>TAP TWO NEIGHBORS OR SWIPE · DEAD SWAPS ARE FREE</span>
+        </p>
+      </section>
+
+      <section class="player-col">
+        <article class="panel player-panel" id="player-panel">
+          <div class="player-identity">
+            <span class="hero-badge" id="player-sprite" aria-hidden="true"></span>
+            <div class="player-name">
+              <span class="eyebrow">THE WAYFARER</span>
+              <h2>YOU</h2>
+            </div>
+            <span class="level-chip" id="level-chip">RIFT 01</span>
+          </div>
+
+          <div class="hp-block">
+            <div class="hp-label">
+              <span class="hp-name"><i class="mini-gem mini-gem--green" aria-hidden="true"></i> YOUR HP</span>
+              <span class="hp-value" id="player-hp-text">100 / 100</span>
+            </div>
+            <div class="hp-track hp-track--player" id="player-hp-track" role="progressbar" aria-label="Your health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <div class="hp-fill" id="player-hp-fill"></div>
+              <div class="hp-ticks" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <div class="stat-strip player-stat-strip">
+            <div class="stat">
+              <span class="stat-label">BASE ATK</span>
+              <strong id="stat-attack">15</strong>
+            </div>
+            <div class="stat">
+              <span class="stat-label">XP BANK</span>
+              <strong id="stat-xp" class="stat-xp">0</strong>
+            </div>
+            <div class="stat stat--charge">
+              <span class="stat-label" title="Sun Charge">CHARGE</span>
+              <strong id="stat-charge">—</strong>
+            </div>
+            <div class="stat stat--ward">
+              <span class="stat-label">WARD</span>
+              <strong id="stat-ward">—</strong>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel codex-panel" id="codex-panel">
+          <div class="codex-head">
+            <span class="eyebrow">RUNE CODEX</span>
+            <span class="codex-tip">LONGER CHAINS · BIGGER EFFECTS</span>
+          </div>
+          <div class="codex-scale" aria-hidden="true">
+            <span>3 RUNES</span><span>4 RUNES</span><span>5 RUNES</span><span>6 RUNES</span><span>7 RUNES</span>
+          </div>
+          <div class="codex-rows" id="codex-rows"></div>
+          <p class="codex-footnote"><b>HOW A TURN WORKS</b> You swap → your runes settle → the monster swaps on its own board. Both sides use the same effects. Yellow fires first; wards wait for the next incoming red match.</p>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- Transient effects above the board, below modals. -->
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+  <div id="fx-layer" aria-hidden="true">
+    <div class="callout" id="callout"></div>
+  </div>
+  <div id="flash-layer" aria-hidden="true"></div>
+
+  <!-- Modal layer -->
+  <div id="modal-layer" class="modal-layer" hidden>
+    <!-- Victory + training camp -->
+    <section class="modal-card training-card" id="training-modal" role="dialog" aria-modal="true" aria-labelledby="training-title" hidden>
+      <span class="eyebrow" id="training-eyebrow">RIFT 01 CLEARED</span>
+      <h2 id="training-title">CLAIM YOUR SPOILS</h2>
+      <p class="training-sub" id="training-sub">The rift falls silent. Your spoils: <strong>+100 XP</strong>.</p>
+
+      <div class="training-top">
+        <div class="xp-bank">
+          <span>XP TO SPEND</span>
+          <strong id="training-xp">100</strong>
+        </div>
+        <div class="training-current">
+          <span>BASE ATK <b id="training-atk">15</b></span>
+          <span>MAX HP <b id="training-hp">100</b></span>
+          <span>TOTAL FALLEN <b id="training-fallen">1</b></span>
+        </div>
+      </div>
+
+      <div class="upgrade-grid">
+        <button type="button" class="upgrade-card upgrade-card--atk" id="upgrade-atk" data-upgrade="atk">
+          <span class="upgrade-icon" id="upgrade-atk-icon" aria-hidden="true"></span>
+          <span class="upgrade-info">
+            <span class="upgrade-kicker">FORGE THE FANG</span>
+            <strong>ATTACK <ins>+30</ins></strong>
+            <span class="upgrade-desc" id="upgrade-atk-desc">Red 3-match: 15 → 45</span>
+            <span class="upgrade-rank" id="upgrade-atk-rank">RANK 0 → 1</span>
+          </span>
+          <span class="upgrade-cost" id="upgrade-atk-cost"><b>20</b> XP</span>
+        </button>
+
+        <button type="button" class="upgrade-card upgrade-card--hp" id="upgrade-hp" data-upgrade="hp">
+          <span class="upgrade-icon" id="upgrade-hp-icon" aria-hidden="true"></span>
+          <span class="upgrade-info">
+            <span class="upgrade-kicker">TEMPER THE HEART</span>
+            <strong>VITALITY <ins>+50</ins></strong>
+            <span class="upgrade-desc" id="upgrade-hp-desc">Max HP: 100 → 150</span>
+            <span class="upgrade-rank" id="upgrade-hp-rank">RANK 0 → 1</span>
+          </span>
+          <span class="upgrade-cost" id="upgrade-hp-cost"><b>20</b> XP</span>
+        </button>
+      </div>
+
+      <div class="next-rift" id="next-rift">
+        <div class="next-rift-head">
+          <span class="eyebrow">NEXT THROUGH THE GATE</span>
+          <strong id="next-enemy-name">CINDER BAT</strong>
+        </div>
+        <div class="next-enemy-chips">
+          <span>HP <b id="next-enemy-hp">150</b></span>
+          <span>RED ATK <b id="next-enemy-atk">15</b></span>
+          <span class="danger-chip">+50% BOTH</span>
+        </div>
+        <span class="next-enemy-sprite" id="next-enemy-sprite" aria-hidden="true"></span>
+      </div>
+
+      <p class="training-note">Unspent XP carries over. Camp restores you to full HP before the next rift.</p>
+
+      <button type="button" class="btn btn-primary btn-wide" id="next-rift-btn" data-autofocus>
+        FACE THE NEXT RIFT <span aria-hidden="true">▶</span>
+      </button>
+    </section>
+
+    <!-- Defeat -->
+    <section class="modal-card defeat-card" id="defeat-modal" role="dialog" aria-modal="true" aria-labelledby="defeat-title" hidden>
+      <span class="eyebrow" id="defeat-eyebrow">RIFT 01</span>
+      <h2 id="defeat-title">THE LIGHT GUTTERS</h2>
+      <div class="defeat-art" id="defeat-art" aria-hidden="true"></div>
+      <p class="defeat-sub">Not every wayfarer survives the first telling. The gate remembers your name.</p>
+
+      <div class="defeat-stats">
+        <div><span>FELL AT</span><strong id="defeat-stage">RIFT 01</strong></div>
+        <div><span>BEST RIFT</span><strong id="defeat-best">RIFT 01</strong></div>
+        <div><span>ENEMIES FELLED</span><strong id="defeat-fallen">0</strong></div>
+      </div>
+
+      <p class="defeat-tip"><b>WAYFARER'S TIP</b> <span id="defeat-tip-text">A 5+ yellow charge followed by a 5+ red match can end a fight in a single blow.</span></p>
+
+      <div class="defeat-actions">
+        <button type="button" class="btn btn-primary" id="retry-btn" data-autofocus>RETRY RIFT</button>
+        <button type="button" class="btn btn-ghost" id="defeat-new-btn">NEW RUN</button>
+      </div>
+    </section>
+
+    <!-- Rules / onboarding -->
+    <section class="modal-card rules-card" id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-title" hidden>
+      <button type="button" class="modal-x" id="rules-close" aria-label="Close rules">×</button>
+      <span class="eyebrow" id="rules-eyebrow">FIELD GUIDE</span>
+      <h2 id="rules-title">HOW TO PLAY</h2>
+      <div id="rules-body"></div>
+      <div class="rules-cta-wrap">
+        <button type="button" class="btn btn-primary btn-wide" id="rules-cta" data-autofocus>BACK TO BATTLE</button>
+      </div>
+    </section>
+
+    <!-- Confirm -->
+    <section class="modal-card confirm-card" id="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" hidden>
+      <span class="eyebrow">ABANDON RUN?</span>
+      <h2 id="confirm-title">START A NEW RUN?</h2>
+      <p id="confirm-body">This erases your current run, XP and training. Your best rift record stays safe.</p>
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-ghost" id="confirm-cancel" data-autofocus>KEEP RUNNING</button>
+        <button type="button" class="btn btn-danger" id="confirm-ok">START OVER</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="js/engine.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

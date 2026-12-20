@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" shape-rendering="crispEdges">
+  <rect width="64" height="64" fill="#0b0820"/>
+  <rect x="3" y="3" width="58" height="58" fill="none" stroke="#5c4f9c" stroke-width="4"/>
+  <!-- red diamond -->
+  <g transform="translate(8 8)">
+    <rect x="8" y="0" width="8" height="24" fill="#ff3e63"/>
+    <rect x="0" y="8" width="24" height="8" fill="#ff3e63"/>
+    <rect x="4" y="4" width="16" height="16" fill="#ff3e63"/>
+    <rect x="0" y="8" width="16" height="4" fill="#ff9da3"/>
+    <rect x="8" y="4" width="4" height="12" fill="#ffd1c1"/>
+  </g>
+  <!-- blue shield -->
+  <g transform="translate(34 8)">
+    <rect x="0" y="0" width="24" height="12" fill="#24a9f5"/>
+    <rect x="0" y="12" width="20" height="6" fill="#24a9f5"/>
+    <rect x="2" y="18" width="16" height="4" fill="#24a9f5"/>
+    <rect x="6" y="22" width="8" height="2" fill="#24a9f5"/>
+    <rect x="0" y="0" width="16" height="4" fill="#8ce5ff"/>
+    <rect x="4" y="4" width="4" height="10" fill="#e6fbff"/>
+  </g>
+  <!-- green plus -->
+  <g transform="translate(8 34)">
+    <rect x="6" y="0" width="12" height="24" fill="#36d57b"/>
+    <rect x="0" y="6" width="24" height="12" fill="#36d57b"/>
+    <rect x="10" y="0" width="4" height="24" fill="#9df8b5"/>
+    <rect x="0" y="10" width="24" height="4" fill="#9df8b5"/>
+    <rect x="10" y="4" width="4" height="10" fill="#edffdc"/>
+  </g>
+  <!-- yellow sparkle -->
+  <g transform="translate(34 34)">
+    <rect x="10" y="0" width="4" height="24" fill="#ffc83b"/>
+    <rect x="0" y="10" width="24" height="4" fill="#ffc83b"/>
+    <rect x="6" y="6" width="12" height="12" fill="#ffc83b"/>
+    <rect x="10" y="2" width="4" height="12" fill="#fff18a"/>
+    <rect x="4" y="10" width="10" height="4" fill="#fff18a"/>
+    <rect x="10" y="8" width="4" height="4" fill="#fffbe0"/>
+  </g>
+</svg>
