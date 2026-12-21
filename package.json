@@ -1,8 +1,8 @@
 {
   "name": "chroma-clash",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "A flashy pixel-art rune-matching roguelike.",
+  "description": "A flashy pixel-art rune-matching roguelike where both you and the monster solve the board.",
   "scripts": {
     "start": "node server.mjs",
     "test": "node tests/engine.test.cjs"

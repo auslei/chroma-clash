@@ -31,7 +31,7 @@ Current Chrome, Edge, Firefox, and Safari are supported. The layout covers deskt
 | Arrow keys + Enter / Space | Move focus and select/swap along your board |
 | Escape | Close the field guide (when not in onboarding) |
 
-An invalid swap is free: it bounces back, costs no turn, and the monster does **not** get a puzzle turn. After a valid swap, your board resolves completely, then the monster takes one swap on its own board. If you idle for a few seconds, your board offers a tactical hint using the same priority logic as the monster's brain.
+An invalid swap is free: it bounces back, costs no turn, and the monster does **not** get a puzzle turn. After a valid swap, your board resolves completely, then the monster takes one swap on its own board. If you idle for a few seconds, your board offers a tactical hint using readable Scout-style priorities.
 
 ## How a duel works
 
@@ -39,7 +39,15 @@ An invalid swap is free: it bounces back, costs no turn, and the monster does **
 2. **The monster's puzzle turn.** If it survived, the AI reads its own 6 × 7 board and picks one legal swap. It animates the swap, then resolves its matches with the exact same engine rules and numbers you use.
 3. **Next round.** When the monster's board settles, it is your turn again. There is no separate automatic enemy strike: every attack, heal, ward, and charge comes from a side's own puzzle.
 
-The monster's brain is deliberately readable rather than omniscient: it takes a lethal red line when it sees one, heals when badly hurt, attacks when it has a red line, and otherwise charges, wards, or takes its best remaining move. It uses all four colours.
+The monster's brain sharpens as your run goes deeper. It uses all four colours and shows its planned line before committing:
+
+| AI tier | First appears | What changes |
+| --- | --- | --- |
+| **Scout** | Rift 1 | A readable priority list: lethal red, heal when badly hurt, strongest red, otherwise the best charge/ward/heal. |
+| **Tactician** | Rift 2–3 | Scores every legal swap with the full weighted evaluator and prices its ward/heal against your actual strongest red line. |
+| **Mastermind** | Rift 4 onward, and **every boss** | Two-ply lookahead: after simulating its candidate swap it evaluates every legal reply from your current board, discounts its gain by your best response, and avoids leaving you a lethal answer. |
+
+The current tier is shown beside the monster's name (`AI II · TACTICIAN`, etc.) and in the next-rift preview.
 
 ### Rune effects — identical for both duelists
 
@@ -60,11 +68,11 @@ The monster's brain is deliberately readable rather than omniscient: it takes a 
 
 ![A charged five-red SUPER hitting the Rift Knight](assets/screenshots/combat.png)
 
-*A charged 5-red SUPER at Rift 4: 225 normal damage (75 ATK × 2, plus the +75 Sun Charge), then 57 more torn from what remained.*
+*A charged 5-red SUPER at Rift 4: 225 raw damage (75 ATK × 2, plus a +75 Sun Charge) becomes 158 through the Rift Knight's opening 30% ward. Then 149 is torn from the remaining 298, reduced to 104 by the same ward: 262 total.*
 
 ![The monster solving its own puzzle](assets/screenshots/monster-turn.png)
 
-*The monster's board lights up on its turn; it swaps, its runes settle, and its effects hit the same stats the player's do.*
+*Mastermind AI at Rift 4 reads your charged board and answers with a 4-blue Tide Ward, cutting your next red match by 50%.*
 
 ## Enemies and endless growth
 
@@ -77,7 +85,20 @@ Both sides start Rift 1 at **100 HP**. Your rune-forged red base is 15; the mons
 | 3 | Hexcap | Spores and bad intentions |
 | 4 | Rift Knight | **BOSS** — guardian of the broken gate |
 
-Later cycles add *Elder*, *Abyssal*, and other prefixes. Every fourth rift is a Rift Knight. Each new enemy grows **+50% in both HP and red ATK** over the previous one, rounded; for example Rift 2 opens with 150 HP and a 15 red base, Rift 3 with 225 HP and a 23 red base. Your camp upgrades are intentionally larger, letting a prepared Wayfarer pull ahead. Camp always previews the next enemy.
+Later cycles add *Elder*, *Abyssal*, and other prefixes. Each new enemy grows **+50% in both HP and red ATK** over the previous one, rounded: Rift 2 opens with 150 HP and a 15 red base, Rift 3 with 225 HP and a 23 red base.
+
+Every fourth rift is a **Rift Knight boss** with extra boons on top of that growth:
+
+- **+35% HP and +25% red base** (so the first Rift Knight has **456 HP and 44 red base** instead of 338 / 35).
+- **Opens each fight with a 30% Tide Ward and a +50% Sun Charge.** Your first red line is partly blocked, and its first red line hits 50% harder.
+- **Always uses Mastermind AI**, regardless of rift number.
+- Boss boons carry into later rifts through the normal +50% growth. If you survive the first Rift Knight, Rift 5 opens at 684 HP and 66 red base.
+
+Camp always previews the next enemy's stats, boss boons, and AI tier.
+
+![The Rift Knight boss with its boons and Mastermind AI badge](assets/screenshots/boss.png)
+
+*Rift 4's Rift Knight: 456 HP, 44 red base, Mastermind AI, and an opening 30% ward plus +50% charge.*
 
 ## Camp, XP, and upgrades
 
@@ -85,28 +106,33 @@ Clearing a rift awards **100 XP × 1.4^(rift − 1)**. Unspent XP is kept when y
 
 At camp you spend XP on either stat:
 
-- **Attack +30** — adds 30 to your base ATK. Costs start at 20 XP and rise by roughly 15% per rank in that stat.
+- **Attack +30** — adds 30 to your base ATK. Costs start at **45 XP** and rise **30% per rank** in that stat, rounded to 5 XP.
 - **Vitality +50** — adds 50 to max HP, and immediately adds 50 to current HP too. Costs use the same curve.
 
-Buy several ranks if you can afford them. Camp restores you to full HP before the next rift. Your run auto-saves after every settled round, at camp, and on defeat. Refreshing or closing the tab does not lose stable progress.
+The first ranks cost **45, 60, 75, 100, 130 XP** — and keep climbing 30% each time. That means a Rift 1 clear (100 XP) buys one rank in each stat, not an instant four-rank power spike. Bank XP for the next rank if neither upgrade is affordable yet. Camp restores you to full HP before the next rift. Your run auto-saves after every settled round, at camp, and on defeat. Refreshing or closing the tab does not lose stable progress.
 
 If you fall, **Retry Rift** restores the stats, full HP, and enemy you had when the rift began — with fresh boards for both duelists. **New Run** wipes the run and starts at Rift 1; your best-rift record stays.
 
 ## Screens
 
-| Your turn | Training camp |
+| Your turn | Training camp and boss preview |
 | --- | --- |
 | ![Player turn screenshot](assets/screenshots/gameplay.png) | ![Training camp screenshot](assets/screenshots/training.png) |
+
+| Rift Knight boss | Mastermind AI's response |
+| --- | --- |
+| ![Rift Knight boss](assets/screenshots/boss.png) | ![Monster turn screenshot](assets/screenshots/monster-turn.png) |
 
 The live **Rune Codex** on the right explains every colour and match length, while the **Field Guide** (`RULES`) covers the shared rules, wards, SUPER, the monster's puzzle turn, and growth.
 
 ## Features
 
 - **True symmetric puzzle combat:** both duelists get their own 6 × 7 rune board, their own red base, HP, charge, and ward; all four effects use the same rules and chain table for both, and each side's red uses its own base stat.
-- **Monster puzzle AI** that reads its board, shows its chosen line before animating (`4-RED`, `5-GREEN`, `3-RED + 3-GREEN`…), and uses the same engine resolution path — including cascades and dead-board recasts.
+- **Three-tier monster puzzle AI** — Scout, Tactician, and Mastermind lookahead — that reads its board, shows its chosen line before animating (`4-RED`, `5-GREEN`, `3-RED + 3-GREEN`…), and uses the same engine resolution path, including cascades and dead-board recasts.
+- **Boss Rift Knights** with bonus HP and red base, a pre-cast ward and charge, and Mastermind AI. AI tier, boss boons, and next-enemy growth are all previewed in the UI.
 - Flashy feedback: tile selection, firing, clearing, drops and swaps; beams; shockwaves; pixel particle bursts; floaters; screen flashes; shakes; enemy hit/lunge/defeat poses; rotating portals; a motion-rich title lockup.
 - Synthesised 8-bit sound effects and a looping chiptune built in Web Audio (no audio downloads). Sound can be muted; the preference is saved.
-- Title screen, guided onboarding, Field Guide, combat log, turn ribbon, live monster readout, Codex, boss chip, camp, Retry Rift, New Run confirm, best-rift record.
+- Title screen, guided onboarding, Field Guide, combat log, turn ribbon, live monster readout, Codex, boss and AI-tier chips, camp, Retry Rift, New Run confirm, best-rift record.
 - Autosave/localStorage with corrupted-save fallback and **automatic migration of earlier single-board saves** (schema v1 → v2): old runs receive a settled monster board and continue from the same stage.
 - Responsive two-board layout. On phones the central stage swaps to the active duelist's board during the monster's turn, so its puzzle stays large and watchable; desktop keeps both boards on screen at once.
 - Mouse, touch, and keyboard controls; ARIA labels/live regions; focus-trapped dialogs; reduced-motion support.
@@ -126,7 +152,7 @@ chroma-clash/
 │   ├── favicon.svg
 │   ├── fonts/                 # Locally bundled woff2 + OFL licenses
 │   └── screenshots/
-├── tests/engine.test.cjs      # 44 rule, symmetric-combat, AI, progression and migration tests
+├── tests/engine.test.cjs      # 47 rule, symmetric-combat, AI, progression and migration tests
 ├── server.mjs                 # Zero-dependency static server for `npm start`
 ├── package.json
 └── README.md
@@ -138,9 +164,11 @@ chroma-clash/
 npm test
 ```
 
-The Node suite covers board generation and long-move openings, cluster merging (including loose same-colour neighbours), drop/refill, every colour table with exact rounding, YELLOW → RED ordering, wards that persist until the next red match, charge/ward consumption, SUPER math from both sides, monster-puzzle AI priorities, player hint chooser, upgrade costs, 50% enemy growth, retry checkpoints, state validation, and v1 → v2 save migration.
+The Node suite covers board generation and long-move openings, cluster merging (including loose same-colour neighbours), drop/refill, every colour table with exact rounding, YELLOW → RED ordering, wards that persist until the next red match, charge/ward consumption, SUPER math from both sides, all three AI tiers (including Mastermind's two-ply defence), player hint chooser, the steeper upgrade costs, 50% enemy growth, boss boons and openings, retry checkpoints, state validation, and v1 → v2 save migration.
 
 The browser build was play-tested end to end in Chromium at 1440×900, 1366×768, 1280×720, 1024×768, 768×1024, 390×844, 360×740, and 320×568: mouse, touch, keyboard, `file://` loading, complete player→monster rounds, mobile active-board switching, all four enemy types, victory → camp → upgrades → next rift, retry, New Run confirm, live defeat by the monster's red line, legacy-save migration, and reload persistence.
+
+The harder-balance pass added browser checks for the 45 XP entry cost and 60 XP next rank, Rift 2 Tactician badges, the Rift 4 boss preview with 456 HP / 44 red and Mastermind AI, the 30% ward and +50% charge applied on entering a boss fight, and their re-application on boss Retry. The engine suite covers boss boons carrying into Rift 5.
 
 ## Design notes
 
@@ -149,7 +177,7 @@ The browser build was play-tested end to end in Chromium at 1440×900, 1366×768
 - A ward reduces **both** parts of an incoming red match (normal and 5+ SUPER); it then expires. The strongest Blue line in a cascade sets the ward; charges and wards never stack.
 - Each side's red attack uses its own base: the player's trained ATK or the monster's `attack` stat. Monster red base also grows +50% per rift alongside HP.
 - If a normal hit or super is fully warded, the game says so explicitly and consumes the ward; a 5+ SUPER still computes its blocked portion so the log is transparent.
-- **Balance was retuned for symmetric combat:** the monster's starting red base is 10 versus your 15 (both still have 100 HP), camp upgrades are +30 ATK / +50 HP, camp costs rise gently (about 15% per rank), and the monster uses a readable priority-based "brain" rather than a flawless search. In an 80-seed simulation where the player followed the in-game tactical hint policy, the median run cleared 7 rifts and about 3 in 4 runs won Rift 1 (retry is always available if a cascade goes badly).
+- **Harder difficulty pass:** the monster's starting red base is 10 versus your 15 (both still have 100 HP). Camp upgrades are +30 ATK / +50 HP, but rank costs now start at 45 XP and rise 30% per rank (45, 60, 75, 100, 130…), roughly 2.25× the old entry cost with a steeper curve. Rift Knights add +35% HP and +25% red on top of normal 50% growth, always use Mastermind AI, and open with a 30% ward and +50% charge. AI tiers rise at Rifts 2 and 4. In a 100-run simulation where the player followed the in-game hint policy without retries, the median run cleared **3 rifts** (75th percentile 4, max 7); about four in five runs won Rift 1 and 28% of runs ended on a boss. The previous balance's hint-policy median was 7 rifts. Retry Rift remains available so a bad loss is recoverable.
 - Rune colours are reinforced by four silhouettes and ARIA labels for colour-blind accessibility.
 - Save schema is **v2**. Older v1 saves (no `enemyBoard`/`enemyPending`/`enemyWard`) are upgraded in place on load; the same save key is kept so existing runs can continue.
 

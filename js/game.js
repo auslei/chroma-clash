@@ -29,11 +29,11 @@
   const MODAL_KEYS = ['trainingModal', 'defeatModal', 'rulesModal', 'confirmModal'];
   const DEFEAT_TIPS = [
     'Yellow fires before red in the same cascade. A charged 5-red can flip a whole fight.',
-    'A blue ward waits for the next incoming red match — however many turns that takes.',
-    'Watch the monster\'s CHARGE and WARD readouts before choosing your own swap.',
+    'Bosses open with a pre-cast ward and charge. Do not lead with your weakest red line.',
+    'Upgrade costs rise fast. Save XP for the stat that fixes your next fight, or hoard it for a bigger jump.',
+    'AI tiers rise at Rift 2 and Rift 4. Mastermind reads your best reply before it commits.',
     'Green lines of 5+ restore that duelist to full HP no matter how much is missing.',
-    'L and T shapes count every unique rune. A cross of five can trigger a SUPER.',
-    'Camp restores you to full HP between rifts. Spend XP before you step through the gate.'
+    'Retry Rift keeps your camp upgrades and gives both boards a fresh start. A bad cascade is recoverable.'
   ];
 
   let state = null;
@@ -70,6 +70,7 @@
       'title-runes', 'title-primary', 'title-primary-label', 'title-rules', 'title-new', 'title-best',
       'app', 'brand-mark', 'top-stage', 'top-best', 'btn-rules', 'btn-sound', 'btn-new',
       'sound-label', 'sound-label-short', 'enemy-panel', 'enemy-eyebrow', 'enemy-name', 'boss-chip',
+      'ai-chip', 'boss-boons', 'enemy-board-eyebrow',
       'enemy-flavor', 'enemy-portrait', 'enemy-sprite', 'enemy-hp-text', 'enemy-hp-track',
       'enemy-hp-fill', 'enemy-stat-attack', 'enemy-stat-charge', 'enemy-stat-ward',
       'enemy-puzzle-panel', 'enemy-board', 'enemy-board-title', 'enemy-board-live',
@@ -82,6 +83,7 @@
       'upgrade-atk-icon', 'upgrade-hp-icon', 'upgrade-atk-desc', 'upgrade-hp-desc',
       'upgrade-atk-rank', 'upgrade-hp-rank', 'upgrade-atk-cost', 'upgrade-hp-cost',
       'next-rift', 'next-enemy-name', 'next-enemy-hp', 'next-enemy-atk', 'next-enemy-sprite',
+      'next-growth-chip', 'next-ai-chip', 'next-boss-note',
       'next-rift-btn', 'defeat-modal', 'defeat-eyebrow', 'defeat-art', 'defeat-stage',
       'defeat-best', 'defeat-fallen', 'defeat-tip-text', 'retry-btn', 'defeat-new-btn',
       'rules-modal', 'rules-close', 'rules-eyebrow', 'rules-title', 'rules-body', 'rules-cta',
@@ -620,12 +622,39 @@
     updateEnemyStats();
   }
 
+  const AI_ROMAN = ['', 'I', 'II', 'III'];
+
+  function aiTierLabel(info) {
+    return 'AI ' + AI_ROMAN[info.tier] + ' · ' + info.name.toUpperCase();
+  }
+
+  function aiThinkingNote() {
+    const info = E.aiTierForStage(state.stage, state.enemy.isBoss);
+    if (info.tier === 1) return 'Scout AI: it takes the strongest obvious line on its own board.';
+    if (info.tier === 2) return 'Tactician AI: it prices wards and heals against your best available red line.';
+    return 'Mastermind AI: it simulates its swap, then your best reply, before committing.';
+  }
+
+  function bossBoonText(enemy) {
+    if (!enemy || !enemy.isBoss) return '';
+    return '+' + Math.round((E.BOSS_HP_MULT - 1) * 100) + '% HP · +' +
+      Math.round((E.BOSS_ATK_MULT - 1) * 100) + '% RED · opens with ' +
+      Math.round(E.BOSS_START_WARD * 100) + '% ward and a +' +
+      Math.round(E.BOSS_START_CHARGE * 100) + '% charge';
+  }
+
   function renderEnemy() {
     const e = state.enemy;
+    const aiInfo = E.aiTierForStage(state.stage, e.isBoss);
     dom.enemyEyebrow.textContent = 'RIFT ' + pad(state.stage) + ' · ' + (e.isBoss ? 'BOSS' : 'WILD');
     dom.enemyName.textContent = e.name.toUpperCase();
     dom.enemyFlavor.textContent = e.flavor;
     dom.bossChip.hidden = !e.isBoss;
+    dom.aiChip.textContent = aiTierLabel(aiInfo);
+    dom.aiChip.dataset.tier = String(aiInfo.tier);
+    dom.bossBoons.hidden = !e.isBoss;
+    dom.bossBoons.textContent = bossBoonText(e);
+    dom.enemyBoardEyebrow.textContent = 'MONSTER\'S PUZZLE · ' + aiInfo.name.toUpperCase();
     dom.enemyPanel.classList.toggle('is-boss', !!e.isBoss);
     dom.enemySprite.innerHTML = P.enemy(e.kind);
     dom.enemyPortrait.classList.toggle('is-defeated', e.hp <= 0 && state.phase === 'training');
@@ -1250,6 +1279,7 @@
     clearHintTimer();
     document.body.classList.add('is-enemy-turn');
     setEnemyPuzzleStatus('thinking');
+    dom.enemyPuzzleNote.textContent = aiThinkingNote();
     setTurnPhase('enemy', 'MONSTER TURN', 'SOLVING ITS PUZZLE');
     setChain(0);
     playSfx('enemyWarn');
@@ -1597,8 +1627,9 @@
         '<p><b>ORDER OF OPERATIONS</b>Yellow fires before red in the same cascade, for both sides. A YELLOW → RED combo made by one swap charges that red hit.</p>' +
         '<p><b>KEEP THE STRONGEST</b>Each duelist keeps only their own strongest charge and ward. A ward lasts until the next incoming red match; a charge lasts until the next red match.</p>' +
         '<p><b>THE 5+ SUPER</b>A 5+ red first lands its boosted hit, then takes 50% of remaining HP. The defender\'s ward reduces both parts. Six or seven blue blocks everything.</p>' +
-        '<p><b>BOTH PUZZLE</b>You both use the same runes: red attacks, blue wards, green heals, yellow charges. Watch the monster\'s board and readouts.</p>' +
-        '<p><b>TRAINING &amp; GROWTH</b>Camp: spend XP on +30 base ATK or +50 max HP. Every next enemy grows 50% in both HP and red ATK. Camp heals you to full.</p>' +
+        '<p><b>BOTH PUZZLE</b>Both use the same runes, but the AI sharpens by rift: Scout → Tactician → Mastermind. Higher tiers price wards against your real threat and predict your best reply.</p>' +
+        '<p><b>BOSSES &amp; GROWTH</b>Every 4th rift is a Rift Knight: +35% HP, +25% red, opening with 30% ward and +50% charge. Every next enemy still grows 50% in HP and red ATK.</p>' +
+        '<p><b>CAMP &amp; COSTS</b>Camp: +30 ATK or +50 max HP. Upgrade costs start at 45 XP and rise 30% per rank. Camp heals you to full; unspent XP carries over.</p>' +
       '</div>';
   }
 
@@ -1626,6 +1657,13 @@
     dom.nextEnemyHp.textContent = String(next.maxHp);
     dom.nextEnemyAtk.textContent = String(next.attack);
     dom.nextRift.classList.toggle('is-boss', !!next.isBoss);
+    const nextAi = E.aiTierForStage(nextStage, next.isBoss);
+    dom.nextAiChip.textContent = aiTierLabel(nextAi);
+    dom.nextAiChip.dataset.tier = String(nextAi.tier);
+    dom.nextGrowthChip.textContent = next.isBoss ? 'BOSS BOON' : '+50% BOTH';
+    dom.nextGrowthChip.classList.toggle('is-boss-boon', !!next.isBoss);
+    dom.nextBossNote.hidden = !next.isBoss;
+    dom.nextBossNote.textContent = bossBoonText(next);
     dom.nextEnemySprite.innerHTML = P.enemy(next.kind);
     dom.nextRiftBtn.innerHTML = 'FACE RIFT ' + pad(nextStage) + ' <span aria-hidden="true">▶</span>';
   }
@@ -1699,13 +1737,19 @@
     state.shield = 0;
     state.enemyPending = 0;
     state.enemyWard = 0;
+    if (next.isBoss) E.applyBossOpening(state);
     state.lastReward = 0;
     state.turn = 1;
     state.phase = 'idle';
     const rng = E.makeRng();
     state.board = safeBoard(rng);
     state.enemyBoard = safeBoard(rng);
-    state.logs = [{ type: 'system', text: 'Rift ' + pad(nextStage) + ' opens. ' + next.name + ' steps through with its own rune board.' }];
+    const nextAiInfo = E.aiTierForStage(nextStage, next.isBoss);
+    state.logs = [{
+      type: 'system',
+      text: 'Rift ' + pad(nextStage) + ' opens. ' + next.name + ' (' + nextAiInfo.name + ' AI)' +
+        (next.isBoss ? ' — ' + bossBoonText(next) + ' —' : '') + ' steps through with its own rune board.'
+    }];
     state.stats = {
       matches: 0, supers: 0, damage: 0, damageTaken: 0, healed: 0, blocked: 0,
       defeats: (state.stats && state.stats.defeats) || 0
@@ -1758,12 +1802,18 @@
     state.shield = 0;
     state.enemyPending = 0;
     state.enemyWard = 0;
+    if (state.enemy.isBoss) E.applyBossOpening(state);
     state.lastReward = 0;
     state.phase = 'idle';
     const rng = E.makeRng();
     state.board = safeBoard(rng);
     state.enemyBoard = safeBoard(rng);
-    state.logs = [{ type: 'system', text: 'You step back into Rift ' + pad(state.stage) + '. ' + state.enemy.name + ' is waiting.' }];
+    const retryAiInfo = E.aiTierForStage(state.stage, state.enemy.isBoss);
+    state.logs = [{
+      type: 'system',
+      text: 'You step back into Rift ' + pad(state.stage) + '. ' + state.enemy.name + ' (' + retryAiInfo.name + ' AI)' +
+        (state.enemy.isBoss ? ' — ' + bossBoonText(state.enemy) + ' —' : '') + ' is waiting.'
+    }];
     state.stats = {
       matches: 0, supers: 0, damage: 0, damageTaken: 0, healed: 0, blocked: 0,
       defeats: (state.stats && state.stats.defeats) || 0

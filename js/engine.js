@@ -45,9 +45,16 @@
   const BASE_HEAL = 15;
   const XP_BASE = 100;
   const XP_GROWTH = 1.4;
-  const COST_BASE = 20;
-  const COST_GROWTH = 1.15;
+  const COST_BASE = 45;
+  const COST_GROWTH = 1.3;
   const ENEMY_GROWTH = 1.5;
+  // Boss boons sit on top of the normal 50% rift growth. They are deliberately
+  // chunky: a Rift Knight is a checkpoint, not just another recoloured enemy.
+  const BOSS_HP_MULT = 1.35;
+  const BOSS_ATK_MULT = 1.25;
+  const BOSS_START_WARD = 0.3;
+  const BOSS_START_CHARGE = 0.5;
+  const AI_TIER_NAMES = { 1: 'Scout', 2: 'Tactician', 3: 'Mastermind' };
 
   const ENEMY_TEMPLATES = [
     {
@@ -374,16 +381,46 @@
     const cycle = Math.floor((s - 1) / 4);
     const tpl = ENEMY_TEMPLATES[kind];
     const prefix = tpl.prefixes[Math.min(cycle, tpl.prefixes.length - 1)];
+    const baseHp = Math.max(1, Math.round(Number(maxHp) || 100));
+    const baseAtk = Math.max(1, Math.round(Number(attack) || 15));
+    const hp = tpl.isBoss ? Math.max(1, Math.round(baseHp * BOSS_HP_MULT)) : baseHp;
+    const atk = tpl.isBoss ? Math.max(1, Math.round(baseAtk * BOSS_ATK_MULT)) : baseAtk;
     return {
       kind: tpl.kind,
       name: prefix + tpl.name,
       title: tpl.name,
       flavor: tpl.flavor,
       isBoss: tpl.isBoss,
-      maxHp: Math.round(Number(maxHp) || 100),
-      hp: Math.round(Number(maxHp) || 100),
-      attack: Math.round(Number(attack) || 15)
+      maxHp: hp,
+      hp,
+      attack: atk
     };
+  }
+
+  /** A Rift Knight opens each boss fight with a pre-cast ward and charge. */
+  function bossOpening(enemy) {
+    return {
+      ward: enemy && enemy.isBoss ? BOSS_START_WARD : 0,
+      charge: enemy && enemy.isBoss ? BOSS_START_CHARGE : 0
+    };
+  }
+
+  function applyBossOpening(state) {
+    if (!state || !state.enemy || !state.enemy.isBoss) return false;
+    const opening = bossOpening(state.enemy);
+    state.enemyWard = Math.max(state.enemyWard || 0, opening.ward);
+    state.enemyPending = Math.max(state.enemyPending || 0, opening.charge);
+    return true;
+  }
+
+  function aiTierForStage(stage, isBoss) {
+    const s = Math.max(1, Math.floor(Number(stage) || 1));
+    let tier;
+    if (isBoss) tier = 3;
+    else if (s >= 4) tier = 3;
+    else if (s >= 2) tier = 2;
+    else tier = 1;
+    return { tier, name: AI_TIER_NAMES[tier] };
   }
 
   function nextEnemyStats(enemy) {
@@ -560,7 +597,8 @@
     };
   }
 
-  function evaluateEnemyClusters(state, clusters) {
+  function evaluateEnemyClusters(state, clusters, options) {
+    options = options || {};
     const sim = cloneCombat(state);
     const startPlayer = sim.player.hp;
     const startEnemy = sim.enemy.hp;
@@ -576,7 +614,9 @@
     const chargeGain = sim.enemyPending - startCharge;
     const wardGain = sim.enemyWard - startWard;
     const playerAtk = attackForRank(sim.player.atkRank || 0);
-    const threat = playerAtk * (sim.pendingYellow > 0 ? 2.0 : 1.25);
+    const threat = Number.isFinite(options.threat)
+      ? Math.max(0, options.threat)
+      : playerAtk * (sim.pendingYellow > 0 ? 2.0 : 1.25);
     const hurt = sim.enemy.hp < sim.enemy.maxHp * 0.5;
     const low = sim.enemy.hp < sim.enemy.maxHp * 0.3;
 
@@ -587,6 +627,24 @@
     if (lethal) score += 100000;
     if (!lethal && sim.player.hp <= Math.max(1, sim.enemy.attack * 1.5)) score += 55;
     return { score, lethal, damage, healed, chargeGain, wardGain, playerHpAfter: sim.player.hp, enemyHpAfter: sim.enemy.hp };
+  }
+
+  /**
+   * The strongest immediate red threat the player's current board can produce
+   * against this exact state (already accounting for the monster's ward).
+   * Mastermind AI uses this to judge whether a ward, heal, or kill actually
+   * prevents the player's best reply.
+   */
+  function playerBestAttack(state) {
+    if (!isValidBoard(state.board)) return { damage: 0, lethal: false, score: -Infinity };
+    let damage = 0, score = -Infinity, lethal = false;
+    for (const move of findAllMoves(state.board)) {
+      const ev = evaluatePlayerClusters(state, move.clusters);
+      if (ev.damage > damage) damage = ev.damage;
+      if (ev.score > score) score = ev.score;
+      if (ev.lethal) lethal = true;
+    }
+    return { damage, lethal, score };
   }
 
   /** The same one-wave evaluation, from the player's side. Used by the hint. */
@@ -658,12 +716,14 @@
     return pick(fallback.length ? fallback : candidates, (m) => m.score);
   }
 
-  function chooseEnemyMove(state, board) {
+  function chooseEnemyMove(state, board, tierOverride) {
     const b = board || state.enemyBoard;
     if (!isValidBoard(b)) return null;
     const moves = findAllMoves(b);
     if (!moves.length) return null;
 
+    const info = aiTierForStage(state.stage, state.enemy && state.enemy.isBoss);
+    const tier = tierOverride == null ? info.tier : Math.max(1, Math.min(3, Math.floor(Number(tierOverride)) || 1));
     const candidates = moves.map((move) => {
       const evaluation = evaluateEnemyClusters(state, move.clusters);
       return {
@@ -686,26 +746,71 @@
     }
     const hasColor = (move, color) => move.clusters.some((c) => c.color === color);
 
-    // The monster's "brain" is a readable, monster-ish priority list. It still
-    // uses exactly the same rubrics as the player, but it is not a chess engine:
-    // it takes a kill, heals when badly hurt, attacks when it can, and only
-    // falls back to charging or warding when no red line is available.
-    const lethal = candidates.filter((m) => m.evaluation.lethal);
-    if (lethal.length) return pick(lethal, (m) => m.evaluation.damage);
-
-    const badlyHurt = state.enemy.hp < state.enemy.maxHp * 0.45;
-    const heals = candidates.filter((m) => hasColor(m, 'green') && m.evaluation.healed >= 10);
-    if (badlyHurt && heals.length) return pick(heals, (m) => m.evaluation.healed);
-
-    const attacks = candidates.filter((m) => hasColor(m, 'red') && m.evaluation.damage > 0);
-    if (attacks.length) return pick(attacks, (m) => m.evaluation.damage);
-
-    if (state.enemy.hp < state.enemy.maxHp * 0.75 && heals.length) {
-      return pick(heals, (m) => m.evaluation.healed);
+    if (tier === 1) {
+      // RIFT 1 SCOUT — the readable priority brain from the first release.
+      // Lethal red, heal when badly hurt, red attack, otherwise the best
+      // charging / warding / healing fallback.
+      const lethal = candidates.filter((m) => m.evaluation.lethal);
+      if (lethal.length) return Object.assign(pick(lethal, (m) => m.evaluation.damage), { tier });
+      const badlyHurt = state.enemy.hp < state.enemy.maxHp * 0.45;
+      const heals = candidates.filter((m) => hasColor(m, 'green') && m.evaluation.healed >= 10);
+      if (badlyHurt && heals.length) return Object.assign(pick(heals, (m) => m.evaluation.healed), { tier });
+      const attacks = candidates.filter((m) => hasColor(m, 'red') && m.evaluation.damage > 0);
+      if (attacks.length) return Object.assign(pick(attacks, (m) => m.evaluation.damage), { tier });
+      if (state.enemy.hp < state.enemy.maxHp * 0.75 && heals.length) {
+        return Object.assign(pick(heals, (m) => m.evaluation.healed), { tier });
+      }
+      const fallback = candidates.filter((m) => !hasColor(m, 'red') || m.evaluation.damage <= 0);
+      return Object.assign(pick(fallback.length ? fallback : candidates, (m) => m.score), { tier });
     }
 
-    const fallback = candidates.filter((m) => !hasColor(m, 'red') || m.evaluation.damage <= 0);
-    return pick(fallback.length ? fallback : candidates, (m) => m.score);
+    if (tier === 2) {
+      // TACTICIAN — full evaluation instead of a fixed priority list. Ward and
+      // heal values are priced against the player's actual strongest available
+      // red line, not a rough guess.
+      const threat = playerBestAttack(state);
+      const scored = candidates.map((c) => {
+        const evaluation = evaluateEnemyClusters(state, c.clusters, { threat: threat.damage });
+        return { a: c.a, b: c.b, clusters: c.clusters, tie: c.tie, score: evaluation.score, evaluation };
+      });
+      return Object.assign(pick(scored, (c) => c.evaluation.score), { tier });
+    }
+
+    // MASTERMIND — two-ply lookahead. After each candidate enemy swap, it
+    // applies its clusters to a clone and asks: "what is the player's best
+    // immediate reply from their current board?" It then discounts its own
+    // gain by that reply (and heavily avoids handing over an immediate kill).
+    const playerMoves = findAllMoves(state.board);
+    let best = null, bestValue = -Infinity;
+    for (const c of candidates) {
+      const after = cloneCombat(state);
+      let killedPlayer = false;
+      for (const cluster of orderClusters(c.clusters)) {
+        applyCluster(after, cluster, 'enemy');
+        if (after.player.hp <= 0) { killedPlayer = true; break; }
+      }
+      let value = c.evaluation.score;
+      if (!killedPlayer && playerMoves.length) {
+        let replyBest = -Infinity, replyLethal = false;
+        for (const reply of playerMoves) {
+          const pe = evaluatePlayerClusters(after, reply.clusters);
+          if (pe.score > replyBest) replyBest = pe.score;
+          if (pe.lethal) replyLethal = true;
+        }
+        if (Number.isFinite(replyBest)) value -= replyBest * 0.62;
+        if (replyLethal) value -= 250000;
+      }
+      if (value > bestValue + 1e-9 ||
+          (Math.abs(value - bestValue) <= 1e-9 && best && c.tie > best.tie)) {
+        best = c;
+        bestValue = value;
+      }
+    }
+    if (!best) return null;
+    return {
+      a: best.a, b: best.b, clusters: best.clusters, evaluation: best.evaluation,
+      score: bestValue, tie: best.tie, tier
+    };
   }
 
   /** Buy one training rank if the player can afford it. Mutates state.player. */
@@ -787,12 +892,14 @@
     RED_MULT, BLUE_WARD, GREEN_MULT, YELLOW_CHARGE,
     BASE_ATTACK, ATTACK_STEP, BASE_HP, HP_STEP, BASE_HEAL,
     XP_BASE, XP_GROWTH, COST_BASE, COST_GROWTH, ENEMY_GROWTH,
+    BOSS_HP_MULT, BOSS_ATK_MULT, BOSS_START_WARD, BOSS_START_CHARGE, AI_TIER_NAMES,
     ENEMY_TEMPLATES,
     clampSize, attackForRank, maxHpForRank, upgradeCost, rewardForStage,
     redBaseDamage, redChargeBonus, previewRed, previewHeal,
     makeRng, rowOf, colOf, areAdjacent, findClusters, cloneBoard, swapped,
     allSwaps, findAllMoves, findPossibleMove, makeBoard, collapseBoard,
     orderClusters, makeEnemy, nextEnemyStats, nextEnemy,
+    bossOpening, applyBossOpening, aiTierForStage, playerBestAttack,
     createRunState, makeStageCheckpoint, applyCluster, buyUpgrade,
     chooseEnemyMove, choosePlayerMove, evaluateEnemyClusters, evaluatePlayerClusters,
     isValidBoard, isValidState

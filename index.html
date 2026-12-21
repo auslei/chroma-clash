@@ -105,11 +105,15 @@
         <article class="panel enemy-panel" id="enemy-panel">
           <div class="enemy-heading">
             <div>
-              <span class="eyebrow" id="enemy-eyebrow">RIFT 01 · WILD</span>
+              <div class="eyebrow-row">
+                <span class="eyebrow" id="enemy-eyebrow">RIFT 01 · WILD</span>
+                <span class="ai-chip" id="ai-chip" data-tier="1">AI I · SCOUT</span>
+              </div>
               <h2 id="enemy-name">GLOOM SLIME</h2>
             </div>
             <span class="boss-chip" id="boss-chip" hidden>BOSS</span>
           </div>
+          <p class="boss-boons" id="boss-boons" hidden></p>
           <p class="enemy-flavor" id="enemy-flavor">It jiggles with ill intent.</p>
 
           <div class="enemy-portrait" id="enemy-portrait">
@@ -154,7 +158,7 @@
         <article class="panel enemy-puzzle-panel" id="enemy-puzzle-panel" aria-label="Monster rune puzzle">
           <div class="enemy-puzzle-head">
             <div>
-              <span class="eyebrow" id="enemy-board-eyebrow">MONSTER'S PUZZLE</span>
+              <span class="eyebrow" id="enemy-board-eyebrow">MONSTER'S PUZZLE · SCOUT AI</span>
               <strong id="enemy-board-title">WAITING FOR ITS TURN</strong>
             </div>
             <span class="enemy-board-live" id="enemy-board-live"><i aria-hidden="true"></i><span id="enemy-board-live-label">QUEUED</span></span>
@@ -288,7 +292,7 @@
             <span class="upgrade-desc" id="upgrade-atk-desc">Red 3-match: 15 → 45</span>
             <span class="upgrade-rank" id="upgrade-atk-rank">RANK 0 → 1</span>
           </span>
-          <span class="upgrade-cost" id="upgrade-atk-cost"><b>20</b> XP</span>
+          <span class="upgrade-cost" id="upgrade-atk-cost"><b>45</b> XP</span>
         </button>
 
         <button type="button" class="upgrade-card upgrade-card--hp" id="upgrade-hp" data-upgrade="hp">
@@ -299,7 +303,7 @@
             <span class="upgrade-desc" id="upgrade-hp-desc">Max HP: 100 → 150</span>
             <span class="upgrade-rank" id="upgrade-hp-rank">RANK 0 → 1</span>
           </span>
-          <span class="upgrade-cost" id="upgrade-hp-cost"><b>20</b> XP</span>
+          <span class="upgrade-cost" id="upgrade-hp-cost"><b>45</b> XP</span>
         </button>
       </div>
 
@@ -311,12 +315,14 @@
         <div class="next-enemy-chips">
           <span>HP <b id="next-enemy-hp">150</b></span>
           <span>RED ATK <b id="next-enemy-atk">15</b></span>
-          <span class="danger-chip">+50% BOTH</span>
+          <span class="danger-chip" id="next-growth-chip">+50% BOTH</span>
+          <span class="ai-preview-chip" id="next-ai-chip">AI II · TACTICIAN</span>
         </div>
+        <p class="next-boss-note" id="next-boss-note" hidden></p>
         <span class="next-enemy-sprite" id="next-enemy-sprite" aria-hidden="true"></span>
       </div>
 
-      <p class="training-note">Unspent XP carries over. Camp restores you to full HP before the next rift.</p>
+      <p class="training-note">Unspent XP carries over. Each rank costs 30% more XP than the last. Camp restores you to full HP before the next rift.</p>
 
       <button type="button" class="btn btn-primary btn-wide" id="next-rift-btn" data-autofocus>
         FACE THE NEXT RIFT <span aria-hidden="true">▶</span>

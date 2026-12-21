@@ -530,7 +530,8 @@ test('player hint spots the same YELLOW → RED combo as the monster', () => {
 console.log('Progression, upgrades & enemy growth');
 
 test('upgrade costs rise per rank and rewards rise per rift', () => {
-  assert.deepEqual([0, 1, 2, 3, 4].map(E.upgradeCost), [20, 25, 25, 30, 35]);
+  assert.deepEqual([0, 1, 2, 3, 4].map(E.upgradeCost), [45, 60, 75, 100, 130]);
+  assert.ok(E.upgradeCost(6) > E.upgradeCost(5) * 1.2, 'cost growth is steep at every rank');
   assert.equal(E.rewardForStage(1), 100);
   assert.equal(E.rewardForStage(2), 140);
   assert.ok(E.rewardForStage(5) > E.rewardForStage(4));
@@ -538,17 +539,17 @@ test('upgrade costs rise per rank and rewards rise per rift', () => {
 
 test('buyUpgrade spends XP for ATK or HP and rejects unaffordable purchases', () => {
   const s = fresh();
-  s.player.xp = 45;
+  s.player.xp = 120;
   assert.equal(E.buyUpgrade(s, 'atk').ok, true);
   assert.equal(s.player.atkRank, 1);
   assert.equal(E.attackForRank(s.player.atkRank), 45);
-  assert.equal(s.player.xp, 25);
+  assert.equal(s.player.xp, 75);
   assert.equal(E.buyUpgrade(s, 'hp').ok, true);
   assert.equal(s.player.hpRank, 1);
   assert.equal(s.player.maxHp, 150);
-  assert.equal(s.player.xp, 5);
+  assert.equal(s.player.xp, 30);
   const before = JSON.parse(JSON.stringify(s.player));
-  const res = E.buyUpgrade(s, 'atk'); // rank 1 -> 2 costs 25
+  const res = E.buyUpgrade(s, 'atk'); // rank 1 -> 2 costs 60
   assert.equal(res.ok, false);
   assert.equal(res.reason, 'xp');
   assert.deepEqual(JSON.parse(JSON.stringify(s.player)), before);
@@ -556,7 +557,7 @@ test('buyUpgrade spends XP for ATK or HP and rejects unaffordable purchases', ()
 
 test('HP training raises max HP and current HP together', () => {
   const s = fresh();
-  s.player.xp = 20;
+  s.player.xp = 45;
   s.player.hp = 70;
   const res = E.buyUpgrade(s, 'hp');
   assert.equal(res.ok, true);
@@ -577,11 +578,63 @@ test('every new enemy grows HP and ATK by 50% (rounded)', () => {
   assert.equal(second.hp, 150);
   const s3 = E.nextEnemyStats(second);
   assert.deepEqual(s3, { maxHp: 225, attack: 23 });
-  const boss = E.makeEnemy(4, 338, 34);
+  const boss = E.makeEnemy(4, 338, 35);
   assert.equal(boss.isBoss, true);
   assert.equal(boss.kind, 'knight');
+  assert.equal(boss.maxHp, 456); // +35% boss HP boon
+  assert.equal(boss.attack, 44); // +25% boss red boon
+  const afterBoss = E.nextEnemy(boss, 5);
+  assert.equal(afterBoss.maxHp, 684);
+  assert.equal(afterBoss.attack, 66);
   assert.equal(E.makeEnemy(8, 1, 1).name, 'Dread Rift Knight');
   assert.equal(E.makeEnemy(5, 1, 1).name, 'Elder Gloom Slime');
+});
+
+test('boss boons stack on the normal growth and the boss opens warded and charged', () => {
+  let e = E.makeEnemy(1, 100, 10);
+  for (let stage = 2; stage <= 4; stage++) e = E.nextEnemy(e, stage);
+  assert.deepEqual({ hp: e.maxHp, attack: e.attack, isBoss: e.isBoss }, { hp: 456, attack: 44, isBoss: true });
+  assert.equal(e.hp, 456);
+  assert.deepEqual(E.bossOpening(e), { ward: 0.3, charge: 0.5 });
+
+  const s = fresh();
+  assert.equal(E.applyBossOpening(s), false);
+  assert.equal(s.enemyWard, 0);
+  s.enemy = e; s.stage = 4; s.enemyWard = 0; s.enemyPending = 0;
+  assert.equal(E.applyBossOpening(s), true);
+  assert.equal(s.enemyWard, 0.3);
+  assert.equal(s.enemyPending, 0.5);
+});
+
+test('AI tiers ramp: Scout → Tactician → Mastermind, bosses always Mastermind', () => {
+  assert.deepEqual(E.aiTierForStage(1, false), { tier: 1, name: 'Scout' });
+  assert.deepEqual(E.aiTierForStage(2, false), { tier: 2, name: 'Tactician' });
+  assert.deepEqual(E.aiTierForStage(3, false), { tier: 2, name: 'Tactician' });
+  assert.deepEqual(E.aiTierForStage(4, false), { tier: 3, name: 'Mastermind' });
+  assert.deepEqual(E.aiTierForStage(1, true), { tier: 3, name: 'Mastermind' });
+});
+
+test('Mastermind AI defends against the player\'s best reply while Scout AI just attacks', () => {
+  const s = boardState(50001);
+  s.stage = 4;
+  s.enemy = E.makeEnemy(4, 300, 30);
+  s.board = E.makeBoard(E.makeRng(50004));
+  s.player.atkRank = 2; s.player.hpRank = 2;
+  s.player.maxHp = E.maxHpForRank(2); s.player.hp = s.player.maxHp;
+  const before = JSON.stringify(s);
+  const scout = E.chooseEnemyMove(s, null, 1);
+  const mastermind = E.chooseEnemyMove(s, null, 3);
+  assert.equal(scout.tier, 1);
+  assert.equal(mastermind.tier, 3);
+  assert.deepEqual(scout.clusters.map((c) => c.color), ['red']);
+  assert.deepEqual(mastermind.clusters.map((c) => c.color), ['blue']);
+  const afterScout = JSON.parse(JSON.stringify(s));
+  const afterMastermind = JSON.parse(JSON.stringify(s));
+  for (const c of E.orderClusters(scout.clusters)) E.applyCluster(afterScout, c, 'enemy');
+  for (const c of E.orderClusters(mastermind.clusters)) E.applyCluster(afterMastermind, c, 'enemy');
+  assert.ok(E.playerBestAttack(afterMastermind).damage < E.playerBestAttack(afterScout).damage,
+    'Mastermind leaves a much smaller best reply');
+  assert.equal(JSON.stringify(s), before);
 });
 
 test('stage checkpoints snapshot stats so Retry can restore the start of the rift', () => {
