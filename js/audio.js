@@ -40,6 +40,13 @@
     ensure() {
       if (this.ctx || !this.supported()) return !!this.ctx;
       try {
+        // Safari 17+: treat the game as foreground playback so the hardware
+        // silent switch doesn't mute the synth on iPhone.
+        try {
+          if (typeof navigator !== 'undefined' && navigator.audioSession) {
+            navigator.audioSession.type = 'playback';
+          }
+        } catch (err) { /* optional browser API */ }
         const AC = window.AudioContext || window.webkitAudioContext;
         this.ctx = new AC();
         this.master = this.ctx.createGain();
@@ -56,13 +63,17 @@
         const data = this.noiseBuffer.getChannelData(0);
         for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
 
+        this.ctx.onstatechange = () => {
+          if (this.ctx && this.ctx.state === 'running' && this.enabled && this.musicWanted) {
+            this._startScheduler();
+          }
+        };
         this._visibilityHandler = () => {
           if (!this.ctx) return;
           if (document.hidden) {
             if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
           } else if (this.enabled) {
-            this.ctx.resume().catch(() => {});
-            if (this.musicWanted) this._startScheduler();
+            this.resume();
           }
         };
         document.addEventListener('visibilitychange', this._visibilityHandler);
@@ -75,7 +86,22 @@
 
     resume() {
       if (!this.ensure()) return;
-      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      // Safari can report "interrupted" as well as "suspended" after a call,
+      // background pause, or a blocked autoplay attempt; try to resume both.
+      if (this.ctx.state !== 'running') {
+        try {
+          const pending = this.ctx.resume();
+          if (pending && pending.then) {
+            pending.then(() => {
+              if (this.ctx && this.ctx.state === 'running' && this.enabled && this.musicWanted) {
+                this._startScheduler();
+              }
+            }).catch(() => {});
+          }
+        } catch (err) { /* resume will be retried on the next gesture */ }
+      } else if (this.enabled && this.musicWanted) {
+        this._startScheduler();
+      }
     }
 
     setEnabled(on) {

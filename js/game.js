@@ -53,6 +53,7 @@
   let calloutTimer = null;
   let toastTimer = null;
   let fx = null;
+  let fitTimer = null;
 
   const ui = { focusIndex: 0 };
   const dom = {};
@@ -68,6 +69,7 @@
     const ids = [
       'star-canvas', 'fx-canvas', 'title-screen', 'title-stars', 'title-hero', 'title-enemy',
       'title-runes', 'title-primary', 'title-primary-label', 'title-rules', 'title-new', 'title-best',
+      'title-sound',
       'app', 'brand-mark', 'top-stage', 'top-best', 'btn-rules', 'btn-sound', 'btn-new',
       'sound-label', 'sound-label-short', 'enemy-panel', 'enemy-eyebrow', 'enemy-name', 'boss-chip',
       'ai-chip', 'boss-boons', 'enemy-board-eyebrow',
@@ -158,6 +160,27 @@
       sound.resume();
       if (sound.enabled) sound.startMusic();
     } catch (err) { /* ignored */ }
+  }
+
+  /**
+   * Phones have no room for the long reference Codex, and the HUD grows on
+   * boss fights. Fit the rune cells to the viewport height so the whole duel
+   * (both stat cards, turn bar, board and hint) lands in one phone screen.
+   */
+  function fitMobileBoard() {
+    const root = document.documentElement;
+    if (window.innerWidth > 940) {
+      root.style.removeProperty('--cell-fit');
+      return;
+    }
+    let cell = Math.min(52, Math.floor((window.innerWidth - 60) / 6));
+    root.style.setProperty('--cell-fit', cell + 'px');
+    let guard = 0;
+    while (cell > 24 && root.scrollHeight > window.innerHeight + 1 && guard++ < 12) {
+      const overflow = root.scrollHeight - window.innerHeight;
+      cell = Math.max(24, cell - Math.max(1, Math.ceil(overflow / 7)));
+      root.style.setProperty('--cell-fit', cell + 'px');
+    }
   }
 
   function safeBoard(rng) {
@@ -852,6 +875,7 @@
     dom.enemyBoardTitle.title = nextTitle;
     dom.enemyBoardLiveLabel.textContent = liveLabel || copy.live || 'SWAP';
     dom.enemyPuzzleNote.textContent = note != null ? note : copy.note || PUZZLE_COPY.waiting.note;
+    fitMobileBoard();
   }
 
   function renderAll() {
@@ -871,6 +895,7 @@
     else if (state.phase === 'resolving') setTurnPhase('resolving', 'RESOLVING YOUR RUNES', 'CHAIN THE LIGHT');
     else setTurnPhase('idle', 'YOUR TURN', 'MAKE A MATCH');
     setChain(0);
+    fitMobileBoard();
   }
 
   // ---------------------------------------------------------------------------
@@ -1280,6 +1305,7 @@
     document.body.classList.add('is-enemy-turn');
     setEnemyPuzzleStatus('thinking');
     dom.enemyPuzzleNote.textContent = aiThinkingNote();
+    fitMobileBoard();
     setTurnPhase('enemy', 'MONSTER TURN', 'SOLVING ITS PUZZLE');
     setChain(0);
     playSfx('enemyWarn');
@@ -1849,7 +1875,10 @@
   function updateSoundLabels() {
     const on = !!(sound && sound.enabled);
     dom.soundLabel.textContent = on ? 'SOUND ON' : 'SOUND OFF';
-    dom.soundLabelShort.textContent = on ? 'SFX' : 'MUTE';
+    dom.soundLabelShort.textContent = on ? 'SOUND' : 'MUTED';
+    dom.titleSound.textContent = on ? 'SOUND ON' : 'SOUND OFF';
+    dom.titleSound.setAttribute('aria-pressed', on ? 'true' : 'false');
+    dom.titleSound.setAttribute('aria-label', on ? 'Sound is on. Toggle sound.' : 'Sound is off. Toggle sound.');
     dom.btnSound.setAttribute('aria-label', on ? 'Sound is on. Toggle sound.' : 'Sound is off. Toggle sound.');
     dom.btnSound.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
@@ -1909,6 +1938,7 @@
   function bindEvents() {
     dom.titlePrimary.addEventListener('click', handleTitlePrimary);
     dom.titleRules.addEventListener('click', function () { startAudio(); playSfx('click'); openRules(false); });
+    dom.titleSound.addEventListener('click', toggleSound);
     dom.titleNew.addEventListener('click', function () { startAudio(); playSfx('click'); requestNewRun(); });
 
     dom.btnRules.addEventListener('click', function () { playSfx('click'); openRules(false); });
@@ -1956,6 +1986,20 @@
     dom.modalLayer.addEventListener('click', onModalLayerClick);
     document.addEventListener('keydown', onGlobalKeyDown);
     dom.toast.addEventListener('click', function () { dom.toast.hidden = true; });
+    window.addEventListener('resize', function () {
+      clearTimeout(fitTimer);
+      fitTimer = setTimeout(fitMobileBoard, 60);
+    });
+
+    // Mobile browsers only let a Web Audio context leave "suspended" inside a
+    // user gesture. Unlock and retry on the earliest tap/key of every visit,
+    // so audio also recovers after switching apps on iOS.
+    ['pointerdown', 'touchstart', 'keydown'].forEach(function (type) {
+      document.addEventListener(type, function () {
+        if (!sound || !sound.enabled) return;
+        startAudio();
+      }, { capture: true, passive: true });
+    });
   }
 
   // ---------------------------------------------------------------------------

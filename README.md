@@ -22,6 +22,8 @@ npm start
 
 Current Chrome, Edge, Firefox, and Safari are supported. The layout covers desktop, tablet, and phone.
 
+**Sound:** the title screen and in-game topbar both have a sound toggle (`SOUND ON` / `MUTED`), and the choice is remembered. Browsers require a tap before audio may play; the game unlocks on the first touch (and retries after app switches). On Safari 17+ it asks for the `playback` audio session so the synth can play even when the iPhone ring switch is set to silent.
+
 ## Controls
 
 | Input | Action |
@@ -123,7 +125,11 @@ If you fall, **Retry Rift** restores the stats, full HP, and enemy you had when 
 | --- | --- |
 | ![Rift Knight boss](assets/screenshots/boss.png) | ![Monster turn screenshot](assets/screenshots/monster-turn.png) |
 
-The live **Rune Codex** on the right explains every colour and match length, while the **Field Guide** (`RULES`) covers the shared rules, wards, SUPER, the monster's puzzle turn, and growth.
+![Phone layout with the board and HUD in one screen](assets/screenshots/mobile.png)
+
+*Phone layout (390×844): both stat cards, the turn bar, the full board, and its hint fit in one screen; the Codex folds away and `RULES` opens the Field Guide.*
+
+The live **Rune Codex** on the right explains every colour and match length, while the **Field Guide** (`RULES`) covers the shared rules, wards, SUPER, the monster's puzzle turn, and growth. On phones and narrow tablets the long Codex is folded away to keep the whole duel in one screen; the `RULES` button in the topbar opens the same reference table.
 
 ## Features
 
@@ -131,10 +137,10 @@ The live **Rune Codex** on the right explains every colour and match length, whi
 - **Three-tier monster puzzle AI** — Scout, Tactician, and Mastermind lookahead — that reads its board, shows its chosen line before animating (`4-RED`, `5-GREEN`, `3-RED + 3-GREEN`…), and uses the same engine resolution path, including cascades and dead-board recasts.
 - **Boss Rift Knights** with bonus HP and red base, a pre-cast ward and charge, and Mastermind AI. AI tier, boss boons, and next-enemy growth are all previewed in the UI.
 - Flashy feedback: tile selection, firing, clearing, drops and swaps; beams; shockwaves; pixel particle bursts; floaters; screen flashes; shakes; enemy hit/lunge/defeat poses; rotating portals; a motion-rich title lockup.
-- Synthesised 8-bit sound effects and a looping chiptune built in Web Audio (no audio downloads). Sound can be muted; the preference is saved.
+- Synthesised 8-bit sound effects and a looping chiptune built in Web Audio (no audio downloads). Sound can be muted from the title screen or topbar; the preference is saved, audio unlocks on the first tap, and Safari gets the foreground `playback` audio session so the iPhone silent switch doesn't silence the game.
 - Title screen, guided onboarding, Field Guide, combat log, turn ribbon, live monster readout, Codex, boss and AI-tier chips, camp, Retry Rift, New Run confirm, best-rift record.
 - Autosave/localStorage with corrupted-save fallback and **automatic migration of earlier single-board saves** (schema v1 → v2): old runs receive a settled monster board and continue from the same stage.
-- Responsive two-board layout. On phones the central stage swaps to the active duelist's board during the monster's turn, so its puzzle stays large and watchable; desktop keeps both boards on screen at once.
+- Responsive two-board layout. On phones the Codex folds away, the HUD compacts on short screens, and the board resizes to the viewport so the whole duel — both stat cards, turn bar, board, and hint — fits in one screen. During the monster's turn the central stage swaps to its board. Desktop keeps both boards and the Codex on screen at once.
 - Mouse, touch, and keyboard controls; ARIA labels/live regions; focus-trapped dialogs; reduced-motion support.
 
 ## Project layout
@@ -166,7 +172,9 @@ npm test
 
 The Node suite covers board generation and long-move openings, cluster merging (including loose same-colour neighbours), drop/refill, every colour table with exact rounding, YELLOW → RED ordering, wards that persist until the next red match, charge/ward consumption, SUPER math from both sides, all three AI tiers (including Mastermind's two-ply defence), player hint chooser, the steeper upgrade costs, 50% enemy growth, boss boons and openings, retry checkpoints, state validation, and v1 → v2 save migration.
 
-The browser build was play-tested end to end in Chromium at 1440×900, 1366×768, 1280×720, 1024×768, 768×1024, 390×844, 360×740, and 320×568: mouse, touch, keyboard, `file://` loading, complete player→monster rounds, mobile active-board switching, all four enemy types, victory → camp → upgrades → next rift, retry, New Run confirm, live defeat by the monster's red line, legacy-save migration, and reload persistence.
+The browser build was play-tested end to end in Chromium at 1440×900, 1366×768, 1280×720, 1024×768, 768×1024, 412×915, 393×852, 390×844, 375×667, 360×740, and 320×568: mouse, touch, keyboard, `file://` loading, complete player→monster rounds, mobile active-board switching, all four enemy types, victory → camp → upgrades → next rift, retry, New Run confirm, live defeat by the monster's red line, legacy-save migration, and reload persistence.
+
+The phone layout was checked in idle, boss, and enemy-turn states at 390×844, 393×852, 375×667, 360×740, 412×915, and 768×1024 — scrollHeight equals the viewport throughout (320×568 fits on the player's turn, and during the enemy's turn the board clamps at 24px cells). Mobile Chromium instrumentation confirmed that the first touch creates and resumes a running AudioContext, schedules oscillators, the title/topbar toggles persist across reload, and `navigator.audioSession.type` becomes `playback` when that API exists.
 
 The harder-balance pass added browser checks for the 45 XP entry cost and 60 XP next rank, Rift 2 Tactician badges, the Rift 4 boss preview with 456 HP / 44 red and Mastermind AI, the 30% ward and +50% charge applied on entering a boss fight, and their re-application on boss Retry. The engine suite covers boss boons carrying into Rift 5.
 

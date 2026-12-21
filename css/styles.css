@@ -1301,7 +1301,7 @@ body.is-enemy-turn .board-hint { opacity: .45; }
 @media (max-width: 940px) {
   :root {
     --header-h: 52px;
-    --cell: min(52px, calc((100vw - 60px) / 6));
+    --cell: var(--cell-fit, min(52px, calc((100vw - 60px) / 6)));
     --gap: 4px;
   }
   body.is-title { overflow-y: auto; }
@@ -1318,9 +1318,9 @@ body.is-enemy-turn .board-hint { opacity: .45; }
 
   .game-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "enemy player" "turn turn" "stageboard stageboard" "hint hint" "codex codex";
+    grid-template-areas: "enemy player" "turn turn" "stageboard stageboard" "hint hint";
     justify-content: stretch; align-items: start;
-    gap: 8px; padding: 9px 8px 28px;
+    gap: 7px; padding: 9px 8px 14px;
     max-width: 640px;
   }
   .enemy-col, .board-col, .player-col { display: contents; }
@@ -1333,7 +1333,7 @@ body.is-enemy-turn .board-hint { opacity: .45; }
   .enemy-puzzle-panel { grid-area: stageboard; display: none; width: 100%; justify-self: stretch; align-self: start; }
   body.is-enemy-turn .enemy-puzzle-panel { display: block; }
   body.is-enemy-turn .board-frame, body.is-enemy-turn .board-hint { display: none; }
-  .codex-panel { grid-area: codex; width: 100%; }
+  .codex-panel { display: none; }
   .log-panel { display: none; }
   .panel { filter: drop-shadow(3px 3px 0 rgba(2, 1, 8, .95)); clip-path: polygon(0 6px, 6px 6px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 6px), 0 calc(100% - 6px)); }
 
@@ -1362,7 +1362,7 @@ body.is-enemy-turn .board-hint { opacity: .45; }
   .enemy-puzzle-head { margin-bottom: 6px; align-items: center; }
   #enemy-board-title { margin-top: 3px; font-size: 7px; }
   .enemy-board-live { padding: 3px 5px; font-size: 5.5px; }
-  .board.board--enemy { --cell: min(52px, calc((100vw - 60px) / 6)); --gap: 4px; padding: 8px; }
+  .board.board--enemy { --cell: var(--cell-fit, min(52px, calc((100vw - 60px) / 6))); --gap: 4px; padding: 8px; }
   .enemy-puzzle-note { margin-top: 5px; font-size: 10px; text-align: center; }
 
   .player-identity { gap: 6px; }
@@ -1437,6 +1437,28 @@ body.is-enemy-turn .board-hint { opacity: .45; }
   .defeat-actions .btn { flex: none; }
   .defeat-stats strong { font-size: 9px; }
   .toast { bottom: 14px; font-size: 13px; padding: 8px 11px; }
+}
+
+/* Short phones: keep the HUD playful but give the board almost all the room. */
+@media (max-width: 940px) and (max-height: 800px) {
+  :root { --header-h: 47px; }
+  .game-grid { gap: 6px; padding-top: 7px; padding-bottom: 10px; }
+  .enemy-portrait { height: 50px; margin: 2px -4px 2px; }
+  .enemy-sprite { width: 72%; height: 96%; }
+  .hero-badge { width: 32px; height: 39px; }
+  .player-identity { gap: 4px; }
+  .player-name h2 { margin-top: 2px; }
+  .turn-bar { min-height: 35px; padding-top: 4px; padding-bottom: 4px; }
+  .board-frame { padding: 6px; }
+  .enemy-panel, .player-panel { padding-top: 7px; padding-bottom: 8px; }
+}
+
+@media (max-width: 940px) and (max-height: 620px) {
+  /* Tiny legacy screens: the board and HUD take priority over the hint line. */
+  .board-hint { display: none; }
+  .enemy-puzzle-note { display: none; }
+  .enemy-portrait { display: none; }
+  .game-grid { padding-bottom: 0; }
 }
 
 @media (max-width: 520px) {
