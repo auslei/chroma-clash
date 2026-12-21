@@ -140,7 +140,7 @@ The live **Rune Codex** on the right explains every colour and match length, whi
 - Synthesised 8-bit sound effects and a looping chiptune built in Web Audio (no audio downloads). Sound can be muted from the title screen or topbar; the preference is saved, audio unlocks on the first tap, and Safari gets the foreground `playback` audio session so the iPhone silent switch doesn't silence the game.
 - Title screen, guided onboarding, Field Guide, combat log, turn ribbon, live monster readout, Codex, boss and AI-tier chips, camp, Retry Rift, New Run confirm, best-rift record.
 - Autosave/localStorage with corrupted-save fallback and **automatic migration of earlier single-board saves** (schema v1 → v2): old runs receive a settled monster board and continue from the same stage.
-- Responsive two-board layout. On phones the Codex folds away, the HUD compacts on short screens, and the board resizes to the viewport so the whole duel — both stat cards, turn bar, board, and hint — fits in one screen. During the monster's turn the central stage swaps to its board. Desktop keeps both boards and the Codex on screen at once.
+- Responsive two-board layout. On phones the Codex folds away, the HUD compacts on short screens, and the board resizes to the viewport so the whole duel — both stat cards, turn bar, board, and hint — fits in one screen. One cell size is measured against both the player board and the taller monster panel, so switching sides never resizes or moves the grid; the battle shake is horizontal-only for the same reason. Desktop keeps both boards and the Codex on screen at once.
 - Mouse, touch, and keyboard controls; ARIA labels/live regions; focus-trapped dialogs; reduced-motion support.
 
 ## Project layout
@@ -175,6 +175,8 @@ The Node suite covers board generation and long-move openings, cluster merging (
 The browser build was play-tested end to end in Chromium at 1440×900, 1366×768, 1280×720, 1024×768, 768×1024, 412×915, 393×852, 390×844, 375×667, 360×740, and 320×568: mouse, touch, keyboard, `file://` loading, complete player→monster rounds, mobile active-board switching, all four enemy types, victory → camp → upgrades → next rift, retry, New Run confirm, live defeat by the monster's red line, legacy-save migration, and reload persistence.
 
 The phone layout was checked in idle, boss, and enemy-turn states at 390×844, 393×852, 375×667, 360×740, 412×915, and 768×1024 — scrollHeight equals the viewport throughout (320×568 fits on the player's turn, and during the enemy's turn the board clamps at 24px cells). Mobile Chromium instrumentation confirmed that the first touch creates and resumes a running AudioContext, schedules oscillators, the title/topbar toggles persist across reload, and `navigator.audioSession.type` becomes `playback` when that API exists.
+
+A full-turn layout trace at 390×844, 375×667, 360×740, and 320×568 confirms the same cell size and stage top position before, during, and after the monster's turn (including boss fights at the larger phone sizes), while scrollHeight stays within the viewport.
 
 The harder-balance pass added browser checks for the 45 XP entry cost and 60 XP next rank, Rift 2 Tactician badges, the Rift 4 boss preview with 456 HP / 44 red and Mastermind AI, the 30% ward and +50% charge applied on entering a boss fight, and their re-application on boss Retry. The engine suite covers boss boons carrying into Rift 5.
 

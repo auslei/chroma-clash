@@ -173,14 +173,32 @@
       root.style.removeProperty('--cell-fit');
       return;
     }
-    let cell = Math.min(52, Math.floor((window.innerWidth - 60) / 6));
-    root.style.setProperty('--cell-fit', cell + 'px');
-    let guard = 0;
-    while (cell > 24 && root.scrollHeight > window.innerHeight + 1 && guard++ < 12) {
-      const overflow = root.scrollHeight - window.innerHeight;
-      cell = Math.max(24, cell - Math.max(1, Math.ceil(overflow / 7)));
+    const body = document.body;
+    const hadEnemyTurn = body.classList.contains('is-enemy-turn');
+    const base = Math.min(52, Math.floor((window.innerWidth - 60) / 6));
+
+    function fitCurrentLayout() {
+      let cell = base;
       root.style.setProperty('--cell-fit', cell + 'px');
+      let guard = 0;
+      while (cell > 24 && root.scrollHeight > window.innerHeight + 1 && guard++ < 12) {
+        const overflow = root.scrollHeight - window.innerHeight;
+        cell = Math.max(24, cell - Math.max(1, Math.ceil(overflow / 7)));
+        root.style.setProperty('--cell-fit', cell + 'px');
+      }
+      return cell;
     }
+
+    // Measure BOTH stage contents (player board + hint, and the monster's
+    // headered puzzle panel) and use the smaller cell for both turns. The
+    // class toggle is synchronous and restored before the browser paints, so
+    // switching turns no longer resizes or nudges the grid.
+    body.classList.add('is-enemy-turn');
+    const enemyCell = fitCurrentLayout();
+    body.classList.remove('is-enemy-turn');
+    const playerCell = fitCurrentLayout();
+    body.classList.toggle('is-enemy-turn', hadEnemyTurn);
+    root.style.setProperty('--cell-fit', Math.min(enemyCell, playerCell) + 'px');
   }
 
   function safeBoard(rng) {
