@@ -602,11 +602,12 @@ button:focus-visible,
 
 .enemy-turn-flag {
   position: absolute; left: 50%; bottom: 7px; z-index: 5; transform: translateX(-50%);
-  display: inline-flex; align-items: center; gap: 5px; max-width: 94%;
+  display: inline-flex; align-items: center; gap: 5px; max-width: 94%; overflow: hidden;
   padding: 4px 7px; background: #1d1609; border: 1px solid var(--yellow-d); color: var(--yellow);
   font-family: var(--font-display); font-size: 5.5px; line-height: 1.6; letter-spacing: .02em; white-space: nowrap;
   box-shadow: 0 0 0 2px #07040f, 0 0 14px rgba(255, 211, 72, .3);
 }
+.enemy-turn-flag span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .enemy-turn-flag i { flex: none; width: 5px; height: 5px; background: var(--yellow); box-shadow: 0 0 6px var(--yellow); animation: blink .45s steps(2, end) infinite; }
 .enemy-portrait.is-thinking { box-shadow: 0 0 0 1px var(--yellow-d), 0 0 22px rgba(255, 211, 72, .18); }
 .enemy-portrait.is-thinking .enemy-sprite { animation-duration: 1.2s; }
