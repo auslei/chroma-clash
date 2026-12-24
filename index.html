@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a0820">
-  <meta name="description" content="Chroma Clash is a flashy pixel-art rune-matching roguelike. Swap runes to attack, ward, heal and charge — then watch the monster solve its own rune board against you.">
+  <meta name="description" content="Chroma Clash is a flashy pixel-art rune-matching roguelike. Swap runes to attack, ward, heal and charge — then the monster takes its turn on the same shared board.">
   <title>Chroma Clash — Match the Light. Break the Dark.</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="css/styles.css">
@@ -63,7 +63,7 @@
     </div>
 
     <footer class="title-footer" aria-label="Game features">
-      <span>DUELING 6 × 7 BOARDS</span>
+      <span>ONE 6 × 7 SHARED BOARD</span>
       <span>4 COLOURED RUNES</span>
       <span>ENDLESS RIFTS</span>
     </footer>
@@ -127,6 +127,9 @@
             <span class="rune-spark rune-spark--3" aria-hidden="true"></span>
             <div class="enemy-sprite" id="enemy-sprite" aria-hidden="true"></div>
             <span class="enemy-ground" aria-hidden="true"></span>
+            <div class="enemy-turn-flag" id="enemy-turn-flag" role="status" aria-live="polite" hidden>
+              <i aria-hidden="true"></i><span id="enemy-turn-flag-text">READING THE GRID</span>
+            </div>
           </div>
 
           <div class="hp-block">
@@ -154,20 +157,6 @@
               <strong id="enemy-stat-ward">—</strong>
             </div>
           </div>
-        </article>
-
-        <article class="panel enemy-puzzle-panel" id="enemy-puzzle-panel" aria-label="Monster rune puzzle">
-          <div class="enemy-puzzle-head">
-            <div>
-              <span class="eyebrow" id="enemy-board-eyebrow">MONSTER'S PUZZLE · SCOUT AI</span>
-              <strong id="enemy-board-title">WAITING FOR ITS TURN</strong>
-            </div>
-            <span class="enemy-board-live" id="enemy-board-live"><i aria-hidden="true"></i><span id="enemy-board-live-label">QUEUED</span></span>
-          </div>
-          <div class="enemy-board-shell">
-            <div class="board board--enemy" id="enemy-board" role="img" aria-label="Monster's 6 by 7 rune board"></div>
-          </div>
-          <p class="enemy-puzzle-note" id="enemy-puzzle-note">When your runes settle, it swaps on this board and triggers the same four effects.</p>
         </article>
 
         <article class="panel log-panel" aria-label="Battle log">
@@ -251,7 +240,7 @@
             <span>3 RUNES</span><span>4 RUNES</span><span>5 RUNES</span><span>6 RUNES</span><span>7 RUNES</span>
           </div>
           <div class="codex-rows" id="codex-rows"></div>
-          <p class="codex-footnote"><b>HOW A TURN WORKS</b> You swap → your runes settle → the monster swaps on its own board. Both sides use the same effects. Yellow fires first; wards wait for the next incoming red match.</p>
+          <p class="codex-footnote"><b>HOW A TURN WORKS</b> You swap → your runes settle → the monster swaps the same board while your input is locked. Both sides use the same effects. Yellow fires first; wards wait for the next incoming red match.</p>
         </article>
       </section>
     </main>

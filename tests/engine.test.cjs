@@ -50,11 +50,11 @@ test('defaults: 6×7 board, 100 HP hero, 100 HP / 10 red-base enemy', () => {
   assert.equal(s.enemy.hp, 100);
   assert.equal(s.enemy.maxHp, 100);
   assert.equal(s.enemy.attack, 10);
-  assert.equal(s.version, 2);
+  assert.equal(s.version, 3);
   assert.equal(s.board.length, 42);
-  assert.equal(s.enemyBoard.length, 42);
-  assert.equal(E.findClusters(s.enemyBoard).length, 0);
-  assert.ok(E.findPossibleMove(s.enemyBoard));
+  assert.equal('enemyBoard' in s, false, 'both duelists use one shared board');
+  assert.equal(E.findClusters(s.board).length, 0);
+  assert.ok(E.findPossibleMove(s.board));
   assert.equal(s.pendingYellow, 0);
   assert.equal(s.shield, 0);
   assert.equal(s.enemyPending, 0);
@@ -177,6 +177,30 @@ test('collapseBoard drops survivors and refills from the top', () => {
   assert.ok(res.fresh[2] && res.fresh[3] && res.fresh[4]); // refilled top of columns 2, 3, 4
   assert.equal(res.fresh[0], false);
   assert.equal(res.board.slice(24, 27).filter(Boolean).length, 3);
+});
+
+test('refills avoid creating combo waves most of the time', () => {
+  let extra = 0;
+  const total = 600;
+  for (let n = 0; n < total; n++) {
+    const rng = E.makeRng(n * 7919 + 13);
+    const b = E.makeBoard(rng);
+    const mv = E.findPossibleMove(b);
+    let board = E.swapped(b, mv.a, mv.b);
+    let waves = 0;
+    while (waves < 24) {
+      const clusters = E.findClusters(board);
+      if (!clusters.length) break;
+      const cleared = new Set();
+      clusters.forEach((c) => c.cells.forEach((i) => cleared.add(i)));
+      board = E.collapseBoard(board, cleared, rng).board;
+      waves++;
+    }
+    if (waves > 1) extra++;
+  }
+  assert.ok(extra < total * 0.25, 'combo waves should be uncommon (' + extra + '/' + total + ')');
+  assert.ok(extra > 0, 'combos should still happen occasionally');
+  assert.ok(E.REFILL_AVOID_CHANCE > 0.7);
 });
 
 console.log('Colour effects');
@@ -426,9 +450,9 @@ test('a YELLOW+RED wave resolves yellow first, regardless of board position', ()
 
 console.log('Monster puzzle AI');
 
-function boardState(enemyBoardSeed) {
+function boardState(boardSeed) {
   const s = E.createRunState(1);
-  s.enemyBoard = E.makeBoard(E.makeRng(enemyBoardSeed));
+  s.board = E.makeBoard(E.makeRng(boardSeed));
   return s;
 }
 
@@ -440,11 +464,11 @@ test('chooseEnemyMove returns a legal adjacent swap matching the real clusters',
   assert.equal(E.areAdjacent(mv.a, mv.b), true);
   assert.deepEqual(
     mv.clusters.map((c) => ({ color: c.color, cells: c.cells })),
-    E.findClusters(E.swapped(s.enemyBoard, mv.a, mv.b)).map((c) => ({ color: c.color, cells: c.cells }))
+    E.findClusters(E.swapped(s.board, mv.a, mv.b)).map((c) => ({ color: c.color, cells: c.cells }))
   );
   assert.equal(JSON.stringify(s), before, 'evaluating moves must not mutate the run');
   const empty = boardState(50003);
-  empty.enemyBoard = new Array(42).fill(null).map((_, i) => E.COLORS[i % 4]);
+  empty.board = new Array(42).fill(null).map((_, i) => E.COLORS[i % 4]);
   assert.equal(E.chooseEnemyMove(empty), null);
 });
 
@@ -480,7 +504,7 @@ test('AI values a defensive ward more when the player is holding a big charge', 
   const calm = boardState(50001);
   const threatened = boardState(50001);
   threatened.pendingYellow = 5;
-  const blueMove = E.findAllMoves(calm.enemyBoard).find((m) => m.clusters.length === 1 && m.clusters[0].color === 'blue' && m.clusters[0].cells.length === 4);
+  const blueMove = E.findAllMoves(calm.board).find((m) => m.clusters.length === 1 && m.clusters[0].color === 'blue' && m.clusters[0].cells.length === 4);
   const calmEval = E.evaluateEnemyClusters(calm, blueMove.clusters);
   const threatEval = E.evaluateEnemyClusters(threatened, blueMove.clusters);
   assert.ok(threatEval.score > calmEval.score);
@@ -489,7 +513,6 @@ test('AI values a defensive ward more when the player is holding a big charge', 
 
 test('player hint chooser returns a legal swap and does not mutate the run', () => {
   const s = boardState(50003);
-  s.board = s.enemyBoard;
   const before = JSON.stringify(s);
   const mv = E.choosePlayerMove(s);
   assert.ok(mv);
@@ -503,14 +526,12 @@ test('player hint chooser returns a legal swap and does not mutate the run', () 
 
 test('player hint takes a lethal red and heals when badly hurt', () => {
   const lethal = boardState(50001);
-  lethal.board = lethal.enemyBoard;
   lethal.enemy.hp = 1;
   const kill = E.choosePlayerMove(lethal);
   assert.ok(kill.clusters.some((c) => c.color === 'red'));
   assert.equal(kill.evaluation.lethal, true);
 
   const hurt = boardState(50004);
-  hurt.board = hurt.enemyBoard;
   hurt.player.hp = 20;
   const heal = E.choosePlayerMove(hurt);
   assert.deepEqual(heal.clusters.map((c) => c.color), ['green']);
@@ -520,7 +541,6 @@ test('player hint takes a lethal red and heals when badly hurt', () => {
 
 test('player hint spots the same YELLOW → RED combo as the monster', () => {
   const s = boardState(50003);
-  s.board = s.enemyBoard;
   const mv = E.choosePlayerMove(s);
   assert.ok(mv.clusters.some((c) => c.color === 'yellow'));
   assert.ok(mv.clusters.some((c) => c.color === 'red'));
@@ -614,11 +634,11 @@ test('AI tiers ramp: Scout → Tactician → Mastermind, bosses always Mastermin
   assert.deepEqual(E.aiTierForStage(1, true), { tier: 3, name: 'Mastermind' });
 });
 
-test('Mastermind AI defends against the player\'s best reply while Scout AI just attacks', () => {
-  const s = boardState(50001);
+test('Mastermind AI weighs the shared board after its swap and differs from Scout', () => {
+  const s = E.createRunState(1);
   s.stage = 4;
   s.enemy = E.makeEnemy(4, 300, 30);
-  s.board = E.makeBoard(E.makeRng(50004));
+  s.board = E.makeBoard(E.makeRng(20));
   s.player.atkRank = 2; s.player.hpRank = 2;
   s.player.maxHp = E.maxHpForRank(2); s.player.hp = s.player.maxHp;
   const before = JSON.stringify(s);
@@ -628,13 +648,21 @@ test('Mastermind AI defends against the player\'s best reply while Scout AI just
   assert.equal(mastermind.tier, 3);
   assert.deepEqual(scout.clusters.map((c) => c.color), ['red']);
   assert.deepEqual(mastermind.clusters.map((c) => c.color), ['blue']);
-  const afterScout = JSON.parse(JSON.stringify(s));
-  const afterMastermind = JSON.parse(JSON.stringify(s));
-  for (const c of E.orderClusters(scout.clusters)) E.applyCluster(afterScout, c, 'enemy');
-  for (const c of E.orderClusters(mastermind.clusters)) E.applyCluster(afterMastermind, c, 'enemy');
-  assert.ok(E.playerBestAttack(afterMastermind).damage < E.playerBestAttack(afterScout).damage,
-    'Mastermind leaves a much smaller best reply');
+  assert.notDeepEqual([scout.a, scout.b], [mastermind.a, mastermind.b]);
+  assert.ok(mastermind.evaluation.wardGain > 0.5);
   assert.equal(JSON.stringify(s), before);
+});
+
+test('tiered AI chooser defaults to the shared board and follows the stage tier', () => {
+  const s = boardState(50003);
+  assert.equal(E.chooseEnemyMove(s).tier, 1);
+  s.stage = 4;
+  s.enemy = E.makeEnemy(4, 338, 35);
+  assert.equal(E.chooseEnemyMove(s).tier, 3);
+  s.stage = 2;
+  s.enemy = E.makeEnemy(2, 150, 15);
+  assert.equal(E.chooseEnemyMove(s).tier, 2);
+  assert.equal('enemyBoard' in s, false);
 });
 
 test('stage checkpoints snapshot stats so Retry can restore the start of the rift', () => {
@@ -660,31 +688,43 @@ test('state validation accepts a real run and rejects broken boards', () => {
   s2.phase = 'resolving';
   assert.equal(E.isValidState(s2), false); // mid-animation states must never be saved
   const s3 = E.createRunState(5);
-  s3.enemyBoard[0] = 'purple';
+  s3.board[0] = 'purple';
   assert.equal(E.isValidState(s3), false);
+  const legacy = E.createRunState(5);
+  legacy.version = 2;
+  legacy.enemyBoard = E.makeBoard(E.makeRng(3));
+  assert.equal(E.isValidState(legacy), true);
+  assert.equal(legacy.version, 3);
+  assert.equal('enemyBoard' in legacy, false);
   const s4 = E.createRunState(5);
   s4.enemyWard = -1;
   assert.equal(E.isValidState(s4), false);
 });
 
-test('v1 saves migrate in place to a v2 two-board run', () => {
+test('v1 and v2 saves migrate in place to the v3 shared-board rules', () => {
   const s = E.createRunState(5);
   s.version = 1;
-  delete s.enemyBoard;
   delete s.enemyPending;
   delete s.enemyWard;
   delete s.stats.damageTaken;
   delete s.stats.healed;
   assert.equal(E.isValidState(s), true);
-  assert.equal(s.version, 2);
-  assert.equal(E.isValidBoard(s.enemyBoard), true);
-  assert.equal(E.findClusters(s.enemyBoard).length, 0);
-  assert.ok(E.findPossibleMove(s.enemyBoard));
+  assert.equal(s.version, 3);
+  assert.equal('enemyBoard' in s, false);
   assert.equal(s.enemyPending, 0);
   assert.equal(s.enemyWard, 0);
   assert.equal(s.stats.damageTaken, 0);
   assert.equal(s.stats.healed, 0);
   assert.equal(E.isValidState(JSON.parse(JSON.stringify(s))), true);
+
+  const old = E.createRunState(7);
+  old.version = 2;
+  old.enemyBoard = E.makeBoard(E.makeRng(3));
+  const boardBefore = old.board.slice();
+  assert.equal(E.isValidState(old), true);
+  assert.equal(old.version, 3);
+  assert.equal('enemyBoard' in old, false);
+  assert.deepEqual(old.board, boardBefore, 'the shared board is preserved on migration');
 });
 
 console.log('\nAll ' + passed + ' engine tests passed.');

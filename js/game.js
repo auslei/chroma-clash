@@ -33,7 +33,7 @@
     'Upgrade costs rise fast. Save XP for the stat that fixes your next fight, or hoard it for a bigger jump.',
     'AI tiers rise at Rift 2 and Rift 4. Mastermind reads your best reply before it commits.',
     'Green lines of 5+ restore that duelist to full HP no matter how much is missing.',
-    'Retry Rift keeps your camp upgrades and gives both boards a fresh start. A bad cascade is recoverable.'
+    'Retry Rift keeps your camp upgrades and resets the shared board. A bad cascade is recoverable.'
   ];
 
   let state = null;
@@ -72,11 +72,10 @@
       'title-sound',
       'app', 'brand-mark', 'top-stage', 'top-best', 'btn-rules', 'btn-sound', 'btn-new',
       'sound-label', 'sound-label-short', 'enemy-panel', 'enemy-eyebrow', 'enemy-name', 'boss-chip',
-      'ai-chip', 'boss-boons', 'enemy-board-eyebrow',
+      'ai-chip', 'boss-boons', 'enemy-turn-flag', 'enemy-turn-flag-text',
       'enemy-flavor', 'enemy-portrait', 'enemy-sprite', 'enemy-hp-text', 'enemy-hp-track',
       'enemy-hp-fill', 'enemy-stat-attack', 'enemy-stat-charge', 'enemy-stat-ward',
-      'enemy-puzzle-panel', 'enemy-board', 'enemy-board-title', 'enemy-board-live',
-      'enemy-board-live-label', 'enemy-puzzle-note', 'combat-log',
+      'combat-log',
       'turn-bar', 'turn-title', 'turn-sub', 'chain-meter', 'board-frame', 'board', 'player-panel',
       'player-sprite', 'level-chip', 'player-hp-text', 'player-hp-track', 'player-hp-fill',
       'stat-attack', 'stat-xp', 'stat-charge', 'stat-ward', 'codex-rows', 'fx-layer', 'callout', 'flash-layer',
@@ -173,32 +172,14 @@
       root.style.removeProperty('--cell-fit');
       return;
     }
-    const body = document.body;
-    const hadEnemyTurn = body.classList.contains('is-enemy-turn');
-    const base = Math.min(52, Math.floor((window.innerWidth - 60) / 6));
-
-    function fitCurrentLayout() {
-      let cell = base;
+    let cell = Math.min(52, Math.floor((window.innerWidth - 60) / 6));
+    root.style.setProperty('--cell-fit', cell + 'px');
+    let guard = 0;
+    while (cell > 22 && root.scrollHeight > window.innerHeight + 1 && guard++ < 12) {
+      const overflow = root.scrollHeight - window.innerHeight;
+      cell = Math.max(22, cell - Math.max(1, Math.ceil(overflow / 7)));
       root.style.setProperty('--cell-fit', cell + 'px');
-      let guard = 0;
-      while (cell > 24 && root.scrollHeight > window.innerHeight + 1 && guard++ < 12) {
-        const overflow = root.scrollHeight - window.innerHeight;
-        cell = Math.max(24, cell - Math.max(1, Math.ceil(overflow / 7)));
-        root.style.setProperty('--cell-fit', cell + 'px');
-      }
-      return cell;
     }
-
-    // Measure BOTH stage contents (player board + hint, and the monster's
-    // headered puzzle panel) and use the smaller cell for both turns. The
-    // class toggle is synchronous and restored before the browser paints, so
-    // switching turns no longer resizes or nudges the grid.
-    body.classList.add('is-enemy-turn');
-    const enemyCell = fitCurrentLayout();
-    body.classList.remove('is-enemy-turn');
-    const playerCell = fitCurrentLayout();
-    body.classList.toggle('is-enemy-turn', hadEnemyTurn);
-    root.style.setProperty('--cell-fit', Math.min(enemyCell, playerCell) + 'px');
   }
 
   function safeBoard(rng) {
@@ -342,16 +323,15 @@
   }
 
   function actorBoard(actor) {
-    return actor === 'enemy' ? dom.enemyBoard : dom.board;
+    return dom.board;
   }
 
   function getBoardArray(actor) {
-    return actor === 'enemy' ? state.enemyBoard : state.board;
+    return state.board;
   }
 
   function setBoardArray(actor, board) {
-    if (actor === 'enemy') state.enemyBoard = board;
-    else state.board = board;
+    state.board = board;
   }
 
   function targetActor(actor) {
@@ -669,11 +649,21 @@
     return 'AI ' + AI_ROMAN[info.tier] + ' · ' + info.name.toUpperCase();
   }
 
-  function aiThinkingNote() {
-    const info = E.aiTierForStage(state.stage, state.enemy.isBoss);
-    if (info.tier === 1) return 'Scout AI: it takes the strongest obvious line on its own board.';
-    if (info.tier === 2) return 'Tactician AI: it prices wards and heals against your best available red line.';
-    return 'Mastermind AI: it simulates its swap, then your best reply, before committing.';
+  /** The portrait is the only turn cue: it lights up and carries a live label. */
+  function setEnemyTurnIndicator(text) {
+    const on = !!text;
+    dom.enemyTurnFlag.hidden = !on;
+    dom.enemyTurnFlagText.textContent = on ? text : '';
+    dom.enemyTurnFlag.title = on ? text : '';
+    dom.enemyPortrait.classList.toggle('is-thinking', on);
+    dom.enemyPanel.classList.toggle('is-thinking', on);
+  }
+
+  function lockBoard(locked) {
+    dom.board.classList.toggle('is-locked', !!locked);
+    dom.board.inert = !!locked;
+    if (locked) dom.board.setAttribute('aria-busy', 'true');
+    else dom.board.removeAttribute('aria-busy');
   }
 
   function bossBoonText(enemy) {
@@ -695,7 +685,6 @@
     dom.aiChip.dataset.tier = String(aiInfo.tier);
     dom.bossBoons.hidden = !e.isBoss;
     dom.bossBoons.textContent = bossBoonText(e);
-    dom.enemyBoardEyebrow.textContent = 'MONSTER\'S PUZZLE · ' + aiInfo.name.toUpperCase();
     dom.enemyPanel.classList.toggle('is-boss', !!e.isBoss);
     dom.enemySprite.innerHTML = P.enemy(e.kind);
     dom.enemyPortrait.classList.toggle('is-defeated', e.hp <= 0 && state.phase === 'training');
@@ -813,12 +802,10 @@
   }
 
   function renderBoard(actor, opts) {
-    actor = actor === 'enemy' ? 'enemy' : 'player';
     opts = opts || {};
     if (!state) return;
-    const boardEl = actorBoard(actor);
-    const isPlayer = actor === 'player';
-    const hadFocus = isPlayer && boardEl.contains(document.activeElement);
+    const boardEl = dom.board;
+    const hadFocus = boardEl.contains(document.activeElement);
     const drops = opts.drops || null;
     const incoming = opts.incoming || null;
     const boardData = getBoardArray(actor);
@@ -829,15 +816,10 @@
       let cls = 'tile tile--' + color;
       let dropRows = 0;
       if (drops && drops[i] > 0) { cls += ' is-dropping'; dropRows = drops[i]; }
-      if (isPlayer) {
-        const label = COLOR_LABEL[color] + ' ' + E.COLOR_META[color].name + ' rune, row ' + (y + 1) + ', column ' + (x + 1);
-        html += '<button type="button" class="' + cls + '" data-index="' + i + '" data-drop-rows="' + dropRows +
-          '" tabindex="' + (i === ui.focusIndex ? '0' : '-1') + '" aria-label="' + esc(label) + '" aria-pressed="false">' +
-          P.tile(color) + '</button>';
-      } else {
-        html += '<div class="' + cls + '" data-index="' + i + '" data-drop-rows="' + dropRows + '" aria-hidden="true">' +
-          P.tile(color) + '</div>';
-      }
+      const label = COLOR_LABEL[color] + ' ' + E.COLOR_META[color].name + ' rune, row ' + (y + 1) + ', column ' + (x + 1);
+      html += '<button type="button" class="' + cls + '" data-index="' + i + '" data-drop-rows="' + dropRows +
+        '" tabindex="' + (i === ui.focusIndex ? '0' : '-1') + '" aria-label="' + esc(label) + '" aria-pressed="false">' +
+        P.tile(color) + '</button>';
     }
     boardEl.innerHTML = html;
     if (drops && drops.some((v) => v > 0)) applyDropOffsets(actor);
@@ -846,7 +828,7 @@
       const el = tileAt(clamp(ui.focusIndex, 0, N - 1), 'player');
       if (el) { try { el.focus({ preventScroll: true }); } catch (err) { /* ignored */ } }
     }
-    if (isPlayer) syncSelection();
+    syncSelection();
   }
 
   function syncSelection() {
@@ -873,43 +855,20 @@
     }
   }
 
-  const PUZZLE_COPY = {
-    waiting: {
-      title: 'WAITING FOR ITS TURN', live: 'QUEUED',
-      note: 'When your runes settle, it swaps on this board and triggers the same four effects.'
-    },
-    thinking: {
-      title: 'READING ITS BOARD...', live: 'SOLVING',
-      note: 'It scores every legal swap using exactly the rune rules you use.'
-    }
-  };
-
-  function setEnemyPuzzleStatus(mode, title, note, liveLabel) {
-    const copy = PUZZLE_COPY[mode] || {};
-    const active = mode !== 'waiting';
-    dom.enemyPuzzlePanel.classList.toggle('is-active', active);
-    const nextTitle = title != null ? title : copy.title || PUZZLE_COPY.waiting.title;
-    dom.enemyBoardTitle.textContent = nextTitle;
-    dom.enemyBoardTitle.title = nextTitle;
-    dom.enemyBoardLiveLabel.textContent = liveLabel || copy.live || 'SWAP';
-    dom.enemyPuzzleNote.textContent = note != null ? note : copy.note || PUZZLE_COPY.waiting.note;
-    fitMobileBoard();
-  }
-
   function renderAll() {
     if (!state) return;
     document.body.classList.remove('is-enemy-turn');
-    setEnemyPuzzleStatus('waiting');
+    setEnemyTurnIndicator(null);
+    lockBoard(false);
     updateHeader();
     renderEnemy();
     renderPlayer();
     renderCodex();
     renderBoard('player');
-    renderBoard('enemy');
     renderCombatLog();
     if (state.phase === 'training') setTurnPhase('cleared', 'RIFT CLEARED', 'CLAIM YOUR SPOILS');
     else if (state.phase === 'defeat') setTurnPhase('defeat', 'RIFT LOST', 'THE LIGHT ENDURES');
-    else if (state.phase === 'enemy') setTurnPhase('enemy', 'MONSTER TURN', 'SOLVING ITS PUZZLE');
+    else if (state.phase === 'enemy') setTurnPhase('enemy', 'MONSTER TURN', 'READING THE SHARED GRID');
     else if (state.phase === 'resolving') setTurnPhase('resolving', 'RESOLVING YOUR RUNES', 'CHAIN THE LIGHT');
     else setTurnPhase('idle', 'YOUR TURN', 'MAKE A MATCH');
     setChain(0);
@@ -1289,7 +1248,8 @@
 
   function finishEnemyPuzzleTurn() {
     document.body.classList.remove('is-enemy-turn');
-    setEnemyPuzzleStatus('waiting');
+    setEnemyTurnIndicator(null);
+    lockBoard(false);
     if (!state || state.player.hp <= 0) return;
     state.turn = (state.turn || 1) + 1;
     state.phase = 'idle';
@@ -1308,9 +1268,9 @@
   }
 
   /**
-   * The monster's puzzle turn: show its board, let the AI read a swap, animate
-   * the swap, then resolve its clusters with exactly the same engine maths as
-   * the player's turns (actor = 'enemy').
+   * The monster's turn on the one shared board: lock input, cue the portrait,
+   * let the AI read a swap, animate it, then resolve its clusters with the
+   * same engine maths the player uses. The board itself never gets duplicated.
    */
   async function enemyPuzzleTurn() {
     if (!state) return;
@@ -1321,10 +1281,9 @@
     syncSelection();
     clearHintTimer();
     document.body.classList.add('is-enemy-turn');
-    setEnemyPuzzleStatus('thinking');
-    dom.enemyPuzzleNote.textContent = aiThinkingNote();
-    fitMobileBoard();
-    setTurnPhase('enemy', 'MONSTER TURN', 'SOLVING ITS PUZZLE');
+    lockBoard(true);
+    setEnemyTurnIndicator('READING THE GRID');
+    setTurnPhase('enemy', 'MONSTER TURN', 'READING THE SHARED GRID');
     setChain(0);
     playSfx('enemyWarn');
     updatePlayerHud();
@@ -1334,13 +1293,13 @@
 
     const rng = E.makeRng(((Date.now() & 0x7fffffff) ^ ((Math.random() * 1e9) | 0)) >>> 0);
 
-    // Dead monster board: recast it before the AI reads a move.
-    if (!E.findPossibleMove(state.enemyBoard)) {
-      setEnemyPuzzleStatus('plan', 'NO MOVES · RECASTING...', 'The monster recasts its dead rune board.', 'SHUFFLE');
-      pushLog('system', state.enemy.name + ' recasts its dead rune board.');
+    // Dead shared board: recast it before the AI reads a move.
+    if (!E.findPossibleMove(state.board)) {
+      setEnemyTurnIndicator('RECASTING THE GRID');
+      pushLog('system', state.enemy.name + ' recasts the shared rune board.');
       await wait(T(360));
-      state.enemyBoard = safeBoard(rng);
-      renderBoard('enemy', { drops: new Array(N).fill(7) });
+      state.board = safeBoard(rng);
+      renderBoard('player', { drops: new Array(N).fill(7) });
       playSfx('shuffle');
       await wait(T(460));
     }
@@ -1348,27 +1307,38 @@
     const choice = E.chooseEnemyMove(state);
     if (!choice) { finishEnemyPuzzleTurn(); return; }
     const plan = describeEnemyPlan(choice);
-    setEnemyPuzzleStatus('plan', plan.title, plan.note, 'SWAP');
+    setEnemyTurnIndicator(plan.title);
+    pushLog('system', state.enemy.name + ' reads the shared grid: ' + plan.title + ' — ' + plan.note);
     await wait(T(480));
 
-    // Show the AI's chosen swap on its own board.
-    state.enemyBoard = E.swapped(state.enemyBoard, choice.a, choice.b);
-    renderBoard('enemy', { incoming: { a: choice.a, b: choice.b } });
+    // The monster swaps the same board the player uses.
+    state.board = E.swapped(state.board, choice.a, choice.b);
+    renderBoard('player', { incoming: { a: choice.a, b: choice.b } });
     playSfx('swap');
     setTurnPhase('enemy', 'MONSTER SWAP', plan.title);
     await wait(T(140));
 
-    const clusters = E.findClusters(state.enemyBoard);
+    const clusters = E.findClusters(state.board);
     if (clusters.length) await resolveWaves('enemy', clusters, rng);
 
     if (state.player.hp <= 0) {
       await handleDefeat();
       return;
     }
+
+    if (!E.findPossibleMove(state.board)) {
+      showCallout('RIFT SHUFFLE', 'combo', 'NO MOVES LEFT · SHARED BOARD RECAST');
+      pushLog('system', 'The shared rune board is exhausted and recasts itself.');
+      await wait(T(380));
+      state.board = safeBoard(rng);
+      renderBoard('player', { drops: new Array(N).fill(7) });
+      playSfx('shuffle');
+      await wait(T(420));
+    }
     finishEnemyPuzzleTurn();
   }
 
-  /** Resolve one or more chain waves for the given actor on its own board. */
+  /** Resolve one or more chain waves for the given actor on the shared board. */
   async function resolveWaves(actor, initialClusters, rng) {
     const fromEnemy = actor === 'enemy';
     let wave = 1;
@@ -1437,7 +1407,8 @@
     selected = null;
     dragState = null;
     document.body.classList.remove('is-enemy-turn');
-    setEnemyPuzzleStatus('waiting');
+    setEnemyTurnIndicator(null);
+    lockBoard(false);
     updatePlayerHud();
     updateEnemyHud();
     updateEnemyStats();
@@ -1466,7 +1437,8 @@
     setTurnPhase('cleared', 'RIFT CLEARED', 'CLAIM YOUR SPOILS');
     setChain(0);
     document.body.classList.remove('is-enemy-turn');
-    setEnemyPuzzleStatus('waiting');
+    setEnemyTurnIndicator(null);
+    lockBoard(false);
     updateEnemyHud();
     updatePlayerHud();
     updateEnemyStats();
@@ -1523,8 +1495,8 @@
     }
 
     if (!E.findPossibleMove(state.board)) {
-      showCallout('RIFT SHUFFLE', 'combo', 'NO MOVES LEFT · YOUR RUNES RECAST');
-      pushLog('system', 'No moves left. Your rune board reshuffles itself.');
+      showCallout('RIFT SHUFFLE', 'combo', 'NO MOVES LEFT · SHARED BOARD RECAST');
+      pushLog('system', 'No moves left. The shared rune board reshuffles itself.');
       await wait(T(430));
       state.board = safeBoard(rng);
       renderBoard('player', { drops: new Array(N).fill(7) });
@@ -1532,7 +1504,7 @@
       await wait(T(480));
     }
 
-    // The monster now takes its own puzzle turn.
+    // The monster now reads the shared board.
     await enemyPuzzleTurn();
   }
 
@@ -1661,7 +1633,7 @@
     return '' +
       '<div class="rules-steps">' +
         '<div class="rule-step"><span>01</span><h3>SWAP</h3><p>Tap two neighboring runes or swipe one into another. No line? The swap is free and you keep your turn.</p></div>' +
-        '<div class="rule-step"><span>02</span><h3>DUEL</h3><p>Both duelists solve a 6×7 board. Your runes settle first, then the monster takes one AI swap on its own board.</p></div>' +
+        '<div class="rule-step"><span>02</span><h3>DUEL</h3><p>One shared 6×7 board. Your runes settle first, then the monster takes one AI swap on that same board while your input is locked.</p></div>' +
         '<div class="rule-step"><span>03</span><h3>OUTLAST</h3><p>Every colour does the same job for both of you. Drop the monster to 0 HP to clear the rift and earn XP.</p></div>' +
       '</div>' +
       '<div class="rules-effect" aria-label="Rune effects by match length">' +
@@ -1671,7 +1643,7 @@
         '<p><b>ORDER OF OPERATIONS</b>Yellow fires before red in the same cascade, for both sides. A YELLOW → RED combo made by one swap charges that red hit.</p>' +
         '<p><b>KEEP THE STRONGEST</b>Each duelist keeps only their own strongest charge and ward. A ward lasts until the next incoming red match; a charge lasts until the next red match.</p>' +
         '<p><b>THE 5+ SUPER</b>A 5+ red first lands its boosted hit, then takes 50% of remaining HP. The defender\'s ward reduces both parts. Six or seven blue blocks everything.</p>' +
-        '<p><b>BOTH PUZZLE</b>Both use the same runes, but the AI sharpens by rift: Scout → Tactician → Mastermind. Higher tiers price wards against your real threat and predict your best reply.</p>' +
+        '<p><b>ONE BOARD</b>You share one rune board. After your swap settles, the monster swaps that same board and resolves its runes for itself. Its portrait glows with a live turn cue; your input stays locked until it finishes. Refills mostly steer clear of new lines, so chain combos are uncommon. AI sharpens by rift: Scout → Tactician → Mastermind.</p>' +
         '<p><b>BOSSES &amp; GROWTH</b>Every 4th rift is a Rift Knight: +35% HP, +25% red, opening with 30% ward and +50% charge. Every next enemy still grows 50% in HP and red ATK.</p>' +
         '<p><b>CAMP &amp; COSTS</b>Camp: +30 ATK or +50 max HP. Upgrade costs start at 45 XP and rise 30% per rank. Camp heals you to full; unspent XP carries over.</p>' +
       '</div>';
@@ -1787,12 +1759,11 @@
     state.phase = 'idle';
     const rng = E.makeRng();
     state.board = safeBoard(rng);
-    state.enemyBoard = safeBoard(rng);
     const nextAiInfo = E.aiTierForStage(nextStage, next.isBoss);
     state.logs = [{
       type: 'system',
       text: 'Rift ' + pad(nextStage) + ' opens. ' + next.name + ' (' + nextAiInfo.name + ' AI)' +
-        (next.isBoss ? ' — ' + bossBoonText(next) + ' —' : '') + ' steps through with its own rune board.'
+        (next.isBoss ? ' — ' + bossBoonText(next) + ' —' : '') + ' steps onto the shared rune board.'
     }];
     state.stats = {
       matches: 0, supers: 0, damage: 0, damageTaken: 0, healed: 0, blocked: 0,
@@ -1851,7 +1822,6 @@
     state.phase = 'idle';
     const rng = E.makeRng();
     state.board = safeBoard(rng);
-    state.enemyBoard = safeBoard(rng);
     const retryAiInfo = E.aiTierForStage(state.stage, state.enemy.isBoss);
     state.logs = [{
       type: 'system',
@@ -1975,7 +1945,7 @@
       if (!tile) return;
       ui.focusIndex = Number(tile.getAttribute('data-index')) || 0;
     });
-    [dom.board, dom.enemyBoard].forEach(function (boardEl) {
+    [dom.board].forEach(function (boardEl) {
       boardEl.addEventListener('animationend', function (e) {
         const el = e.target;
         if (!el || !el.classList) return;

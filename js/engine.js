@@ -55,6 +55,9 @@
   const BOSS_START_WARD = 0.3;
   const BOSS_START_CHARGE = 0.5;
   const AI_TIER_NAMES = { 1: 'Scout', 2: 'Tactician', 3: 'Mastermind' };
+  // Fresh refill tiles usually steer away from completing a line; a small
+  // random share is left alone so chains can still happen, just less often.
+  const REFILL_AVOID_CHANCE = 0.82;
 
   const ENEMY_TEMPLATES = [
     {
@@ -358,11 +361,38 @@
       }
       while (write >= 0) {
         const di = write * c + x;
-        next[di] = randomColor(random);
+        next[di] = null;
         drops[di] = write + 2; // enters from above the board
         fresh[di] = true;
         write--;
       }
+    }
+
+    // Fill in row-major order so left/above neighbours (and any surviving
+    // right/below neighbours) are already known. Most of the time a fresh
+    // rune avoids a colour that would complete a horizontal or vertical run.
+    // The random remainder keeps cascades possible, but makes them uncommon
+    // instead of the default outcome of every drop.
+    function wouldCreateRun(i, color) {
+      const x = i % c, y = Math.floor(i / c);
+      let run = 1;
+      for (let k = x - 1; k >= 0 && next[y * c + k] === color; k--) run++;
+      for (let k = x + 1; k < c && next[y * c + k] === color; k++) run++;
+      if (run >= 3) return true;
+      run = 1;
+      for (let k = y - 1; k >= 0 && next[k * c + x] === color; k--) run++;
+      for (let k = y + 1; k < r && next[k * c + x] === color; k++) run++;
+      return run >= 3;
+    }
+
+    for (let i = 0; i < next.length; i++) {
+      if (!fresh[i]) continue;
+      let color = randomColor(random);
+      if (random() < REFILL_AVOID_CHANCE) {
+        const safe = COLORS.filter((candidate) => !wouldCreateRun(i, candidate));
+        if (safe.length) color = safe[Math.floor(random() * safe.length)];
+      }
+      next[i] = color;
     }
     return { board: next, drops, fresh };
   }
@@ -438,17 +468,15 @@
   function createRunState(seed) {
     const rng = makeRng(seed);
     const board = makeBoard(rng);
-    const enemyBoard = makeBoard(rng);
     const player = { hp: BASE_HP, maxHp: BASE_HP, atkRank: 0, hpRank: 0, xp: 0 };
     return {
-      version: 2,
+      version: 3,
       phase: 'idle',
       stage: 1,
       turn: 1,
       player,
       enemy: makeEnemy(1, 100, 10),
       board,
-      enemyBoard,
       pendingYellow: 0,
       shield: 0,
       enemyPending: 0,
@@ -580,7 +608,7 @@
 
   /**
    * Pick the monster's puzzle swap. It sees exactly what the player sees:
-   * its own board, its own charge/ward, the player's HP/ward/charge and both
+   * the shared board, its own charge/ward, the player's HP/ward/charge and both
    * base attacks. It scores each legal swap by resolving that wave on a clone,
    * then takes the best one. Cascades are random, so only the immediate wave
    * is promised by this heuristic.
@@ -717,7 +745,7 @@
   }
 
   function chooseEnemyMove(state, board, tierOverride) {
-    const b = board || state.enemyBoard;
+    const b = board || state.board;
     if (!isValidBoard(b)) return null;
     const moves = findAllMoves(b);
     if (!moves.length) return null;
@@ -776,11 +804,11 @@
       return Object.assign(pick(scored, (c) => c.evaluation.score), { tier });
     }
 
-    // MASTERMIND — two-ply lookahead. After each candidate enemy swap, it
-    // applies its clusters to a clone and asks: "what is the player's best
-    // immediate reply from their current board?" It then discounts its own
-    // gain by that reply (and heavily avoids handing over an immediate kill).
-    const playerMoves = findAllMoves(state.board);
+    // MASTERMIND — two-ply lookahead on the shared board. After each candidate
+    // enemy swap, it previews the clear/drop (using a deterministic copy of
+    // the refill rules), then asks: "what is the player's best immediate reply
+    // from the board they will actually inherit?" It discounts its own gain by
+    // that reply and heavily avoids handing over an immediate kill.
     let best = null, bestValue = -Infinity;
     for (const c of candidates) {
       const after = cloneCombat(state);
@@ -790,15 +818,37 @@
         if (after.player.hp <= 0) { killedPlayer = true; break; }
       }
       let value = c.evaluation.score;
-      if (!killedPlayer && playerMoves.length) {
+      if (!killedPlayer) {
+        const previewSeed = ((((state.turn || 1) * 2654435761) ^
+          ((state.stage || 1) * 40503) ^
+          ((c.a + 1) * 73856093) ^
+          ((c.b + 1) * 19349663)) >>> 0);
+        const previewRng = makeRng(previewSeed);
+        const swappedBoard = swapped(state.board, c.a, c.b);
+        const cleared = new Set();
+        c.clusters.forEach((cluster) => cluster.cells.forEach((i) => cleared.add(i)));
+        let previewBoard = swappedBoard;
+        let previewClear = cleared;
+        for (let pass = 0; pass < 8; pass++) {
+          const collapsed = collapseBoard(previewBoard, previewClear, previewRng);
+          previewBoard = collapsed.board;
+          const nextClusters = findClusters(previewBoard);
+          if (!nextClusters.length) break;
+          previewClear = new Set();
+          nextClusters.forEach((cluster) => cluster.cells.forEach((i) => previewClear.add(i)));
+        }
+        after.board = previewBoard;
+        const replyMoves = findAllMoves(after.board);
+        if (replyMoves.length) {
         let replyBest = -Infinity, replyLethal = false;
-        for (const reply of playerMoves) {
+        for (const reply of replyMoves) {
           const pe = evaluatePlayerClusters(after, reply.clusters);
           if (pe.score > replyBest) replyBest = pe.score;
           if (pe.lethal) replyLethal = true;
         }
         if (Number.isFinite(replyBest)) value -= replyBest * 0.62;
         if (replyLethal) value -= 250000;
+        }
       }
       if (value > bestValue + 1e-9 ||
           (Math.abs(value - bestValue) <= 1e-9 && best && c.tie > best.tie)) {
@@ -839,7 +889,7 @@
   }
 
   function isValidState(s) {
-    if (!s || typeof s !== 'object' || (s.version !== 1 && s.version !== 2)) return false;
+    if (!s || typeof s !== 'object' || (s.version !== 1 && s.version !== 2 && s.version !== 3)) return false;
     if (!Number.isFinite(s.stage) || s.stage < 1) return false;
     if (!isValidBoard(s.board)) return false;
     if (!s.player || !s.enemy) return false;
@@ -860,19 +910,15 @@
     ensureStats(s);
     if (!Array.isArray(s.logs)) s.logs = [];
 
-    // v1 saves predate the monster's own puzzle board. Upgrade them in place:
-    // the monster gets a fresh settled board and empty charge/ward reserves.
+    // v1 predates the monster's charge/ward reserves; give it empty ones.
+    // v1 and v2 predate the one-grid rules; drop the old second board and
+    // continue on the shared board. No board contents are rewritten.
     if (s.version === 1) {
-      s.version = 2;
       if (!Number.isFinite(s.enemyPending) || s.enemyPending < 0) s.enemyPending = 0;
       if (!Number.isFinite(s.enemyWard) || s.enemyWard < 0) s.enemyWard = 0;
-      if (!isValidBoard(s.enemyBoard)) {
-        const seed = (((Number(s.stage) || 1) * 7919) + ((Number(s.turn) || 1) * 31) +
-          ((Number(s.enemy.hp) || 0) * 13) + 97) >>> 0;
-        s.enemyBoard = makeBoard(makeRng(seed)) || makeBoard(makeRng(seed + 1)) || makeBoard(makeRng(1));
-      }
     }
-    if (!isValidBoard(s.enemyBoard)) return false;
+    s.version = 3;
+    if ('enemyBoard' in s) delete s.enemyBoard;
     if (!Number.isFinite(s.enemyPending) || s.enemyPending < 0) return false;
     if (!Number.isFinite(s.enemyWard) || s.enemyWard < 0) return false;
 
@@ -893,6 +939,7 @@
     BASE_ATTACK, ATTACK_STEP, BASE_HP, HP_STEP, BASE_HEAL,
     XP_BASE, XP_GROWTH, COST_BASE, COST_GROWTH, ENEMY_GROWTH,
     BOSS_HP_MULT, BOSS_ATK_MULT, BOSS_START_WARD, BOSS_START_CHARGE, AI_TIER_NAMES,
+    REFILL_AVOID_CHANCE,
     ENEMY_TEMPLATES,
     clampSize, attackForRank, maxHpForRank, upgradeCost, rewardForStage,
     redBaseDamage, redChargeBonus, previewRed, previewHeal,
