@@ -48,8 +48,8 @@ Second half, step 1b (approved 2027-01-01):
 Second half, step 2 (adjusted after the playtest):
 5. [x] Perks, the foothold rule and gentler monsters (approved 2027-01-01). Pick 1 of 3 after every win; repeats get stronger. XP still buys attack, health and time.
 5b. [x] Swept runes do their jobs, and tile cards (approved 2027-01-01).
-6. [ ] Items: weapon, armour, charm. Bosses always drop one.
-7. [ ] One charged skill, filled by matches.
+6. [x] Items: replaced by a shop with potions, flasks and scrolls (step 6 below).
+7. [x] Charged skills: won from monsters (step 6 below).
 8. [ ] Paths: normal fight, or a harder one with better loot.
 9. [ ] Loss screen: health the monster had left, instant retry.
 
