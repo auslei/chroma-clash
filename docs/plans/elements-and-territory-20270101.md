@@ -39,7 +39,7 @@ Second half, step 1 (ends with a playtest):
 4. [x] Eruption, diagonal and square matches, special runes; monsters use all three; balance by simulation.
 
 Second half, step 1b (approved 2027-01-01):
-4b. [ ] Attack effects, 20-second turns, new music, low-health look, playable tutorial.
+4b. [x] Attack effects, 20-second turns, new music, low-health look, playable tutorial.
 
 Second half, step 2 (adjusted after the playtest):
 5. [ ] Perks: pick 1 of 3 after every win; repeats get stronger. XP still buys attack, health and time.
@@ -73,12 +73,12 @@ Second half, step 2 (adjusted after the playtest):
 - [x] Checked by hand: the button and special runes are readable, and a phone still fits without scrolling.
 
 ## Acceptance criteria, second half step 1b
-- [ ] Each attack rune has its own effect, with odds that rise with match size. Chains never cause one.
-- [ ] Burn hurts for 3 turns. Chill halves the player's time and weakens the monster's play. Stun blocks attack runes for one turn. Trip loses one turn. All end on time.
-- [ ] No duelist is stunned or tripped two turns in a row.
-- [ ] Bosses have their own music. Music and screen change at 30% health or less, and change back after healing.
-- [ ] The tutorial teaches six steps, cannot be lost, can be skipped and replayed, and never touches a saved run.
-- [ ] Saved runs carry on, and careful play still clears at least 3× as many rifts as random play.
+- [x] Each attack rune has its own effect, with odds that rise with match size. Chains never cause one.
+- [x] Burn hurts for 3 turns. Chill halves the player's time and weakens the monster's play. Stun blocks attack runes for one turn. Trip loses one turn. All end on time.
+- [x] No duelist is stunned or tripped two turns in a row.
+- [x] Bosses have their own music. Music and screen change at 30% health or less, and change back after healing.
+- [x] The tutorial teaches six steps, cannot be lost, can be skipped and replayed, and never touches a saved run.
+- [x] Saved runs carry on, and careful play still clears at least 3× as many rifts as random play.
 
 ## Deviations
 - **Longer fights.** At the old health values fights lasted about 3 turns, too short for land to matter. Player health went from 100 to 200 and the first monster from 100 to 240, with 30% growth per rift. Fights now last about 7 to 9 turns.
@@ -95,3 +95,4 @@ Second half, step 2 (adjusted after the playtest):
 
 ## Playtest 2 (2027-01-01)
 - Locks belong to land, not colour: everything taken in a turn locks, chains included, and nothing else does.
+- Step 1b: a monster with no legal swap now passes instead of erupting unannounced. The sound of the new music still needs a listener's judgement.
