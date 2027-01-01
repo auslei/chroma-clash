@@ -920,7 +920,7 @@
     hintCells = [];
   }
   function showHint(move) {
-    if (!move || REDUCED || selected !== null) return;
+    if (!move || selected !== null) return;
     hintCells = [move.a, move.b];
     hintCells.forEach((i) => tileAt(i).classList.add('is-hint'));
   }
@@ -968,8 +968,10 @@
       dom.turnBar.classList.add('is-urgent');
       // Any possible swap, not the best one: a lifeline rather than an answer.
       const moves = E.legalMoves(state, 'player');
-      showHint(moves[Math.floor(Math.random() * moves.length)]);
+      clock.hint = moves[Math.floor(Math.random() * moves.length)];
     }
+    // Taps and refused swaps clear the hint, so bring it back once the board is free.
+    if (clock.hint && !locked && !hintCells.length) showHint(clock.hint);
     if (passed(CLOCK_WARNING) || passed(CLOCK_WARNING / 2)) playSfx('select');
     // A refused swap may still be bouncing back; let it finish first.
     if (clock.left <= 0 && !locked) { passPlayerTurn('TIME\'S UP!'); return; }
