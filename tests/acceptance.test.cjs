@@ -594,6 +594,178 @@ test('monsters have a weakness and a resistance that change damage', () => {
   }
 });
 
+const owner = (s, id, side) => {
+  if (side === 'player') s.player.skills = [{ id, level: 1, energy: E.skillCost(1) }];
+  else { s.enemy.kind = Object.keys(E.SKILLS).includes(id) ? E.SKILLS[id].kind : 'slime'; s.enemy.energy = E.skillCost(1); }
+  return s;
+};
+
+test('skills charge on their own colour only, and clearing the monster\'s colour drains it', () => {
+  const s = run(lineUp('fire'));
+  s.player.skills = [{ id: 'ignite', level: 1, energy: 0 }, { id: 'drain', level: 1, energy: 0 }];
+  s.enemy.kind = 'bat'; s.enemy.energy = 5;
+  play(s, 'player', SWAP);
+  assert.equal(s.player.skills[0].energy, 3); assert.equal(s.player.skills[1].energy, 0);
+  assert.equal(s.enemy.energy, 2);
+  const t = run(lineUp('fire')); t.enemy.kind = 'bat'; t.player.skills = [{ id: 'ignite', level: 1, energy: 2 }];
+  play(t, 'enemy', SWAP);
+  assert.equal(t.enemy.energy, 3); assert.equal(t.player.skills[0].energy, 2, 'the monster cannot drain you');
+});
+
+test('a skill works only when full, empties, and is limited to one a turn', () => {
+  const s = run(board([]));
+  s.player.skills = [{ id: 'ooze', level: 1, energy: 5 }, { id: 'ignite', level: 1, energy: 6 }];
+  assert.equal(E.useSkill(s, 'player', 0, E.makeRng(1)), null);
+  assert.ok(E.useSkill(s, 'player', 1, E.makeRng(1)));
+  assert.equal(s.player.skills[1].energy, 0);
+  s.player.skills[0].energy = 6;
+  assert.equal(E.useSkill(s, 'player', 0, E.makeRng(1)), null, 'one a turn');
+  E.startTurn(s, 'player');
+  assert.ok(E.useSkill(s, 'player', 0, E.makeRng(1)));
+});
+
+test('Ooze claims 6 tiles, Ignite lights 4 runes without matching them, Drain steals ward and power', () => {
+  for (const [me, foe, id] of BOTH) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const o = owner(run(board([])), 'ooze', me);
+      o.land[3] = id; o.guard = { by: foe, cells: [7] };
+      assert.equal(E.useSkill(o, me, 0, E.makeRng(seed)).cells.length, 6);
+      assert.equal(o.land.filter((v) => v === id).length, 7); assert.equal(o.land[7], 0, 'locked tiles are spared');
+      const g = owner(E.createRunState(seed), 'ignite', me), before = g.board.filter((c) => c === 'fire').length;
+      E.useSkill(g, me, 0, E.makeRng(seed));
+      assert.equal(g.board.filter((c) => c === 'fire').length, before + 4);
+      assert.equal(E.findClusters(g.board).length, 0);
+    }
+    const d = owner(run(board([])), 'drain', me);
+    assert.equal(E.useSkill(d, me, 0, E.makeRng(1)), null, 'nothing to steal');
+    Object.assign(d[foe], { ward: 0.6, power: 0.75 }); d[me].power = 2;
+    E.useSkill(d, me, 0, E.makeRng(1));
+    assert.deepEqual([d[me].ward, d[me].power, d[foe].ward, d[foe].power], [0.6, 2, 0, 0]);
+  }
+});
+
+test('Knight\'s Charge gives exactly one more swap, and land from both swaps stays locked', () => {
+  for (const [me, foe] of BOTH) {
+    const s = owner(run(lineUp('fire')), 'rush', me);
+    E.useSkill(s, me, 0, E.makeRng(1));
+    play(s, me, SWAP);
+    const first = s.guard.cells.slice();
+    assert.ok(first.length); assert.equal(E.endSwap(s, me), true);
+    s.board = board([[7, 0, 'water'], [7, 1, 'water'], [8, 2, 'water']]);
+    play(s, me, [at(7, 2), at(8, 2)]);
+    assert.equal(E.endSwap(s, me), false);
+    assert.ok(first.every((i) => E.lockedFor(s, foe).includes(i)));
+    assert.ok(E.lockedFor(s, foe).includes(at(7, 0)));
+  }
+  const s = owner(run(lineUp('fire')), 'rush', 'player');
+  E.useSkill(s, 'player', 0, E.makeRng(1)); play(s, 'player', SWAP); E.endSwap(s, 'player');
+  const locks = s.guard.cells.length;
+  assert.equal(E.passTurn(s, 'player'), false);
+  assert.equal(s.passes, 0, 'running out of time on the second swap is not a pass'); assert.equal(s.guard.cells.length, locks);
+});
+
+test('a full monster skill waits for the monster\'s own turn, and can be drained first', () => {
+  const s = owner(run(lineUp('heal')), 'ooze', 'enemy');
+  play(s, 'player', SWAP);
+  assert.equal(E.enemySkill(s, E.makeRng(1)), null);
+  const t = owner(run(lineUp('fire')), 'ooze', 'enemy');
+  play(t, 'player', SWAP);
+  assert.equal(E.enemySkill(t, E.makeRng(1)).id, 'ooze');
+});
+
+test('every kind of monster uses its skill', () => {
+  const used = {};
+  for (let seed = 1; seed <= 12; seed++) simulateRun(seed, 'careful', (ev) => { if (ev.type === 'skill' && ev.actor === 'enemy') used[ev.id] = (used[ev.id] || 0) + 1; });
+  console.log('    ' + JSON.stringify(used));
+  assert.deepEqual(Object.keys(used).sort(), Object.keys(E.SKILLS).sort());
+});
+
+test('a win gives coins and the monster\'s skill; a repeat charges faster; a third can be exchanged', () => {
+  const s = E.createRunState(4), rng = E.makeRng(4);
+  assert.deepEqual(s.player.items, ['potion']); assert.equal(s.player.coins, 0); assert.deepEqual(s.player.skills, []);
+  const win = () => { s.phase = 'training'; return E.collectLoot(s); };
+  win(); assert.equal(s.player.coins, 30); assert.equal(s.player.skills[0].id, 'ooze');
+  E.advanceStage(s, rng); win(); assert.deepEqual(s.player.skills.map((k) => k.id), ['ooze', 'ignite']);
+  E.advanceStage(s, rng); win(); assert.deepEqual(s.player.skills.map((k) => k.id), ['ooze', 'ignite']);
+  assert.equal(s.skillOffer.id, 'drain');
+  assert.equal(E.swapSkill(s, 1), true);
+  assert.deepEqual(s.player.skills.map((k) => k.id), ['ooze', 'drain']); assert.equal(s.skillOffer.id, 'ignite', 'changing your mind is allowed');
+  E.advanceStage(s, rng); assert.equal(s.skillOffer, null);
+  const before = s.player.coins; win(); assert.equal(s.player.coins, before + 60, 'bosses pay double');
+  E.advanceStage(s, rng); win(); assert.equal(s.player.skills[0].level, 2);
+  assert.ok(E.skillCost(2) < E.skillCost(1)); assert.ok(E.skillCost(99) >= 3);
+});
+
+test('items do what they say, are used up, cost no turn, and are limited to one a turn', () => {
+  const s = run(board([])), rng = E.makeRng(2);
+  s.player.items = ['potion', 'flask', 'scroll'];
+  s.player.maxHp = 200; s.player.hp = 200;
+  assert.equal(E.useItem(s, 0, rng), null, 'no potion at full health'); assert.equal(s.player.items.length, 3);
+  s.player.hp = 50;
+  assert.equal(E.useItem(s, 0, rng).amount, 80); assert.equal(s.player.hp, 130); assert.deepEqual(s.player.items, ['flask', 'scroll']);
+  s.enemy.ward = 0.8;
+  assert.equal(E.useItem(s, 0, rng), null, 'one a turn');
+  E.startTurn(s, 'player');
+  const hp = s.enemy.hp; E.useItem(s, 0, rng);
+  assert.equal(hp - s.enemy.hp, 4 * E.attackOf(s, 'player')); assert.equal(s.enemy.ward, 0.8);
+  E.startTurn(s, 'player');
+  const old = s.board.join(); s.land[0] = 1;
+  E.useItem(s, 0, rng);
+  assert.notEqual(s.board.join(), old); assert.equal(s.land[0], 1); assert.ok(E.legalMoves(s, 'player').length);
+  assert.equal(E.findClusters(s.board).length, 0); assert.deepEqual(s.player.items, []); assert.equal(s.passes, 0);
+});
+
+test('the shop sells for coins, fills three slots, and works after a loss', () => {
+  const s = E.createRunState(6);
+  s.phase = 'training'; s.player.coins = 1000;
+  for (const id of Object.keys(E.ITEMS)) assert.ok(E.ITEMS[id].cost > 0);
+  assert.equal(E.buyItem(s, 'flask'), true); assert.equal(s.player.coins, 1000 - E.ITEMS.flask.cost);
+  assert.equal(E.buyItem(s, 'nap'), false);
+  E.buyItem(s, 'scroll'); assert.equal(E.buyItem(s, 'scroll'), false, 'the bag is full');
+  const t = E.createRunState(6);
+  t.stageStart.player.coins = t.player.coins = E.ITEMS.potion.cost;
+  t.player.items = []; t.player.hp = 0; t.phase = 'defeat';
+  assert.equal(E.buyItem(t, 'potion'), true); assert.equal(E.buyItem(t, 'potion'), false, 'no coins left');
+  E.retryStage(t, E.makeRng(1));
+  assert.deepEqual(t.player.items, ['potion', 'potion'], 'the used potion comes back with the bought one'); assert.equal(t.player.coins, 0);
+  assert.equal(E.buyItem(t, 'scroll'), false, 'not during a fight');
+});
+
+test('the rift surge raises both attacks by 25% a turn from turn 7', () => {
+  const s = E.createRunState(2);
+  for (const [me] of BOTH) {
+    s.turn = 1; const base = E.attackOf(s, me);
+    s.turn = 6; assert.equal(E.attackOf(s, me), base);
+    s.turn = 7; assert.equal(E.attackOf(s, me), base * 1.25);
+    s.turn = 9; assert.equal(E.attackOf(s, me), base * 1.75);
+  }
+});
+
+test('fights do not drag on', () => {
+  const turns = [];
+  for (let seed = 1; seed <= 30; seed++) simulateRun(seed, 'casual', (ev) => { if (ev.type === 'cleared') turns.push(ev.turn); });
+  turns.sort((a, b) => a - b);
+  console.log('    typical win ' + turns[turns.length >> 1] + ' turns, longest ' + turns[turns.length - 1]);
+  assert.ok(turns[turns.length - 1] <= 13);
+});
+
+test('older saves get a bag and the skills of the monsters already beaten; bad saves are refused', () => {
+  const s = E.createRunState(8), rng = E.makeRng(8);
+  for (let i = 0; i < 3; i++) E.advanceStage(s, rng);
+  const old = JSON.parse(JSON.stringify(s));
+  delete old.skillOffer;
+  for (const p of [old.player, old.stageStart.player]) { delete p.skills; delete p.items; delete p.coins; delete p.used; delete p.encore; }
+  for (const e of [old.enemy, old.stageStart.enemy]) { delete e.energy; delete e.encore; }
+  E.upgradeSave(old);
+  assert.equal(E.isValidState(old), true);
+  assert.deepEqual(old.player.items, ['potion']); assert.deepEqual(old.player.skills.map((k) => k.id), ['ignite', 'drain']);
+  E.retryStage(old, rng); assert.equal(old.player.skills.length, 2);
+  for (const spoil of [(x) => { x.player.items = ['cake']; }, (x) => { x.player.coins = -1; }, (x) => { x.player.skills = [{ id: 'nap', level: 1, energy: 0 }]; },
+    (x) => { x.enemy.energy = 'lots'; }, (x) => { x.player.items = ['potion', 'potion', 'potion', 'potion']; }, (x) => { x.skillOffer = { id: 'nap' }; }]) {
+    const bad = JSON.parse(JSON.stringify(s)); spoil(bad); assert.equal(E.isValidState(bad), false);
+  }
+});
+
 test('a player who saves up and erupts clears more rifts than one who never does', () => {
   const total = (options) => {
     let sum = 0;

@@ -101,6 +101,38 @@ Second half, step 2 (adjusted after the playtest):
 - [x] Saved runs carry on, and meet monsters on the new numbers.
 - [x] Resting the mouse on a rune shows its effects, its special power and whose land it is on, without covering the board.
 
+## Step 6: skills, shop and rift surge
+From: docs/research/similar-games-20270101.md. Approved 2027-01-01.
+
+- **Motivation:** monsters take too long to beat, and a bad fight offers no way back.
+- **Goal:** short fights with more to decide. In simulated runs no fight passes about 12 turns, and careful play still clears at least 3x as many rifts as random play.
+- **Usability:** a skill or item is one button beside ERUPT. The first tap says what it does, the second uses it. Neither costs the turn.
+
+Decisions:
+- **Skills.** Slime: Ooze (6 random tiles become land), charged by heal. Bat: Ignite (4 random runes turn to fire), by fire. Hexcap: Drain (steal ward and power), by power. Knight: Knight's Charge (a second swap), by ward.
+- Each rune of its colour that the owner clears is one charge; 6 fill it. Charge starts at 0 every fight.
+- **Runes you clear of the monster's colour take charge back off it**, even when it is full. Waiting for a colour to run out would be too slow to notice.
+- A full monster skill goes off at the start of its next turn, so there is always one turn to answer it.
+- You carry two skills. A third can be exchanged for one of them in camp. Beating the same kind again lowers the cost by 1, down to 3.
+- **Surge.** From turn 7 both sides hit 25% harder each turn.
+- **Coins.** 30 a win, 60 from a boss. Healing potion (40% of max health), fire flask (4x attack, through wards), shuffle scroll (fresh board). Bag of 3, one potion to start.
+- One skill and one item a turn. A retry gives back the items used in the lost fight.
+- Rejected: an hourglass item (20 seconds is already generous), paying with XP (it would starve training), and weapons, armour and charms (perks do that job).
+
+Sections:
+6a. [ ] Engine: skills, items, coins, surge, saves, simulator, numbers.
+6b. [ ] Screen: action row, monster's charge, camp and loss shop, surge warning, rules, README.
+
+## Acceptance criteria, step 6
+- [ ] Each skill does what it says, for both sides, only when full, and once a turn.
+- [ ] Clearing a monster's colour lowers its charge. Every kind of monster uses its skill in simulated fights.
+- [ ] A win gives coins and the monster's skill. A third skill can be exchanged; a repeat win charges faster.
+- [ ] Each item does what it says, is used up, and costs no turn. The bag holds 3. Buying works after a win and after a loss.
+- [ ] From turn 7 both sides hit 25% harder each turn. No simulated win takes more than about 12 turns.
+- [ ] Runs saved earlier carry on. Coins, bag, skills and charge are saved.
+- [ ] Careful play still clears at least 3x as many rifts as random play.
+- [ ] Checked by hand: fight, camp and loss screens are readable and fit on a phone.
+
 ## Deviations
 - **Longer fights.** At the old health values fights lasted about 3 turns, too short for land to matter. Player health went from 100 to 200 and the first monster from 100 to 240, with 30% growth per rift. Fights now last about 7 to 9 turns.
 - **Smaller training steps** (+10 attack, +70 health) to match.
