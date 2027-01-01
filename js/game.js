@@ -949,7 +949,7 @@
   // ---------------------------------------------------------------------------
   // Turn clock
   // ---------------------------------------------------------------------------
-  const CLOCK_WARNING = 2000;
+  const CLOCK_WARNING = 5000;
 
   function stopClock() {
     if (clock) cancelAnimationFrame(clock.frame);
@@ -979,10 +979,10 @@
       dom.turnBar.classList.add('is-urgent');
       // Any possible swap, not the best one: a lifeline rather than an answer.
       const moves = E.legalMoves(state, 'player');
-      clock.hint = moves[Math.floor(Math.random() * moves.length)];
+      clock.hint = moves.length ? moves[Math.floor(Math.random() * moves.length)] : { erupt: true };
     }
     // Taps and refused swaps clear the hint, so bring it back once the board is free.
-    if (clock.hint && !locked && !hintCells.length) showHint(clock.hint);
+    if (clock.hint && !locked && !hintCells.length && !dom.eruptBtn.classList.contains('is-hint')) showHint(clock.hint);
     if (passed(CLOCK_WARNING) || passed(CLOCK_WARNING / 2)) playSfx('select');
     // A refused swap may still be bouncing back; let it finish first.
     if (clock.left <= 0 && !locked) { passPlayerTurn('TIME\'S UP!'); return; }
@@ -1606,10 +1606,10 @@
       '<div class="rules-notes">' +
         note('ELEMENTAL BURST', 'Swap so a 2×2 square holds one fire, one water, one lightning and one bronze. It deals ' + E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT + ' damage.') +
         note('ERUPTION', 'With ' + E.ERUPT_MIN + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it. The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.') +
-        note('SPECIAL RUNES', 'Matching 4 with a swap leaves a row rune, which clears its whole row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off and claim every tile it clears. Yours is locked to the monster for a turn, then it can steal it.') +
+        note('SPECIAL RUNES', 'Matching 4 with a swap leaves a row rune, which clears its whole row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off and claim every tile it clears, except locked ones. Yours is locked to the monster for a turn, then it can steal it.') +
         note('SHAPES', 'Diagonals and squares only count when your own swap makes them. Falling runes need a straight line.') +
         note('LAND', 'Tiles you take this turn, chains included, are locked: your opponent cannot move or match the runes on them next turn, whatever their colour. Each rune matched on your own land adds 15% to an attack. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them. Captures deal damage through wards.') +
-        note('TIME', 'You have ' + (state ? E.turnSeconds(state) : 5) + ' seconds to swap, and camp can add more. Out of time or out of moves passes your turn. If you both pass in a row, each of you takes a random attack and the board is recast.') +
+        note('TIME', 'You have ' + (state ? E.turnSeconds(state) : 20) + ' seconds to swap, and camp can add more. Out of time or out of moves passes your turn. If you both pass in a row, each of you takes a random attack and the board is recast.') +
         note('CHAINS', 'Falling runes that line up work at half strength and never spend your power.') +
       '</div>' +
       '<div class="rules-effect" aria-label="Rune effects by match length">' + effects + '</div>' +
@@ -1671,8 +1671,8 @@
       button.setAttribute('aria-label', 'Train attack for ' + cost + ' XP. Base attack ' + E.attackForRank(p.atkRank) + ' to ' + nextAtk + '. ' + (can ? 'Available.' : 'Not enough XP.'));
     } else if (type === 'time') {
       const seconds = E.turnSeconds(state);
-      descEl.textContent = 'Turn time: ' + seconds + 's → ' + (seconds + 1) + 's';
-      button.setAttribute('aria-label', 'Train focus for ' + cost + ' XP. Turn time ' + seconds + ' to ' + (seconds + 1) + ' seconds. ' + (can ? 'Available.' : 'Not enough XP.'));
+      descEl.textContent = 'Turn time: ' + seconds + 's → ' + (seconds + E.SECONDS_STEP) + 's';
+      button.setAttribute('aria-label', 'Train focus for ' + cost + ' XP. Turn time ' + seconds + ' to ' + (seconds + E.SECONDS_STEP) + ' seconds. ' + (can ? 'Available.' : 'Not enough XP.'));
     } else {
       descEl.textContent = 'Max HP: ' + p.maxHp + ' → ' + nextHp;
       button.setAttribute('aria-label', 'Train vitality for ' + cost + ' XP. Max HP ' + p.maxHp + ' to ' + nextHp + '. ' + (can ? 'Available.' : 'Not enough XP.'));

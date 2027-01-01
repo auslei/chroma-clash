@@ -268,7 +268,7 @@ test('a save from before guards and the timer is filled in and keeps its progres
   s.player.xp = 77;
   assert.equal(E.isValidState(s), false);
   assert.equal(E.isValidState(E.upgradeSave(s)), true);
-  assert.equal(E.turnSeconds(s), 5); assert.equal(s.player.xp, 77);
+  assert.equal(E.turnSeconds(s), 20); assert.equal(s.player.xp, 77);
   s.guard.cells = [99];
   assert.equal(E.isValidState(E.upgradeSave(s)), false, 'damaged guards are still refused');
   assert.equal(E.upgradeSave(null), null);
@@ -281,6 +281,54 @@ test('captured tiles are guarded too, and a pass lifts the rival guard', () => {
   assert.deepEqual(s.guard.cells.slice().sort(), [0, 9]);
   E.passTurn(s, 'enemy');
   assert.deepEqual(s.guard, { by: 'enemy', cells: [] });
+});
+
+test('a run from before special runes meets monsters on the current numbers', () => {
+  const s = JSON.parse(JSON.stringify(fresh()));
+  E.advanceStage(s, E.makeRng(1)); E.advanceStage(s, E.makeRng(2));
+  const want = { maxHp: s.enemy.maxHp, attack: s.enemy.attack };
+  delete s.specials; delete s.recent;
+  for (const e of [s.enemy, s.stageStart.enemy]) { e.maxHp = 400; e.hp = 400; e.attack = 15; }
+  s.enemy.hp = 100;
+  E.upgradeSave(s);
+  assert.equal(E.isValidState(s), true);
+  for (const e of [s.enemy, s.stageStart.enemy]) assert.deepEqual({ maxHp: e.maxHp, attack: e.attack }, want);
+  assert.equal(s.enemy.hp, Math.round(want.maxHp / 4)); assert.equal(s.stageStart.enemy.hp, want.maxHp);
+  const again = JSON.stringify(s); E.upgradeSave(s); assert.equal(JSON.stringify(s), again, 'only once');
+});
+
+test('blasts leave locked land and locked special runes alone', () => {
+  const s = fresh();
+  s.board = board([[4, 0, 'fire'], [4, 1, 'fire'], [5, 2, 'fire']]);
+  s.specials[at(4, 1)] = 'row'; s.specials[at(4, 7)] = 'bomb'; s.land[at(4, 7)] = 2;
+  s.guard = { by: 'enemy', cells: [at(4, 7)] };
+  const blast = Array.from(E.resolveTurn(s, 'player', { a: at(4, 2), b: at(5, 2) }, E.makeRng(1))).find((e) => e.type === 'blast');
+  assert.ok(blast.cells.includes(at(4, 8)));
+  assert.ok(!blast.cells.includes(at(4, 7)) && !blast.cells.includes(at(5, 7)));
+});
+
+test('a special rune set off by a chain hits at half strength', () => {
+  let seen = 0;
+  for (let seed = 1; seed <= 400 && seen < 3; seed++) {
+    const s = fresh(seed); s.enemy.hp = s.enemy.maxHp = 9999; s.specials.fill('row');
+    for (const e of E.resolveTurn(s, 'player', E.legalMoves(s, 'player')[0], E.makeRng(seed))) {
+      if (e.type === 'blast' && e.wave > 1) { assert.equal(e.damage, Math.max(1, Math.round(15 * 0.15 * e.cells.length * 0.5))); seen++; }
+      else if (e.type === 'blast') assert.equal(e.damage, Math.round(15 * 0.15 * e.cells.length));
+    }
+  }
+  assert.ok(seen >= 1);
+});
+
+test('the monster never erupts without announcing it', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = fresh(seed);
+    for (let i = 0; i < 30; i++) s.land[80 - i] = 2;
+    s.stage = 1 + (seed % 5);
+    for (const wanted of ['fire', 'burst']) {
+      s.intent = wanted;
+      assert.ok(!E.chooseEnemyMove(s).erupt);
+    }
+  }
 });
 
 console.log('\nAll ' + passed + ' engine tests passed.');

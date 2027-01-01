@@ -13,7 +13,7 @@ Status: first half live. Step 1 of the second half (eruption, new shapes, specia
 - **Chains work at half strength** and never spend stored power.
 - **Territory.** Matched tiles become yours. Attacks are stronger on your own land. Up to 8 connected tiles fully enclosed by your land and the board edge are captured, and each deals damage. The size limit stops one capture from deciding a fight. Land resets every fight.
 - **Locked land** (added after playtest 1). Tiles you newly take, by match, chain or capture, cannot be moved or matched by your opponent on their next turn. Only new land is guarded: guarding all land would freeze the board.
-- **Turn timer** (added after playtest 1). 5 seconds, longer with training. It pauses while a menu is open and can be switched off, because a fixed time limit shuts some players out. Near the end it points out one possible move, not the best one.
+- **Turn timer** (added after playtest 1). 20 seconds (5 at first), longer with training. It pauses while a menu is open and can be switched off, because a fixed time limit shuts some players out. Near the end it points out one possible move, not the best one.
 - **Passing** (added after playtest 1). Out of time or out of moves passes the turn. Two passes in a row: each duelist takes a random attack and the board refreshes.
 - **The monster announces its next colour** and sticks to it if it still can. Each monster has a weakness and a resistance.
 - **Diagonals and squares.** Three in a diagonal or a 2×2 of one colour match, but only through a rune you just swapped. Falling runes still need a straight line. Simulated over 36 runs: counting them always doubled lucky chains (18% → 36% of turns) and cut fights from 6.5 to 4.1 turns. Swap-only kept chains at 23% and gave the widest gap between careful and random play.
@@ -52,7 +52,7 @@ Second half, step 2 (adjusted after the playtest):
 - [x] A careful simulated player clears at least 3× as many rifts as a random one.
 - [x] Checked by hand: fits 390×844 without scrolling; land, locked tiles and intent are readable.
 - [x] Newly taken land, chains included, is off limits to the opponent for exactly one turn.
-- [x] A turn lasts 5 seconds, training adds more, and running out passes the turn.
+- [x] A turn lasts 20 seconds, training adds more, and running out passes the turn.
 - [x] Two passes in a row hit both duelists and refresh the board. One pass does not.
 
 ## Acceptance criteria, second half step 1
@@ -71,7 +71,7 @@ Second half, step 2 (adjusted after the playtest):
 - **Old engine tests replaced.** Tests for rules that no longer exist were removed with those rules. Matching, falling runes, AI, retry and save checks were kept or rewritten.
 
 - **Eruption and monster numbers.** A blast starts at 7× attack and stops growing at 25 tiles, so no single hit ends a healthy fight. The first monster has 340 health and 4 attack (was 240 and 9), and growth is 40% per rift (was 30%). Measured over 400 casual runs: never erupting clears 0.7 rifts, erupting at 10 land 2.0, at 15 land 2.2.
-- **A casual simulated player** was added. It stands in for a real person with 5 seconds: it notices four swaps, and misses one turn in ten. It wins the first fight about 80% of the time.
+- **A casual simulated player** was added. It stands in for a real person: it notices four swaps, and misses one turn in ten. It wins the first fight about 80% of the time.
 
 ## Playtest 1 (2027-01-01)
 - Bursts feel fine as they are.

@@ -306,12 +306,12 @@ test('a run saved on the live version carries on', () => {
   assert.ok(s.specials.every((k) => k === null));
 });
 
-test('a turn lasts 5 seconds and training makes it longer', () => {
+test('a turn lasts 20 seconds and training makes it longer', () => {
   const s = E.createRunState(1);
-  assert.equal(E.turnSeconds(s), 5);
+  assert.equal(E.turnSeconds(s), 20);
   s.player.xp = 1000;
   assert.equal(E.buyUpgrade(s, 'time').ok, true);
-  assert.ok(E.turnSeconds(s) > 5);
+  assert.ok(E.turnSeconds(s) > 20);
 });
 
 test('two passes in a row hit both duelists and refresh the board; one does not', () => {

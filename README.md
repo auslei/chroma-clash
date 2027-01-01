@@ -43,7 +43,7 @@ A swap that does nothing is free, but the clock keeps running. Near the end of y
 2. **The monster's turn.** It swaps on the same board with the same rules.
 3. Drop it to 0 HP to clear the rift.
 
-You have **5 seconds** to swap, and camp can add more. The clock pauses while a menu is open. Out of time or out of moves passes the turn. If both duelists pass in a row, each takes a random attack and the board is recast.
+You have **20 seconds** to swap, and camp can add more. The clock pauses while a menu is open. Out of time or out of moves passes the turn. If both duelists pass in a row, each takes a random attack and the board is recast.
 
 ### Runes
 
@@ -64,7 +64,7 @@ Matches of 6 and 7 are stronger still. Only the strongest ward and power are kep
 - **Elemental Burst.** Swap so a 2×2 square holds one of each attack rune: 300% of attack.
 - **Land.** Runes you match turn their tiles into your land. Each rune matched on your own land adds 15% to an attack.
 - **Eruption.** With 10 or more land, spend your turn to blow it all up. It starts at 700% of attack and grows with every tile up to 25. You keep the land you took on your last turn. Wards block it.
-- **Special runes.** Matching 4 with a swap leaves a row rune, which clears its row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off and claim everything it clears. Yours is locked to the monster for one turn; after that it can steal it.
+- **Special runes.** Matching 4 with a swap leaves a row rune, which clears its row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off and claim everything it clears, except locked land. Yours is locked to the monster for one turn; after that it can steal it.
 - **Locked land.** Tiles you take in a turn, chains included, are locked to your opponent for their next turn: no moving or matching runes there, whatever their colour. Use it to deny what they need.
 - **Captures.** Fully enclose up to 8 connected tiles to take them. The board edge counts as a wall. Each tile deals 20% of your attack, straight through wards.
 - **The monster's plan.** It announces the colour it wants next, or an eruption, and does it if it still can. Take those runes first, or cut its land below 10, and you deny it.
@@ -86,7 +86,7 @@ Their play sharpens too. **Scout** (Rift 1) only looks at damage and healing. **
 
 ## Camp and saves
 
-Clearing a rift awards 100 XP, rising 40% per rift. Spend it on **+10 attack**, **+70 max HP** or **+1 second** of turn time. Each starts at 45 XP and rises 30% per rank. You start every rift at full health.
+Clearing a rift awards 100 XP, rising 40% per rift. Spend it on **+10 attack**, **+70 max HP** or **+3 seconds** of turn time. Each starts at 45 XP and rises 30% per rank. You start every rift at full health.
 
 The run saves after every round. **Retry Rift** restarts a lost fight with your training intact. Runs from before the 9 × 9 board cannot continue, but your best-rift record is kept.
 
