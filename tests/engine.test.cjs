@@ -79,6 +79,13 @@ test('the four-colour square must include a swapped rune and all four attacks', 
   assert.ok(E.findSquare(board(corner), at(8, 8), at(8, 7)));
 });
 
+test('swapping two equal runes does nothing, even beside a four-colour square', () => {
+  const s = fresh();
+  s.board = board([[4, 4, 'fire'], [4, 5, 'water'], [5, 4, 'lightning'], [5, 5, 'bronze'], [4, 3, 'fire']]);
+  const move = E.readSwap(s.board, at(4, 3), at(4, 4));
+  assert.equal(move.square, null); assert.equal(move.clusters.length, 0);
+});
+
 test('a duelist with every move locked gets a playable board', () => {
   const s = fresh();
   const open = E.ensurePlayable(s, 'player', E.makeRng(1));
@@ -175,6 +182,10 @@ test('AI takes a winning hit, and heals when badly hurt', () => {
   const s = fresh();
   s.board = board([[4, 0, 'bronze'], [4, 1, 'bronze'], [5, 2, 'bronze']]);
   s.player.hp = 3;
+  for (const tier of [1, 2, 3]) assert.equal(E.chooseMove(s, 'enemy', tier).evaluation.lethal, true);
+  // A heal worth far more than the last 3 HP must not tempt it away from the win.
+  s.board = board([[0, 1, 'heal'], [4, 0, 'bronze'], [4, 1, 'bronze'], [5, 2, 'bronze']]);
+  s.enemy.hp = 150;
   for (const tier of [1, 2, 3]) assert.equal(E.chooseMove(s, 'enemy', tier).evaluation.lethal, true);
   s.board = board([[0, 1, 'heal'], [4, 0, 'bronze'], [4, 1, 'bronze'], [5, 2, 'bronze']]);
   s.player.hp = 200; s.enemy.hp = 20; s.enemy.attack = 1;

@@ -251,8 +251,9 @@
     return null;
   }
 
-  /** What a swap would set off, before any chains. */
+  /** What a swap would set off, before any chains. Swapping two equal runes does nothing. */
   function readSwap(board, a, b) {
+    if (board[a] === board[b]) return { a, b, clusters: [], square: null };
     const next = swapped(board, a, b);
     return { a, b, clusters: findClusters(next), square: findSquare(next, a, b) };
   }
@@ -276,7 +277,6 @@
   function legalMoves(state, actor) {
     const out = [];
     for (const [a, b] of allSwaps(COLS, ROWS)) {
-      if (state.board[a] === state.board[b]) continue;
       const move = readSwap(state.board, a, b);
       if ((move.clusters.length || move.square) && !blockedColors(state, actor, move).length) out.push(move);
     }
@@ -647,7 +647,7 @@
     for (const move of moves) {
       const evaluation = evaluateMove(state, move, actor);
       let value = evaluation.score;
-      if (tier === 1) value = evaluation.damage + evaluation.healed * (state[actor].hp < state[actor].maxHp * 0.45 ? 1.5 : 0.3);
+      if (tier === 1) value = evaluation.damage + evaluation.healed * (state[actor].hp < state[actor].maxHp * 0.45 ? 1.5 : 0.3) + (evaluation.lethal ? 100000 : 0);
       if (tier === 3) value = discountReply(state, move, actor, evaluation);
       if (value > bestValue) { best = Object.assign({ evaluation, tier }, move); bestValue = value; }
     }

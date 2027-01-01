@@ -635,7 +635,8 @@
       ' damage on each of the next ' + duelist.burn.turns + ' turns">BURN ' + duelist.burn.damage + '×' + duelist.burn.turns + '</span>';
     if (duelist.soaked) html += '<span class="cond cond--soak" title="Soaked: the next lightning does double damage">WET</span>';
     if (duelist.locked.length) {
-      html += '<span class="cond cond--lock" role="img" aria-label="Locked next turn: ' + runeNames(duelist.locked) + '" title="Locked next turn: ' +
+      const when = duelist === state.player && state.phase === 'idle' ? 'this turn' : 'next turn';
+      html += '<span class="cond cond--lock" role="img" aria-label="Locked ' + when + ': ' + runeNames(duelist.locked) + '" title="Locked ' + when + ': ' +
         runeNames(duelist.locked) + '"><i class="lock-mark" aria-hidden="true"></i>' + runeIcons(duelist.locked) + '</span>';
     }
     return html;
