@@ -213,6 +213,99 @@ for (const [me, foe] of BOTH) {
   });
 }
 
+/** Every step of a whole turn, chains included. */
+const whole = (s, actor, swap, seed) => Array.from(E.resolveTurn(s, actor, { a: swap[0], b: swap[1] }, E.makeRng(seed || 1)));
+const own = (s, actor, cells) => cells.forEach((i) => { s.land[i] = actor === 'player' ? 1 : 2; });
+const tiles = (n) => Array.from({ length: n }, (_, i) => 80 - i);
+
+for (const [me, foe, owner] of BOTH) {
+  test(me + ': a swap matches diagonals of 3 and one-colour squares', () => {
+    // Moving (4,3) left to (4,2) completes each shape.
+    for (const [placed, n] of [[[[2, 0], [3, 1]], 3], [[[3, 1], [5, 3]], 3], [[[3, 3], [5, 1]], 3], [[[4, 1], [5, 1], [5, 2]], 4]]) {
+      const s = run(board([[4, 3, 'fire'], ...placed.map(([r, c]) => [r, c, 'fire'])]));
+      assert.equal(legal(s, me, [at(4, 2), at(4, 3)]), true);
+      assert.equal(match(play(s, me, [at(4, 2), at(4, 3)])).n, n);
+    }
+  });
+
+  test(me + ': diagonals and squares already on the board stay put', () => {
+    const shapes = [[0, 6, 'bronze'], [1, 7, 'bronze'], [2, 8, 'bronze'], [0, 0, 'water'], [0, 1, 'water'], [1, 0, 'water'], [1, 1, 'water']];
+    const s = run(lineUp('fire')); shapes.forEach(([r, c, color]) => { s.board[at(r, c)] = color; });
+    assert.equal(E.findClusters(s.board).length, 0);
+    const hits = play(s, me, SWAP).filter((e) => e.type === 'match');
+    assert.deepEqual(hits.map((e) => e.result.color), ['fire']);
+  });
+
+  test(me + ': matching 4 leaves a row rune and 5 a bomb, locked to the opponent for a turn', () => {
+    for (const [extra, kind] of [[[[4, 3, 'fire']], 'row'], [[[4, 3, 'fire'], [4, 4, 'fire']], 'bomb'], [[], null]]) {
+      const b = lineUp('fire'); extra.forEach(([r, c, color]) => { b[at(r, c)] = color; });
+      const s = run(b);
+      whole(s, me, SWAP, 3);
+      const made = s.specials.flatMap((k, i) => (k ? [i] : []));
+      assert.deepEqual(made.map((i) => s.specials[i]), kind ? [kind] : []);
+      if (!kind) continue;
+      assert.equal(s.board[made[0]], 'fire');
+      assert.ok(s.guard.cells.includes(made[0]));
+      assert.ok(E.legalMoves(s, foe).every((m) => !E.guardedCells(s, foe, m).length));
+    }
+  });
+
+  test(me + ': matching a special rune clears its area, claims it and deals more', () => {
+    const plain = match(play(run(lineUp('fire')), me, SWAP)).damage;
+    let last = 0;
+    for (const kind of ['row', 'bomb']) {
+      const s = run(lineUp('fire')); s.specials[at(4, 1)] = kind;
+      const hp = s[foe].hp;
+      const events = play(s, me, SWAP);
+      const blast = events.find((e) => e.type === 'blast');
+      assert.ok(blast.damage > 0);
+      assert.ok(hp - s[foe].hp > plain);
+      assert.ok(blast.cells.every((i) => s.land[i] === owner));
+      if (kind === 'row') for (let c = 0; c < 9; c++) assert.equal(s.land[at(4, c)], owner);
+      assert.ok(blast.damage >= last); last = blast.damage;
+    }
+    const s = run(lineUp('fire')); s.specials[at(4, 1)] = 'row'; s.specials[at(4, 7)] = 'bomb';
+    assert.ok(play(s, me, SWAP).find((e) => e.type === 'blast').cells.includes(at(5, 7)), 'one sets off another');
+  });
+
+  test(me + ': eruption needs 10 tiles, grows with land, and keeps only the newest', () => {
+    const s = run(lineUp('fire'));
+    own(s, me, tiles(9)); assert.equal(E.canErupt(s, me), false);
+    own(s, me, tiles(10)); assert.equal(E.canErupt(s, me), true);
+    const small = E.erupt(s, me).damage;
+    assert.ok(small > 0); assert.equal(E.landCount(s, me), 0);
+    const big = run(lineUp('fire')); own(big, me, tiles(20));
+    assert.ok(E.erupt(big, me).damage > small * 2);
+    const keep = run(lineUp('fire')); own(keep, me, tiles(12));
+    whole(keep, me, SWAP);
+    const before = keep.land.flatMap((v, i) => (v === owner && keep.recent[me].includes(i) ? [i] : []));
+    assert.ok(before.length >= 3);
+    E.erupt(keep, me);
+    assert.deepEqual(keep.land.flatMap((v, i) => (v === owner ? [i] : [])), before);
+    assert.deepEqual(keep.guard, { by: me, cells: [] }, 'it is a turn: old locks end and none are made');
+    const shield = run(lineUp('fire')); own(shield, me, tiles(10)); shield[foe].ward = 0.5;
+    assert.ok(E.erupt(shield, me).damage < small, 'wards block it');
+  });
+}
+
+test('the monster announces an eruption, and losing the land stops it', () => {
+  const s = E.createRunState(2);
+  own(s, 'enemy', tiles(30)); s.player.hp = 5;
+  E.planIntent(s); assert.equal(s.intent, 'erupt');
+  assert.equal(E.chooseEnemyMove(s).erupt, true);
+  s.land.fill(0);
+  const pick = E.chooseEnemyMove(s);
+  assert.ok(!pick.erupt && pick.foiled);
+});
+
+test('a run saved on the live version carries on', () => {
+  const s = JSON.parse(JSON.stringify(E.createRunState(4)));
+  delete s.specials; delete s.recent; s.player.xp = 31;
+  E.upgradeSave(s);
+  assert.equal(E.isValidState(s), true); assert.equal(s.player.xp, 31);
+  assert.ok(s.specials.every((k) => k === null));
+});
+
 test('a turn lasts 5 seconds and training makes it longer', () => {
   const s = E.createRunState(1);
   assert.equal(E.turnSeconds(s), 5);

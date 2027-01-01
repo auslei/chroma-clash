@@ -4,7 +4,7 @@
 **Goal:** choices matter more than luck (a careful simulated player clears at least 3× as many rifts as a random one), and each run grows through perks and items.
 **Usability:** same controls and screen layout, in the browser, on desktop and on a 390px-wide phone without scrolling.
 
-Status: approved 2027-01-01. First half live; second half not started.
+Status: first half live. Step 1 of the second half (eruption, new shapes, special runes) approved 2027-01-01, then a playtest before it goes live.
 
 ## Decisions
 - **9×9 board**, a real Go size. Simulated against 13×13 and 19×19: bigger boards had more lucky chains (16% → 24% → 36% of turns), fewer land captures (23% → 14% → 5%) and runes too small to tap on a phone.
@@ -16,6 +16,9 @@ Status: approved 2027-01-01. First half live; second half not started.
 - **Turn timer** (added after playtest 1). 5 seconds, longer with training. It pauses while a menu is open and can be switched off, because a fixed time limit shuts some players out. Near the end it points out one possible move, not the best one.
 - **Passing** (added after playtest 1). Out of time or out of moves passes the turn. Two passes in a row: each duelist takes a random attack and the board refreshes.
 - **The monster announces its next colour** and sticks to it if it still can. Each monster has a weakness and a resistance.
+- **Diagonals and squares.** Three in a diagonal or a 2×2 of one colour match, but only through a rune you just swapped. Falling runes still need a straight line. Simulated over 36 runs: counting them always doubled lucky chains (18% → 36% of turns) and cut fights from 6.5 to 4.1 turns. Swap-only kept chains at 23% and gave the widest gap between careful and random play.
+- **Special runes.** A swap that matches 4 leaves a row rune; 5 or more leaves a bomb. Matching one sets it off. Either duelist can use it, but it is locked to the opponent for one turn. Chains set them off and never make them.
+- **Eruption.** With 10 or more tiles, spend the turn to blow up your land for damage that grows with every tile. You keep what you took on your last turn. Power is not spent; wards block it. The monster can do it too, and announces it first.
 - Saves from before this change end, because the board is a different shape. The best-rift record is kept.
 
 ## Rejected
@@ -28,11 +31,15 @@ First half (ends with a playtest):
 2. [x] Monster brain: intent, weaknesses, three skill tiers; balance by simulation.
 3. [x] Screen: rune art, land tint, lock marks, intent, field guide, README.
 
-Second half (adjusted after the playtest):
-4. [ ] Perks: pick 1 of 3 on level-up; repeats get stronger. Replaces flat upgrades.
-5. [ ] Items: weapon, armour, charm. Bosses always drop one.
-6. [ ] Paths: normal fight, or a harder one with better loot.
-7. [ ] Loss screen: health the monster had left, instant retry.
+Second half, step 1 (ends with a playtest):
+4. [ ] Eruption, diagonal and square matches, special runes; monsters use all three; balance by simulation.
+
+Second half, step 2 (adjusted after the playtest):
+5. [ ] Perks: pick 1 of 3 after every win; repeats get stronger. XP still buys attack, health and time.
+6. [ ] Items: weapon, armour, charm. Bosses always drop one.
+7. [ ] One charged skill, filled by matches.
+8. [ ] Paths: normal fight, or a harder one with better loot.
+9. [ ] Loss screen: health the monster had left, instant retry.
 
 ## Acceptance criteria, first half
 - [x] The board is 9×9 with seven runes, and every fresh board has a legal swap.
@@ -47,6 +54,16 @@ Second half (adjusted after the playtest):
 - [x] Newly taken land, chains included, is off limits to the opponent for exactly one turn.
 - [x] A turn lasts 5 seconds, training adds more, and running out passes the turn.
 - [x] Two passes in a row hit both duelists and refresh the board. One pass does not.
+
+## Acceptance criteria, second half step 1
+- [ ] A swap that completes a diagonal of 3 or a one-colour 2×2 matches. The same shapes made by falling runes, or already lying on the board, do not.
+- [ ] Matching 4 with a swap leaves a row rune, 5 or more a bomb; matching one clears its area, claims that land and deals extra damage.
+- [ ] A special rune survives falling and swapping, and is locked to the opponent for one turn.
+- [ ] Eruption needs 10 tiles, hits harder with more, uses the turn, and keeps only last turn's land.
+- [ ] The monster uses all of these and announces an eruption. Cutting its land below 10 stops it.
+- [ ] Runs saved on the live version carry on.
+- [ ] Simulated: careful play still clears at least 3× as many rifts as random play, and a player who erupts does better than one who never does.
+- [ ] Checked by hand: the button and special runes are readable, and a phone still fits without scrolling.
 
 ## Deviations
 - **Longer fights.** At the old health values fights lasted about 3 turns, too short for land to matter. Player health went from 100 to 200 and the first monster from 100 to 240, with 30% growth per rift. Fights now last about 7 to 9 turns.
