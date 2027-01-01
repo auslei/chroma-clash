@@ -19,21 +19,28 @@
   const pad = (n) => String(Math.max(0, Number(n) || 0)).padStart(2, '0');
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-  const COLOR_LABEL = { red: 'Red', blue: 'Blue', green: 'Green', yellow: 'Yellow' };
   const COLOR_PARTICLE = {
-    red: ['#ff4165', '#ff8b94', '#ffd5bc', '#ffffff'],
-    blue: ['#2ca9ff', '#8ce5ff', '#e6fbff', '#ffffff'],
-    green: ['#45e187', '#9df8b5', '#eaffd8', '#ffffff'],
-    yellow: ['#ffd348', '#fff18a', '#fffbe3', '#ffae2e']
+    fire: ['#ff4165', '#ff8b94', '#ffd5bc', '#ffffff'],
+    water: ['#2ca9ff', '#8ce5ff', '#e6fbff', '#ffffff'],
+    lightning: ['#ffd348', '#fff18a', '#fffbe3', '#ffae2e'],
+    bronze: ['#d98746', '#f0b57e', '#ffe3c2', '#8a4c20'],
+    ward: ['#c9d4e6', '#eef3fb', '#ffffff', '#8f9cb5'],
+    power: ['#a06bff', '#cfaeff', '#f6edff', '#ffffff'],
+    heal: ['#45e187', '#9df8b5', '#eaffd8', '#ffffff']
   };
+  const COLOR_SOUND = {
+    fire: 'red', water: 'blue', lightning: 'yellow', bronze: 'enemyAttack',
+    ward: 'ward', power: 'charge', heal: 'green'
+  };
+  const MAX_FIT_CELL = 52;
   const MODAL_KEYS = ['trainingModal', 'defeatModal', 'rulesModal', 'confirmModal'];
   const DEFEAT_TIPS = [
-    'Yellow fires before red in the same cascade. A charged 5-red can flip a whole fight.',
-    'Bosses open with a pre-cast ward and charge. Do not lead with your weakest red line.',
-    'Upgrade costs rise fast. Save XP for the stat that fixes your next fight, or hoard it for a bigger jump.',
-    'AI tiers rise at Rift 2 and Rift 4. Mastermind reads your best reply before it commits.',
-    'Green lines of 5+ restore that duelist to full HP no matter how much is missing.',
-    'Retry Rift keeps your camp upgrades and resets the shared board. A bad cascade is recoverable.'
+    'Soak the monster with water, then strike with lightning for double damage.',
+    'The monster shows the colour it wants next. Take those runes first and its plan falls apart.',
+    'Save power for a burst. The bonus is spent on your very next attack.',
+    'Before a big hit, check the monster\'s weakness. Before a shielded one, bring bronze.',
+    'Fight on your own land: every rune matched there adds 15% to the attack.',
+    'After a burst all your attacks are locked. Plan a heal, a ward or a power match to follow it.'
   ];
 
   let state = null;
@@ -79,7 +86,9 @@
       'turn-bar', 'turn-title', 'turn-sub', 'chain-meter', 'board-frame', 'board', 'player-panel',
       'player-sprite', 'level-chip', 'player-hp-text', 'player-hp-track', 'player-hp-fill',
       'stat-attack', 'stat-xp', 'stat-charge', 'stat-ward', 'codex-rows', 'fx-layer', 'callout', 'flash-layer',
-      'modal-layer', 'training-modal', 'training-eyebrow', 'training-sub', 'training-xp',
+      'modal-layer', 'title-note', 'enemy-intent', 'enemy-affinity', 'enemy-conditions', 'player-conditions',
+      'land-bar', 'land-you', 'land-foe', 'land-fill-you', 'land-fill-foe', 'codex-burst',
+      'training-modal', 'training-eyebrow', 'training-sub', 'training-xp',
       'training-atk', 'training-hp', 'training-fallen', 'upgrade-atk', 'upgrade-hp',
       'upgrade-atk-icon', 'upgrade-hp-icon', 'upgrade-atk-desc', 'upgrade-hp-desc',
       'upgrade-atk-rank', 'upgrade-hp-rank', 'upgrade-atk-cost', 'upgrade-hp-cost',
@@ -106,13 +115,22 @@
     try { window.localStorage.setItem(key, String(value)); return true; } catch (err) { return false; }
   }
 
+  /** True when the last save came from an earlier version and cannot continue. */
+  let oldRunEnded = false;
+
   function loadSavedState() {
     const raw = lsGet(SAVE_KEY);
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw);
-      if (!E.isValidState(parsed)) return null;
-      parsed.logs = (Array.isArray(parsed.logs) ? parsed.logs : [])
+      if (!E.isValidState(parsed)) {
+        if (parsed && parsed.version < 4) {
+          oldRunEnded = true;
+          if (Number.isInteger(parsed.stage)) bestStage = Math.max(bestStage, parsed.stage);
+        }
+        return null;
+      }
+      parsed.logs = parsed.logs
         .filter((entry) => entry && typeof entry.text === 'string' && entry.text.length < 260)
         .slice(-14)
         .map((entry) => ({ type: String(entry.type || 'system'), text: entry.text }));
@@ -172,23 +190,14 @@
       root.style.removeProperty('--cell-fit');
       return;
     }
-    let cell = Math.min(52, Math.floor((window.innerWidth - 60) / 6));
+    let cell = Math.min(MAX_FIT_CELL, Math.floor((window.innerWidth - 56) / COLS));
     root.style.setProperty('--cell-fit', cell + 'px');
     let guard = 0;
     while (cell > 22 && root.scrollHeight > window.innerHeight + 1 && guard++ < 12) {
       const overflow = root.scrollHeight - window.innerHeight;
-      cell = Math.max(22, cell - Math.max(1, Math.ceil(overflow / 7)));
+      cell = Math.max(22, cell - Math.max(1, Math.ceil(overflow / ROWS)));
       root.style.setProperty('--cell-fit', cell + 'px');
     }
-  }
-
-  function safeBoard(rng) {
-    for (let k = 0; k < 12; k++) {
-      const b = E.makeBoard(rng || E.makeRng());
-      if (b) return b;
-    }
-    // Practically unreachable: keep the game playable even if generation fails.
-    return E.createRunState().board;
   }
 
   // ---------------------------------------------------------------------------
@@ -322,37 +331,14 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
 
-  function actorBoard(actor) {
-    return dom.board;
-  }
+  function tileCenter(i) { return rectCenter(tileAt(i)); }
 
-  function getBoardArray(actor) {
-    return state.board;
-  }
-
-  function setBoardArray(actor, board) {
-    state.board = board;
-  }
-
-  function targetActor(actor) {
-    return actor === 'enemy' ? 'player' : 'enemy';
-  }
-
-  function tileCenter(i, actor) {
-    return rectCenter(tileAt(i, actor));
-  }
-
-  function clusterCenter(cells, actor) {
-    const fallback = rectCenter(actorBoard(actor));
-    if (!cells || !cells.length) return fallback;
-    let x = 0, y = 0, n = 0;
-    for (const i of cells) {
-      const el = tileAt(i, actor);
-      if (!el) continue;
-      const r = el.getBoundingClientRect();
-      x += r.left + r.width / 2; y += r.top + r.height / 2; n++;
-    }
-    return n ? { x: x / n, y: y / n } : fallback;
+  function clusterCenter(cells) {
+    const points = cells.map(tileCenter);
+    return {
+      x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+      y: points.reduce((sum, p) => sum + p.y, 0) / points.length
+    };
   }
 
   function enemyCenter() { return rectCenter(dom.enemySprite); }
@@ -456,13 +442,13 @@
   // Static art + title
   // ---------------------------------------------------------------------------
   function hydrateStaticArt() {
-    dom.brandMark.innerHTML = P.tile('yellow');
+    dom.brandMark.innerHTML = P.tile('lightning');
     dom.titleRunes.innerHTML = P.runeRow();
     dom.titleHero.innerHTML = P.hero();
     dom.titleEnemy.innerHTML = P.enemy('knight');
     dom.playerSprite.innerHTML = P.hero();
-    dom.upgradeAtkIcon.innerHTML = P.tile('red');
-    dom.upgradeHpIcon.innerHTML = P.tile('green');
+    dom.upgradeAtkIcon.innerHTML = P.tile('bronze');
+    dom.upgradeHpIcon.innerHTML = P.tile('heal');
     dom.defeatArt.innerHTML = P.hero();
   }
 
@@ -500,6 +486,7 @@
     dom.titleEnemy.innerHTML = P.enemy(state && state.enemy ? state.enemy.kind : 'knight');
     dom.titlePrimaryLabel.textContent = state ? 'CONTINUE RIFT ' + pad(state.stage) : 'ENTER THE RIFT';
     dom.titleNew.hidden = !state;
+    dom.titleNote.hidden = !oldRunEnded;
     setTimeout(() => {
       if (titleMode) {
         try { dom.titlePrimary.focus({ preventScroll: true }); } catch (err) { /* fine */ }
@@ -526,8 +513,9 @@
     stopHintTimer();
     hideAllModals();
     hideTitle();
+    oldRunEnded = false;
     state = E.createRunState();
-    state.logs = [{ type: 'system', text: 'A wild rift splits the dark. Four colours hum in the quiet.' }];
+    state.logs = [{ type: 'system', text: 'A wild rift splits the dark. Seven runes hum in the quiet.' }];
     selected = null;
     locked = true;
     ui.focusIndex = 0;
@@ -616,12 +604,8 @@
     dom.statXp.textContent = String(p.xp);
     dom.statAttack.classList.toggle('is-long', dom.statAttack.textContent.length > 5);
     dom.statXp.classList.toggle('is-long', dom.statXp.textContent.length > 5);
-    const charge = state.pendingYellow || 0;
-    dom.statCharge.textContent = charge > 0 ? '+' + Math.round(charge * 100) + '%' : '—';
-    dom.statCharge.parentElement.classList.toggle('is-charged', charge > 0);
-    const ward = clamp(state.shield || 0, 0, 1);
-    dom.statWard.textContent = ward > 0 ? Math.round(ward * 100) + '%' : '—';
-    dom.statWard.parentElement.classList.toggle('is-warded', ward > 0);
+    updatePowerAndWard(p, dom.statCharge, dom.statWard);
+    dom.playerConditions.innerHTML = conditionsHTML(p);
     dom.levelChip.textContent = 'RIFT ' + pad(state.stage);
   }
 
@@ -630,17 +614,61 @@
     const e = state.enemy;
     dom.enemyStatAttack.textContent = String(e.attack);
     dom.enemyStatAttack.classList.toggle('is-long', dom.enemyStatAttack.textContent.length > 5);
-    const charge = state.enemyPending || 0;
-    dom.enemyStatCharge.textContent = charge > 0 ? '+' + Math.round(charge * 100) + '%' : '—';
-    dom.enemyStatCharge.parentElement.classList.toggle('is-charged', charge > 0);
-    const ward = clamp(state.enemyWard || 0, 0, 1);
-    dom.enemyStatWard.textContent = ward > 0 ? Math.round(ward * 100) + '%' : '—';
-    dom.enemyStatWard.parentElement.classList.toggle('is-warded', ward > 0);
+    updatePowerAndWard(e, dom.enemyStatCharge, dom.enemyStatWard);
+    dom.enemyConditions.innerHTML = conditionsHTML(e);
   }
 
-  function updateBattleStats() {
+  function updatePowerAndWard(duelist, powerEl, wardEl) {
+    powerEl.textContent = duelist.power > 0 ? '+' + Math.round(duelist.power * 100) + '%' : '—';
+    powerEl.parentElement.classList.toggle('is-charged', duelist.power > 0);
+    wardEl.textContent = duelist.ward > 0 ? Math.round(duelist.ward * 100) + '%' : '—';
+    wardEl.parentElement.classList.toggle('is-warded', duelist.ward > 0);
+  }
+
+  const runeIcons = (colors) => colors.map((c) => P.tile(c)).join('');
+  const runeNames = (colors) => colors.map((c) => E.COLOR_META[c].label).join(', ');
+
+  /** Burn, soak and locked colours. The row keeps its height when empty. */
+  function conditionsHTML(duelist) {
+    let html = '';
+    if (duelist.burn) html += '<span class="cond cond--burn" title="Burning: ' + duelist.burn.damage +
+      ' damage on each of the next ' + duelist.burn.turns + ' turns">BURN ' + duelist.burn.damage + '×' + duelist.burn.turns + '</span>';
+    if (duelist.soaked) html += '<span class="cond cond--soak" title="Soaked: the next lightning does double damage">WET</span>';
+    if (duelist.locked.length) {
+      html += '<span class="cond cond--lock" role="img" aria-label="Locked next turn: ' + runeNames(duelist.locked) + '" title="Locked next turn: ' +
+        runeNames(duelist.locked) + '"><i class="lock-mark" aria-hidden="true"></i>' + runeIcons(duelist.locked) + '</span>';
+    }
+    return html;
+  }
+
+  const intentLabel = (intent) => (intent === 'burst' ? 'Burst' : E.COLOR_META[intent].label);
+
+  function updateIntent() {
+    const intent = state.intent;
+    dom.enemyIntent.innerHTML = intent
+      ? 'WANTS ' + (intent === 'burst' ? runeIcons(E.ATTACK_COLORS) : P.tile(intent)) + '<b>' + esc(intentLabel(intent).toUpperCase()) + '</b>'
+      : '';
+    const e = state.enemy;
+    dom.enemyAffinity.innerHTML = '<span title="Takes 50% more damage from ' + runeNames([e.weak]) + '">WEAK ' + P.tile(e.weak) + '</span>' +
+      '<span title="Takes half damage from ' + runeNames([e.resist]) + '">TOUGH ' + P.tile(e.resist) + '</span>';
+    dom.enemyAffinity.setAttribute('aria-label', 'Weak to ' + runeNames([e.weak]) + ', resists ' + runeNames([e.resist]));
+  }
+
+  function updateLand() {
+    const you = E.landCount(state, 'player'), foe = E.landCount(state, 'enemy');
+    dom.landYou.textContent = 'YOU ' + you;
+    dom.landFoe.textContent = foe + ' FOE';
+    dom.landFillYou.style.width = (you / N * 100) + '%';
+    dom.landFillFoe.style.width = (foe / N * 100) + '%';
+    dom.landBar.setAttribute('aria-label', 'Territory: you ' + you + ', monster ' + foe);
+  }
+
+  /** Refresh every number on screen from the current state. */
+  function updateHud() {
     updatePlayerHud();
+    updateEnemyHud();
     updateEnemyStats();
+    updateLand();
   }
 
   const AI_ROMAN = ['', 'I', 'II', 'III'];
@@ -669,9 +697,9 @@
   function bossBoonText(enemy) {
     if (!enemy || !enemy.isBoss) return '';
     return '+' + Math.round((E.BOSS_HP_MULT - 1) * 100) + '% HP · +' +
-      Math.round((E.BOSS_ATK_MULT - 1) * 100) + '% RED · opens with ' +
-      Math.round(E.BOSS_START_WARD * 100) + '% ward and a +' +
-      Math.round(E.BOSS_START_CHARGE * 100) + '% charge';
+      Math.round((E.BOSS_ATK_MULT - 1) * 100) + '% ATK · opens with a ' +
+      Math.round(E.BOSS_START_WARD * 100) + '% ward and +' +
+      Math.round(E.BOSS_START_POWER * 100) + '% power';
   }
 
   function renderEnemy() {
@@ -690,6 +718,7 @@
     dom.enemyPortrait.classList.toggle('is-defeated', e.hp <= 0 && state.phase === 'training');
     updateEnemyHud();
     updateEnemyStats();
+    updateIntent();
   }
 
   function renderPlayer() {
@@ -697,51 +726,26 @@
     updatePlayerHud();
   }
 
-  function codexRowHTML(color, baseAttack, pending) {
-    const meta = E.COLOR_META[color];
-    const pendingPct = Math.round((pending || 0) * 100);
-    const badge = color === 'red'
-      ? (pending > 0 ? 'CHARGED +' + pendingPct + '%' : 'SUPER 5+')
-      : (color === 'blue' ? 'WARD' : (color === 'green' ? 'FULL 5+' : 'NEXT RED'));
-    const notes = {
-      red: '5+ adds SUPER. The defender\'s ward reduces both parts of the hit.',
-      blue: 'Best ward blocks part of the next incoming red match, then is spent.',
-      green: '5+ restores all HP.',
-      yellow: 'Best charge powers that duelist\'s next red match.'
-    };
-    const values = E.SCALES.map((n) => {
-      let value = '', tag = '', isSuper = false;
-      if (color === 'red') {
-        value = String(E.previewRed(baseAttack, n, 0).normal);
-        if (n >= 5) { tag = 'SUPER'; isSuper = true; }
-      } else if (color === 'blue') {
-        value = Math.round(E.BLUE_WARD[n] * 100) + '%';
-      } else if (color === 'green') {
-        if (n >= 5) { value = 'FULL'; tag = '5+'; isSuper = true; }
-        else value = String(Math.round(E.BASE_HEAL * E.GREEN_MULT[n]));
-      } else {
-        value = '+' + Math.round(E.YELLOW_CHARGE[n] * 100) + '%';
-      }
-      return '<span class="codex-val' + (isSuper ? ' is-super' : '') + '"><b>' + value + '</b>' +
-        (tag ? '<i>' + tag + '</i>' : '') + '</span>';
-    }).join('');
-    const charged = color === 'red' && pending > 0;
-    return '<div class="codex-row codex-row--' + color + (charged ? ' is-charged' : '') + '" data-codex-color="' + color + '">' +
-      '<div class="codex-row-head">' +
-        '<span class="codex-rune" aria-hidden="true">' + P.tile(color) + '</span>' +
-        '<span class="codex-name"><b>' + esc(meta.name.toUpperCase()) + '</b><small>' + esc(meta.action) + '</small></span>' +
-        '<span class="codex-badge">' + badge + '</span>' +
-      '</div>' +
-      '<div class="codex-values" aria-label="' + esc(meta.name) + ' effect by match length">' + values + '</div>' +
-      '<p class="codex-note">' + esc(notes[color]) + '</p>' +
-    '</div>';
+  /** What a match of this size does, for the codex and the field guide. */
+  function effectValue(color, n) {
+    if (E.ATTACK_COLORS.includes(color)) {
+      return String(Math.round(E.attackForRank(state ? state.player.atkRank : 0) * E.ELEMENT_MULT[color] * E.SIZE_MULT[n]));
+    }
+    if (color === 'heal') return '+' + Math.round((state ? state.player.maxHp : E.maxHpForRank(0)) * E.HEAL_SHARE * E.SIZE_MULT[n]);
+    if (color === 'ward') return Math.round(E.WARD_BLOCK[n] * 100) + '%';
+    return '+' + Math.round(E.POWER_BONUS[n] * 100) + '%';
   }
 
   function renderCodex() {
-    const base = E.attackForRank(state ? state.player.atkRank : 0);
-    const pending = state ? (state.pendingYellow || 0) : 0;
-    dom.codexRows.innerHTML = ['red', 'blue', 'green', 'yellow']
-      .map((c) => codexRowHTML(c, base, pending)).join('');
+    dom.codexRows.innerHTML = E.COLORS.map((color) => {
+      const meta = E.COLOR_META[color];
+      return '<div class="codex-row tone--' + color + '" title="' + esc(meta.desc) + '">' +
+        '<span class="codex-rune" aria-hidden="true">' + P.tile(color) + '</span>' +
+        '<span class="codex-name"><b>' + esc(meta.label.toUpperCase()) + '</b><small>' + esc(meta.action) + '</small></span>' +
+        [3, 4, 5].map((n) => '<span class="codex-val">' + effectValue(color, n) + '</span>').join('') +
+      '</div>';
+    }).join('');
+    dom.codexBurst.textContent = String(E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT) + ' damage';
   }
 
   function renderCombatLog() {
@@ -756,87 +760,68 @@
     }).join('');
   }
 
-  function tileAt(i, actor) {
-    const boardEl = actorBoard(actor);
-    if (!boardEl) return null;
-    const el = boardEl.children[i];
-    return el && el.classList && el.classList.contains('tile') ? el : null;
-  }
+  function tileAt(i) { return dom.board.children[i] || null; }
 
-  function getCellStep(actor) {
-    const boardEl = actorBoard(actor);
-    const first = boardEl && boardEl.querySelector('.tile');
+  function getCellStep() {
+    const first = tileAt(0);
     if (!first) return 1;
-    const gapRaw = window.getComputedStyle(boardEl).columnGap;
-    const gap = parseFloat(gapRaw);
+    const gap = parseFloat(window.getComputedStyle(dom.board).columnGap);
     return first.getBoundingClientRect().width + (Number.isFinite(gap) ? gap : 0);
   }
 
-  function applyDropOffsets(actor) {
-    const boardEl = actorBoard(actor);
-    const step = getCellStep(actor);
-    $$('.tile.is-dropping', boardEl).forEach((el) => {
+  function applyDropOffsets() {
+    const step = getCellStep();
+    $$('.tile.is-dropping', dom.board).forEach((el) => {
       const rows = Number(el.getAttribute('data-drop-rows')) || 1;
-      const index = Number(el.getAttribute('data-index')) || 0;
-      const row = Math.floor(index / COLS);
+      const row = Math.floor(Number(el.getAttribute('data-index')) / COLS);
       const delay = REDUCED ? 0 : (ROWS - 1 - row) * 16;
       el.style.setProperty('--drop-y', (-rows * step).toFixed(1) + 'px');
       el.style.setProperty('--drop-delay', delay + 'ms');
     });
   }
 
-  function applySwapOffsets(actor, a, b) {
-    const step = getCellStep(actor);
-    const elA = tileAt(a, actor), elB = tileAt(b, actor);
-    if (!elA || !elB) return;
-    const ra = Math.floor(a / COLS), ca = a % COLS;
-    const rb = Math.floor(b / COLS), cb = b % COLS;
-    const ax = (cb - ca) * step, ay = (rb - ra) * step;
+  function applySwapOffsets(a, b) {
+    const step = getCellStep();
+    const ax = (b % COLS - a % COLS) * step, ay = (Math.floor(b / COLS) - Math.floor(a / COLS)) * step;
     // After the swap, the tile sitting at A came from B and vice-versa.
-    elA.style.setProperty('--swap-x', ax.toFixed(1) + 'px');
-    elA.style.setProperty('--swap-y', ay.toFixed(1) + 'px');
-    elB.style.setProperty('--swap-x', (-ax).toFixed(1) + 'px');
-    elB.style.setProperty('--swap-y', (-ay).toFixed(1) + 'px');
-    elA.classList.add('is-swapping');
-    elB.classList.add('is-swapping');
+    [[a, ax, ay], [b, -ax, -ay]].forEach(([i, x, y]) => {
+      const el = tileAt(i);
+      el.style.setProperty('--swap-x', x.toFixed(1) + 'px');
+      el.style.setProperty('--swap-y', y.toFixed(1) + 'px');
+      el.classList.add('is-swapping');
+    });
   }
 
-  function renderBoard(actor, opts) {
-    opts = opts || {};
+  function renderBoard(opts) {
     if (!state) return;
-    const boardEl = dom.board;
-    const hadFocus = boardEl.contains(document.activeElement);
-    const drops = opts.drops || null;
-    const incoming = opts.incoming || null;
-    const boardData = getBoardArray(actor);
-    let html = '';
-    for (let i = 0; i < N; i++) {
-      const color = boardData[i];
-      const y = Math.floor(i / COLS), x = i % COLS;
-      let cls = 'tile tile--' + color;
-      let dropRows = 0;
-      if (drops && drops[i] > 0) { cls += ' is-dropping'; dropRows = drops[i]; }
-      const label = COLOR_LABEL[color] + ' ' + E.COLOR_META[color].name + ' rune, row ' + (y + 1) + ', column ' + (x + 1);
-      html += '<button type="button" class="' + cls + '" data-index="' + i + '" data-drop-rows="' + dropRows +
-        '" tabindex="' + (i === ui.focusIndex ? '0' : '-1') + '" aria-label="' + esc(label) + '" aria-pressed="false">' +
-        P.tile(color) + '</button>';
-    }
-    boardEl.innerHTML = html;
-    if (drops && drops.some((v) => v > 0)) applyDropOffsets(actor);
-    if (incoming) applySwapOffsets(actor, incoming.a, incoming.b);
+    opts = opts || {};
+    const hadFocus = dom.board.contains(document.activeElement);
+    dom.board.innerHTML = state.board.map((color, i) => {
+      const drop = opts.drops ? opts.drops[i] : 0;
+      return '<button type="button" class="tile tone--' + color + (drop > 0 ? ' is-dropping' : '') + '" data-index="' + i +
+        '" data-drop-rows="' + drop + '" tabindex="' + (i === ui.focusIndex ? '0' : '-1') + '">' + P.tile(color) + '</button>';
+    }).join('');
+    if (opts.drops) applyDropOffsets();
+    if (opts.incoming) applySwapOffsets(opts.incoming.a, opts.incoming.b);
+    syncTiles();
     if (hadFocus) {
-      const el = tileAt(clamp(ui.focusIndex, 0, N - 1), 'player');
+      const el = tileAt(clamp(ui.focusIndex, 0, N - 1));
       if (el) { try { el.focus({ preventScroll: true }); } catch (err) { /* ignored */ } }
     }
-    syncSelection();
   }
 
-  function syncSelection() {
-    $$('.tile', dom.board).forEach((el) => {
-      const i = Number(el.getAttribute('data-index'));
-      const isSel = selected === i;
+  /** Selection, land and lock marks. Locks only show while it is your move. */
+  function syncTiles() {
+    const shown = state.phase === 'idle' ? state.player.locked : [];
+    $$('.tile', dom.board).forEach((el, i) => {
+      const color = state.board[i], owner = state.land[i], isLocked = shown.includes(color), isSel = selected === i;
       el.classList.toggle('is-selected', isSel);
+      el.classList.toggle('is-yours', owner === 1);
+      el.classList.toggle('is-foes', owner === 2);
+      el.classList.toggle('is-color-locked', isLocked);
       el.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+      el.setAttribute('aria-label', E.COLOR_META[color].label + ' rune, row ' + (Math.floor(i / COLS) + 1) + ', column ' + (i % COLS + 1) +
+        (owner === 1 ? ', your land' : owner === 2 ? ', monster land' : '') + (isLocked ? ', locked this turn' : ''));
     });
   }
 
@@ -864,7 +849,8 @@
     renderEnemy();
     renderPlayer();
     renderCodex();
-    renderBoard('player');
+    renderBoard();
+    updateLand();
     renderCombatLog();
     if (state.phase === 'training') setTurnPhase('cleared', 'RIFT CLEARED', 'CLAIM YOUR SPOILS');
     else if (state.phase === 'defeat') setTurnPhase('defeat', 'RIFT LOST', 'THE LIGHT ENDURES');
@@ -886,63 +872,26 @@
     renderCombatLog();
   }
 
-  function logClusterEvent(ev) {
-    const n = ev.n;
-    const enemyActor = ev.actor === 'enemy';
-    const who = state.enemy.name;
-    if (ev.type === 'yellow') {
-      const pct = Math.round(ev.pending * 100);
-      if (enemyActor) {
-        pushLog('yellow', ev.upgraded
-          ? who + '\'s Sun Charge ×' + n + ': its next red gains +' + pct + '%.'
-          : who + '\'s Sun Charge ×' + n + ': keeps the stronger +' + pct + '% charge.');
-      } else {
-        pushLog('yellow', ev.upgraded
-          ? 'Sun Charge ×' + n + ': next red match gains +' + pct + '%.'
-          : 'Sun Charge ×' + n + ': kept the stronger +' + pct + '% charge.');
-      }
-      return;
-    }
-    if (ev.type === 'red') {
-      let text;
-      if (ev.ward >= 1 && ev.totalDamage === 0) {
-        text = enemyActor
-          ? who + '\'s Ember Fang ×' + n + ' is completely blocked by your ward!'
-          : 'Your Ember Fang ×' + n + ' is completely blocked by ' + who + '\'s ward!';
-      } else {
-        text = enemyActor
-          ? who + '\'s Ember Fang ×' + n + ' hits you for ' + ev.normalDamage
-          : 'Ember Fang ×' + n + ' hits for ' + ev.normalDamage;
-        if (ev.charge > 0) text += ' (includes +' + ev.chargeBonus + ' Sun Charge)';
-        if (ev.ward > 0) text += ' — ' + Math.round(ev.ward * 100) + '% ward blocks ' + ev.prevented + ' more';
-        if (ev.superRaw > 0) {
-          if (ev.superDamage > 0) text += ' — SUPER rips away ' + ev.superDamage + ' HP!';
-          else text += ev.ward >= 1 ? ' — its SUPER is fully blocked!' : ' — SUPER is blocked!';
-        }
-        if (ev.killed) text += enemyActor ? ' You fall.' : ' Enemy defeated.';
-        else text += '.';
-      }
-      pushLog('red', text);
-      return;
-    }
-    if (ev.type === 'green') {
-      const prefix = enemyActor ? who + '\'s Verdant Sigil ×' + n : 'Verdant Sigil ×' + n;
-      if (ev.amount <= 0) pushLog('green', prefix + ': already at full HP.');
-      else if (ev.full) pushLog('green', prefix + ': FULL BLOOM — restored ' + ev.amount + ' HP.');
-      else pushLog('green', prefix + ': restored ' + ev.amount + ' HP.');
-      return;
-    }
-    if (ev.type === 'blue') {
-      const pct = Math.round(ev.shield * 100);
-      if (enemyActor) {
-        pushLog('blue', ev.improved
-          ? who + '\'s Tide Ward ×' + n + ': its ward rises to ' + pct + '% against your next red match.'
-          : who + '\'s Tide Ward ×' + n + ': its ward stays at ' + pct + '%.');
-      } else {
-        pushLog('blue', ev.improved
-          ? 'Tide Ward ×' + n + ': your ward rises to ' + pct + '% against the monster\'s next red match.'
-          : 'Tide Ward ×' + n + ': your ward stays at ' + pct + '%.');
-      }
+  /** One plain sentence per effect. */
+  function logEffect(ev) {
+    const foe = ev.actor === 'enemy', who = foe ? state.enemy.name : 'You';
+    const s = foe ? 's' : '', target = foe ? 'you' : state.enemy.name;
+    const burst = ev.type === 'burst';
+    if (burst || E.ATTACK_COLORS.includes(ev.color)) {
+      const notes = [];
+      if (ev.chain) notes.push('chain, half strength');
+      if (ev.shocked) notes.push('soaked, double damage');
+      if (ev.affinity) notes.push(ev.affinity === 'weak' ? 'weak spot' : 'resisted');
+      if (ev.power > 0) notes.push('+' + Math.round(ev.power * 100) + '% power');
+      if (ev.landTiles > 0) notes.push('+' + Math.round(ev.landTiles * E.LAND_BONUS * 100) + '% land');
+      if (ev.smashed) notes.push('ward smashed');
+      if (ev.blocked > 0) notes.push(ev.blocked + ' blocked');
+      pushLog(burst ? 'good' : ev.color, who + ' hit' + s + ' ' + target + ' with ' + (burst ? 'an ELEMENTAL BURST' : E.COLOR_META[ev.color].label + ' ×' + ev.n) +
+        ' for ' + ev.damage + (notes.length ? ' (' + notes.join(', ') + ')' : '') + '.');
+    } else if (ev.color === 'heal') {
+      pushLog('heal', who + ' heal' + s + ' ' + ev.amount + ' HP.');
+    } else {
+      pushLog(ev.color, who + (ev.improved ? ' raise' : ' keep') + s + ' ' + (ev.color === 'ward' ? 'a ' + Math.round(ev.value * 100) + '% ward.' : '+' + Math.round(ev.value * 100) + '% power.'));
     }
   }
 
@@ -967,7 +916,7 @@
     hintTimer = setTimeout(() => {
       hintTimer = null;
       if (locked || !state || state.phase !== 'idle' || selected !== null) return;
-      const move = E.choosePlayerMove(state) || E.findPossibleMove(state.board);
+      const move = E.choosePlayerMove(state);
       if (!move) return;
       hintCells = [move.a, move.b];
       hintCells.forEach((i) => { const el = tileAt(i); if (el) el.classList.add('is-hint'); });
@@ -980,26 +929,26 @@
     if (selected === null) {
       selected = idx;
       playSfx('select');
-      syncSelection();
+      syncTiles();
       return;
     }
     if (selected === idx) {
       selected = null;
       playSfx('click');
-      syncSelection();
+      syncTiles();
       return;
     }
     if (E.areAdjacent(selected, idx)) {
       const a = selected;
       selected = null;
       dragState = null;
-      syncSelection();
+      syncTiles();
       attemptSwap(a, idx);
       return;
     }
     selected = idx;
     playSfx('select');
-    syncSelection();
+    syncTiles();
   }
 
   function onBoardPointerDown(e) {
@@ -1035,7 +984,7 @@
     if (target < 0 || !E.areAdjacent(idx, target)) return;
     dragState = null;
     selected = null;
-    syncSelection();
+    syncTiles();
     attemptSwap(idx, target);
   }
 
@@ -1066,7 +1015,7 @@
     else if (e.key === 'ArrowUp') next = idx - COLS >= 0 ? idx - COLS : idx;
     else if (e.key === 'ArrowDown') next = idx + COLS < N ? idx + COLS : idx;
     else if (e.key === 'Escape' && selected !== null) {
-      selected = null; syncSelection(); e.preventDefault(); return;
+      selected = null; syncTiles(); e.preventDefault(); return;
     }
     if (next >= 0 && next !== idx) {
       e.preventDefault();
@@ -1074,146 +1023,83 @@
       ui.focusIndex = next;
       const el = tileAt(next);
       if (el) el.focus({ preventScroll: true });
-      syncSelection();
+      syncTiles();
     }
   }
 
   // ---------------------------------------------------------------------------
   // Animations for individual effects
   // ---------------------------------------------------------------------------
-  async function presentCluster(cluster, ev, actor) {
-    actor = actor === 'enemy' ? 'enemy' : 'player';
-    const fromEnemy = actor === 'enemy';
-    const srcName = state.enemy.name.toUpperCase();
-    const color = ev.color;
-    const n = ev.n;
-    const center = clusterCenter(cluster.cells, actor);
+  async function presentAttack(cells, ev) {
+    const foe = ev.actor === 'enemy', burst = ev.type === 'burst';
+    const from = clusterCenter(cells), to = foe ? playerCenter() : enemyCenter();
+    const palette = burst ? ['#ff4165', '#2ca9ff', '#ffd348', '#d98746', '#ffffff'] : COLOR_PARTICLE[ev.color];
+    const big = burst || ev.shocked || ev.n >= 5;
+    playSfx(burst ? 'super' : COLOR_SOUND[ev.color]);
+    if (burst) E.ATTACK_COLORS.forEach((c, i) => beamFx(tileCenter(cells[i]), to, COLOR_PARTICLE[c][0]));
+    else beamFx(from, to, palette[0]);
+    await wait(T(105));
+    if (foe) hitPlayer(); else hitEnemy();
+    playSfx('hit');
+    shake(big ? 'lg' : 'sm');
+    flashScreen(palette[0]);
+    updateHud();
+    burstAt(to.x, to.y, palette, big ? 38 : 18, big ? 1.6 : 1);
+    floatText(to.x, to.y - 22, '-' + ev.damage, burst ? 'lightning' : ev.color, big ? 'big' : '');
+    if (ev.blocked > 0) floatText(to.x + (foe ? -46 : 46), to.y + 4, 'BLOCKED ' + ev.blocked, 'ward', 'sm');
+    const tag = ev.smashed ? 'WARD SMASHED' : ev.shocked ? 'SOAKED: DOUBLE DAMAGE' : ev.affinity === 'weak' ? 'WEAK SPOT' :
+      ev.affinity === 'resist' ? 'RESISTED' : ev.power > 0 ? 'POWERED UP' : ev.landTiles ? 'HOME GROUND' : '';
+    showCallout(burst ? 'ELEMENTAL BURST!' : E.COLOR_META[ev.color].name + ' ×' + ev.n, burst ? 'super' : ev.color,
+      (foe ? state.enemy.name + ' · ' : '') + ev.damage + ' damage' + (tag ? ' · ' + tag : ''));
+    await wait(T(burst ? 620 : 380));
+  }
 
-    if (color === 'yellow') {
-      const pct = Math.round(ev.pending * 100);
-      playSfx('yellow');
-      ringPulse(center.x, center.y, '#ffd348');
-      burstAt(center.x, center.y, COLOR_PARTICLE.yellow, 18, 0.85);
-      if (fromEnemy) {
-        const ec = enemyCenter();
-        floatText(ec.x, ec.y - 12, 'NEXT RED +' + pct + '%', 'yellow', 'sm');
-      } else {
-        floatText(center.x, center.y - 18, 'NEXT RED +' + pct + '%', 'yellow', 'sm');
-      }
-      showCallout(
-        ev.upgraded ? 'SUN CHARGE' : 'CHARGE KEPT', 'yellow',
-        (fromEnemy ? srcName + '\'S NEXT RED ' : 'NEXT RED MATCH ') + '+' + pct + '%'
-      );
-      updatePlayerHud();
-      updateEnemyStats();
-      renderCodex();
-      await wait(T(330));
-      return;
-    }
+  async function presentSupport(cells, ev) {
+    const foe = ev.actor === 'enemy';
+    const from = clusterCenter(cells), to = foe ? enemyCenter() : playerCenter();
+    const palette = COLOR_PARTICLE[ev.color];
+    const text = ev.color === 'heal' ? (ev.amount > 0 ? '+' + ev.amount + ' HP' : 'HP FULL')
+      : ev.color === 'ward' ? 'WARD ' + Math.round(ev.value * 100) + '%' : 'POWER +' + Math.round(ev.value * 100) + '%';
+    playSfx(COLOR_SOUND[ev.color]);
+    ringPulse(from.x, from.y, palette[0]);
+    burstAt(from.x, from.y, palette, 18, 0.85);
+    if (ev.color === 'ward') { if (foe) enemyWardFlash(); else wardFlash(); }
+    floatText(to.x, to.y - 8, text, ev.color, ev.color === 'heal' ? '' : 'sm');
+    showCallout(E.COLOR_META[ev.color].name + ' ×' + ev.n, ev.color, (foe ? state.enemy.name + ' · ' : '') + text);
+    updateHud();
+    await wait(T(340));
+  }
 
-    if (color === 'red') {
-      const targetIsPlayer = fromEnemy;
-      const targetPos = targetIsPlayer ? playerCenter() : enemyCenter();
-      const beamColor = fromEnemy ? '#ff7b3f' : '#ff4165';
-      const tone = fromEnemy ? 'enemyred' : 'red';
-      const hasSuper = ev.superRaw > 0;
-      const wardPct = Math.round(ev.ward * 100);
-      playSfx('red');
-      beamFx(center, targetPos, beamColor);
-      await wait(T(105));
-      if (targetIsPlayer) hitPlayer(); else hitEnemy();
-      playSfx('hit');
-      shake(hasSuper ? 'lg' : 'sm');
-      flashScreen(beamColor);
-      const hpAfterNormal = Math.max(0, ev.hpBefore - ev.normalDamage);
-      if (targetIsPlayer) {
-        updatePlayerHud(hpAfterNormal); updateEnemyHud(); updateEnemyStats(); renderCodex();
-      } else {
-        updateEnemyHud(hpAfterNormal); updatePlayerHud(); updateEnemyStats(); renderCodex();
-      }
-      floatText(targetPos.x, targetPos.y - 22, '-' + ev.normalDamage, 'red', hasSuper ? 'big' : '');
-      if (ev.chargeBonus > 0) floatText(targetPos.x, targetPos.y - 58, 'SUN CHARGE +' + ev.chargeBonus, 'yellow', 'sm');
-      if (ev.ward > 0) floatText(targetPos.x + (targetIsPlayer ? -46 : 46), targetPos.y - 6, 'WARD ' + wardPct + '% · -' + ev.prevented, 'blue', 'sm');
-      burstAt(
-        targetPos.x, targetPos.y,
-        targetIsPlayer ? ['#ffb347', '#ff6b3f', '#ffe1b8', '#ffffff'] : COLOR_PARTICLE.red,
-        hasSuper ? 30 : 18, hasSuper ? 1.3 : 1
-      );
-      let sub;
-      if (hasSuper) {
-        sub = targetIsPlayer
-          ? (ev.ward > 0 ? 'MONSTER SUPER · ' + wardPct + '% WARDED' : 'MONSTER SUPER INCOMING')
-          : (ev.ward > 0 ? 'SUPER INCOMING · ' + wardPct + '% WARDED' : 'SUPER INCOMING');
-      } else {
-        sub = (targetIsPlayer ? srcName + ' STRIKES · ' : '') + ev.normalDamage + ' DAMAGE' +
-          (ev.ward > 0 ? ' · ' + wardPct + '% WARDED' : '');
-      }
-      showCallout('EMBER FANG ×' + n, tone, sub);
-      await wait(T(hasSuper ? 270 : 250));
+  async function presentLand(step) {
+    updateLand();
+    syncTiles();
+    if (!step.captured.length) return;
+    const foe = step.actor === 'enemy', to = foe ? playerCenter() : enemyCenter();
+    step.captured.forEach((i) => tileAt(i).classList.add('is-captured'));
+    playSfx('clear');
+    await wait(T(260));
+    if (foe) hitPlayer(); else hitEnemy();
+    updateHud();
+    floatText(to.x, to.y - 22, '-' + step.damage, 'white', '');
+    showCallout('LAND CAPTURED', foe ? 'fire' : 'gold', (foe ? state.enemy.name + ' · ' : '') + step.captured.length +
+      (step.captured.length === 1 ? ' tile · ' : ' tiles · ') + step.damage + ' damage');
+    pushLog(foe ? 'enemy' : 'good', (foe ? state.enemy.name + ' captures ' : 'You capture ') + step.captured.length + ' enclosed ' +
+      (step.captured.length === 1 ? 'tile' : 'tiles') + ' for ' + step.damage + ' damage.');
+    await wait(T(480));
+  }
 
-      if (hasSuper) {
-        flashScreen('#ffe9a6');
-        shake('lg');
-        playSfx('super');
-        beamFx(center, targetPos, '#ffe16b');
-        await wait(T(70));
-        if (targetIsPlayer) hitPlayer(); else hitEnemy();
-        floatText(targetPos.x, targetPos.y - 82, ev.superDamage > 0 ? 'SUPER -' + ev.superDamage : 'SUPER BLOCKED', ev.superDamage > 0 ? 'yellow' : 'blue', 'big');
-        burstAt(
-          targetPos.x, targetPos.y,
-          ev.superDamage > 0 ? ['#ffe04b', '#ff4165', '#ffffff', '#ff9b63'] : COLOR_PARTICLE.blue,
-          ev.superDamage > 0 ? 42 : 24, ev.superDamage > 0 ? 1.75 : 1
-        );
-        if (ev.superDamage > 0) {
-          const superSub = targetIsPlayer
-            ? 'MONSTER 5+ HIT · 50% REMAINING HP · -' + ev.superDamage
-            : '50% OF REMAINING HP RIP · -' + ev.superDamage;
-          showCallout('SUPER SLASH!', 'super', superSub);
-        } else {
-          showCallout('SUPER BLOCKED!', 'blue', ev.ward >= 1 ? 'THE WARD HOLDS · NO DAMAGE' : 'THE WARD SOAKS THE SUPER');
-        }
-        updatePlayerHud(); updateEnemyHud(); updateEnemyStats(); renderCodex();
-        await wait(T(440));
-      } else {
-        updatePlayerHud(); updateEnemyHud(); updateEnemyStats(); renderCodex();
-        await wait(T(150));
-      }
-      return;
-    }
-
-    if (color === 'green') {
-      const actorPos = fromEnemy ? enemyCenter() : playerCenter();
-      playSfx(ev.full && ev.amount > 0 ? 'heal' : 'green');
-      ringPulse(center.x, center.y, '#45e187');
-      burstAt(center.x, center.y, COLOR_PARTICLE.green, ev.full ? 26 : 18, ev.full ? 1.15 : 0.85);
-      if (ev.amount > 0) floatText(actorPos.x, actorPos.y - 8, '+' + ev.amount + ' HP', 'green', ev.full ? 'big' : '');
-      else floatText(actorPos.x, actorPos.y - 8, 'HP FULL', 'green', 'sm');
-      let sub;
-      if (ev.amount > 0) {
-        if (ev.full) sub = (fromEnemy ? srcName + ' · ' : '') + 'RESTORED TO FULL HEALTH';
-        else sub = (fromEnemy ? srcName + ' · ' : '') + '+' + ev.amount + ' HP RESTORED';
-      } else sub = 'HP ALREADY FULL';
-      showCallout(ev.full ? 'FULL BLOOM' : 'VERDANT SIGIL ×' + n, 'green', sub);
-      updatePlayerHud(); updateEnemyHud(); updateEnemyStats();
-      await wait(T(ev.full ? 420 : 340));
-      return;
-    }
-
-    if (color === 'blue') {
-      const pct = Math.round(ev.shield * 100);
-      const actorPos = fromEnemy ? enemyCenter() : playerCenter();
-      playSfx('blue');
-      ringPulse(center.x, center.y, '#2ca9ff');
-      burstAt(center.x, center.y, COLOR_PARTICLE.blue, 18, 0.85);
-      if (fromEnemy) enemyWardFlash(); else wardFlash();
-      floatText(actorPos.x, actorPos.y - 8, 'WARD ' + pct + '%', 'blue', 'sm');
-      const sub = fromEnemy
-        ? srcName + '\'S WARD · BLOCKS ' + pct + '% OF YOUR NEXT RED'
-        : pct + '% OF THE MONSTER\'S NEXT RED BLOCKED';
-      showCallout('TIDE WARD ×' + n, 'blue', sub);
-      updatePlayerHud(); updateEnemyHud(); updateEnemyStats();
-      await wait(T(350));
-    }
+  /** Burn damage as a turn begins. */
+  async function presentTurnStart(actor) {
+    const { burn } = E.startTurn(state, actor);
+    if (!burn) return;
+    const foe = actor === 'enemy', to = foe ? enemyCenter() : playerCenter();
+    if (foe) hitEnemy(); else hitPlayer();
+    playSfx('hit');
+    burstAt(to.x, to.y, COLOR_PARTICLE.fire, 14, 0.8);
+    floatText(to.x, to.y - 22, 'BURN -' + burn, 'fire', '');
+    pushLog('fire', (foe ? state.enemy.name + ' burns' : 'You burn') + ' for ' + burn + '.');
+    updateHud();
+    await wait(T(420));
   }
 
   async function enemyDefeatFx() {
@@ -1227,175 +1113,108 @@
     await wait(T(360));
   }
 
-  function describeEnemyPlan(choice) {
-    const labels = E.orderClusters(choice.clusters).map((c) => {
-      const n = Math.min(7, c.cells.length);
-      if (c.color === 'red') return (n >= 5 ? 'SUPER ' : '') + n + '-RED';
-      return n + '-' + c.color.toUpperCase();
-    });
-    const title = labels.join(' + ') || 'SWAP';
-    const ev = choice.evaluation;
-    let note;
-    if (ev.lethal) note = 'Lethal line spotted: ' + ev.damage + ' damage is enough to finish you.';
-    else if (ev.healed > 0 && ev.damage <= 0) note = 'It is hurt and takes the heal: +' + ev.healed + ' HP.';
-    else if (ev.chargeGain > 0 && ev.damage > 0) note = 'Charged combo: +' + ev.damage + ' damage from one YELLOW → RED line.';
-    else if (ev.chargeGain > 0) note = 'It stores a stronger Sun Charge for its next red match.';
-    else if (ev.wardGain > 0 && ev.damage <= 0) note = 'It raises a ' + Math.round(ev.wardGain * 100) + '% ward against your next red match.';
-    else if (ev.damage > 0) note = 'It lines up ' + ev.damage + ' damage with its rune swap.';
-    else note = 'It plays the runes in front of it.';
-    return { title, note };
+  const newRng = () => E.makeRng((Math.random() * 4294967296) >>> 0);
+
+  /** Recast the board when the duelist about to move has nothing legal to play. */
+  async function recastIfStuck(actor, rng) {
+    if (!E.ensurePlayable(state, actor, rng)) return;
+    showCallout('RIFT SHUFFLE', 'combo', 'No moves left · the board is recast');
+    pushLog('system', 'No moves left. The rune board is recast. Land stays where it is.');
+    renderBoard({ drops: new Array(N).fill(ROWS) });
+    playSfx('shuffle');
+    await wait(T(700));
   }
 
-  function finishEnemyPuzzleTurn() {
+  /** Hand the turn back to the player: burn, a playable board, then the monster's next plan. */
+  async function beginPlayerTurn(rng) {
     document.body.classList.remove('is-enemy-turn');
     setEnemyTurnIndicator(null);
-    lockBoard(false);
-    if (!state || state.player.hp <= 0) return;
-    state.turn = (state.turn || 1) + 1;
+    await presentTurnStart('player');
+    if (state.player.hp <= 0) { await handleDefeat(); return; }
+    await recastIfStuck('player', rng);
+    E.planIntent(state);
+    state.turn += 1;
     state.phase = 'idle';
-    locked = false;
     selected = null;
     dragState = null;
+    lockBoard(false);
     setTurnPhase('idle', 'YOUR TURN', 'MAKE A MATCH');
     setChain(0);
-    updatePlayerHud();
-    updateEnemyHud();
-    updateEnemyStats();
-    renderCodex();
-    updateHeader();
+    updateHud();
+    updateIntent();
+    syncTiles();
     saveState();
+    locked = false;
     scheduleHint();
   }
 
   /**
-   * The monster's turn on the one shared board: lock input, cue the portrait,
-   * let the AI read a swap, animate it, then resolve its clusters with the
-   * same engine maths the player uses. The board itself never gets duplicated.
+   * The monster's turn on the one shared board. It plays the colour it
+   * announced if that is still possible, otherwise the best it can find.
    */
-  async function enemyPuzzleTurn() {
-    if (!state) return;
+  async function enemyPuzzleTurn(rng) {
     state.phase = 'enemy';
-    locked = true;
-    selected = null;
-    dragState = null;
-    syncSelection();
-    clearHintTimer();
     document.body.classList.add('is-enemy-turn');
     lockBoard(true);
     setEnemyTurnIndicator('READING THE GRID');
     setTurnPhase('enemy', 'MONSTER TURN', 'READING THE SHARED GRID');
     setChain(0);
     playSfx('enemyWarn');
-    updatePlayerHud();
-    updateEnemyHud();
-    updateEnemyStats();
-    await wait(T(520));
+    await wait(T(420));
+    await presentTurnStart('enemy');
+    if (state.enemy.hp <= 0) { await handleVictory(); return; }
+    await recastIfStuck('enemy', rng);
 
-    const rng = E.makeRng(((Date.now() & 0x7fffffff) ^ ((Math.random() * 1e9) | 0)) >>> 0);
-
-    // Dead shared board: recast it before the AI reads a move.
-    if (!E.findPossibleMove(state.board)) {
-      setEnemyTurnIndicator('RECASTING THE GRID');
-      pushLog('system', state.enemy.name + ' recasts the shared rune board.');
-      await wait(T(360));
-      state.board = safeBoard(rng);
-      renderBoard('player', { drops: new Array(N).fill(7) });
-      playSfx('shuffle');
-      await wait(T(460));
+    const move = E.chooseEnemyMove(state);
+    if (move.foiled) {
+      showCallout('PLAN DENIED!', 'gold', 'No ' + intentLabel(state.intent) + ' left for ' + state.enemy.name);
+      pushLog('good', 'You denied ' + state.enemy.name + ' its ' + intentLabel(state.intent) + '.');
+      await wait(T(520));
     }
+    const plan = (move.square ? ['BURST'] : []).concat(E.orderClusters(move.clusters).map((c) => c.n + '-' + E.COLOR_META[c.color].label.toUpperCase())).join(' + ');
+    setEnemyTurnIndicator(plan);
+    setTurnPhase('enemy', 'MONSTER SWAP', plan);
+    await wait(T(380));
+    await playSwap('enemy', move, rng);
 
-    const choice = E.chooseEnemyMove(state);
-    if (!choice) { finishEnemyPuzzleTurn(); return; }
-    const plan = describeEnemyPlan(choice);
-    setEnemyTurnIndicator(plan.title);
-    pushLog('system', state.enemy.name + ' reads the shared grid: ' + plan.title + ' — ' + plan.note);
-    await wait(T(480));
-
-    // The monster swaps the same board the player uses.
-    state.board = E.swapped(state.board, choice.a, choice.b);
-    renderBoard('player', { incoming: { a: choice.a, b: choice.b } });
-    playSfx('swap');
-    setTurnPhase('enemy', 'MONSTER SWAP', plan.title);
-    await wait(T(140));
-
-    const clusters = E.findClusters(state.board);
-    if (clusters.length) await resolveWaves('enemy', clusters, rng);
-
-    if (state.player.hp <= 0) {
-      await handleDefeat();
-      return;
-    }
-
-    if (!E.findPossibleMove(state.board)) {
-      showCallout('RIFT SHUFFLE', 'combo', 'NO MOVES LEFT · SHARED BOARD RECAST');
-      pushLog('system', 'The shared rune board is exhausted and recasts itself.');
-      await wait(T(380));
-      state.board = safeBoard(rng);
-      renderBoard('player', { drops: new Array(N).fill(7) });
-      playSfx('shuffle');
-      await wait(T(420));
-    }
-    finishEnemyPuzzleTurn();
+    if (state.player.hp <= 0) { await handleDefeat(); return; }
+    await beginPlayerTurn(rng);
   }
 
-  /** Resolve one or more chain waves for the given actor on the shared board. */
-  async function resolveWaves(actor, initialClusters, rng) {
-    const fromEnemy = actor === 'enemy';
-    let wave = 1;
-    let matches = initialClusters;
-
-    while (matches.length && wave <= 24) {
-      setChain(wave);
-      if (wave >= 2) {
-        showCallout(
-          'CHAIN ×' + wave, fromEnemy ? 'enemyred' : 'combo',
-          fromEnemy ? state.enemy.name.toUpperCase() + ' KEEPS GOING' : 'THE FALLING RUNES ALIGN'
-        );
-        await wait(T(240));
+  /** Animate one swap and everything it sets off, for either duelist. */
+  async function playSwap(actor, move, rng) {
+    const turn = E.resolveTurn(state, actor, move, rng);
+    let step = turn.next();
+    renderBoard({ incoming: move });
+    playSfx('swap');
+    await wait(T(150));
+    for (; !step.done; step = turn.next()) {
+      const ev = step.value;
+      const mark = (cls, on) => ev.cells.forEach((i) => tileAt(i).classList.toggle(cls, on));
+      if (ev.type === 'wave') {
+        setChain(ev.wave);
+        mark('is-matched', true);
+        if (ev.wave >= 2) { showCallout('CHAIN ×' + ev.wave, 'combo', 'Falling runes · half strength'); await wait(T(260)); }
+      } else if (ev.type === 'match' || ev.type === 'burst') {
+        mark('is-firing', true);
+        logEffect(ev.result);
+        const attack = ev.type === 'burst' || E.ATTACK_COLORS.includes(ev.result.color);
+        await (attack ? presentAttack : presentSupport)(ev.cells, ev.result);
+        mark('is-firing', false);
+      } else if (ev.type === 'land') {
+        await presentLand(ev);
+      } else {
+        // The board has already fallen in state; pop the old tiles, then show it.
+        ev.cells.forEach((i) => {
+          const el = tileAt(i), at = tileCenter(i);
+          el.classList.add('is-clearing');
+          if (!REDUCED) burstAt(at.x, at.y, [window.getComputedStyle(el).getPropertyValue('--tile-color')], 4, 0.6);
+        });
+        await wait(T(165));
+        renderBoard({ drops: ev.drops });
+        playSfx('fall');
+        await wait(T(440));
       }
-
-      const ordered = E.orderClusters(matches);
-      const matchedSet = new Set();
-      matches.forEach((cluster) => cluster.cells.forEach((i) => matchedSet.add(i)));
-      matchedSet.forEach((i) => { const el = tileAt(i, actor); if (el) el.classList.add('is-matched'); });
-
-      for (const cluster of ordered) {
-        cluster.cells.forEach((i) => { const el = tileAt(i, actor); if (el) el.classList.add('is-firing'); });
-        const ev = E.applyCluster(state, cluster, actor);
-        logClusterEvent(ev);
-        await presentCluster(cluster, ev, actor);
-        cluster.cells.forEach((i) => { const el = tileAt(i, actor); if (el) el.classList.remove('is-firing'); });
-        if (targetActor(actor) === 'enemy' ? state.enemy.hp <= 0 : state.player.hp <= 0) break;
-        await wait(T(35));
-      }
-
-      // Pop every matched tile, then let that actor's board fall and refill.
-      const boardNow = getBoardArray(actor);
-      matchedSet.forEach((i) => {
-        const el = tileAt(i, actor);
-        if (!el) return;
-        el.classList.remove('is-firing');
-        el.classList.add('is-clearing');
-        if (!REDUCED) {
-          const c = tileCenter(i, actor);
-          const color = boardNow[i];
-          burstAt(c.x, c.y, COLOR_PARTICLE[color] || ['#ffffff'], 5, 0.6);
-        }
-      });
-      await wait(T(165));
-
-      const collapsed = E.collapseBoard(boardNow, matchedSet, rng);
-      setBoardArray(actor, collapsed.board);
-      renderBoard(actor, { drops: collapsed.drops });
-      playSfx('fall');
-      updatePlayerHud();
-      updateEnemyHud();
-      updateEnemyStats();
-      await wait(T(440));
-
-      if (targetActor(actor) === 'enemy' ? state.enemy.hp <= 0 : state.player.hp <= 0) break;
-      matches = E.findClusters(getBoardArray(actor));
-      wave++;
     }
     setChain(0);
   }
@@ -1403,16 +1222,12 @@
   async function handleDefeat() {
     locked = true;
     state.phase = 'defeat';
-    state.shield = 0;
     selected = null;
     dragState = null;
     document.body.classList.remove('is-enemy-turn');
     setEnemyTurnIndicator(null);
     lockBoard(false);
-    updatePlayerHud();
-    updateEnemyHud();
-    updateEnemyStats();
-    renderCodex();
+    updateHud();
     setTurnPhase('defeat', 'RIFT LOST', 'THE LIGHT ENDURES');
     pushLog('system', 'Your light gutters out. The rift waits for your return.');
     playSfx('defeat');
@@ -1439,10 +1254,7 @@
     document.body.classList.remove('is-enemy-turn');
     setEnemyTurnIndicator(null);
     lockBoard(false);
-    updateEnemyHud();
-    updatePlayerHud();
-    updateEnemyStats();
-    renderCodex();
+    updateHud();
     pushLog('good', state.enemy.name + ' falls! +' + reward + ' XP earned.');
     await enemyDefeatFx();
     showCallout('RIFT CLEARED!', 'gold', '+' + reward + ' XP · SPEND IT IN CAMP');
@@ -1458,25 +1270,19 @@
     clearHintTimer();
     dragState = null;
     selected = null;
-    syncSelection();
+    syncTiles();
     locked = true;
 
-    state.board = E.swapped(state.board, a, b);
-    renderBoard('player', { incoming: { a, b } });
-    playSfx('swap');
-    setTurnPhase('resolving', 'RESOLVING YOUR RUNES', 'CHECKING THE PATTERN');
-    const clusters = E.findClusters(state.board);
-
-    if (!clusters.length) {
-      await wait(T(170));
+    const move = E.readSwap(state.board, a, b);
+    const blocked = E.blockedColors(state, 'player', move);
+    if (!(move.clusters.length || move.square) || blocked.length) {
       playSfx('invalid');
-      [a, b].forEach((i) => { const el = tileAt(i, 'player'); if (el) el.classList.add('is-invalid'); });
-      await wait(T(245));
-      state.board = E.swapped(state.board, a, b);
-      renderBoard('player');
+      [a, b].forEach((i) => tileAt(i).classList.add('is-invalid'));
+      setTurnPhase('idle', blocked.length ? runeNames(blocked).toUpperCase() + ' LOCKED' : 'YOUR TURN',
+        blocked.length ? 'FREE AGAIN NEXT TURN' : 'NO MATCH · TRY AGAIN');
+      await wait(T(440));
+      [a, b].forEach((i) => tileAt(i).classList.remove('is-invalid'));
       locked = false;
-      state.phase = 'idle';
-      setTurnPhase('idle', 'YOUR TURN', 'NO MATCH · TRY AGAIN');
       setTimeout(() => {
         if (state && state.phase === 'idle' && !locked) setTurnPhase('idle', 'YOUR TURN', 'MAKE A MATCH');
       }, T(1400));
@@ -1485,27 +1291,11 @@
     }
 
     state.phase = 'resolving';
-    await wait(T(105));
-    const rng = E.makeRng(((Date.now() & 0x7fffffff) ^ ((Math.random() * 1e9) | 0)) >>> 0);
-    await resolveWaves('player', clusters, rng);
-
-    if (state.enemy.hp <= 0) {
-      await handleVictory();
-      return;
-    }
-
-    if (!E.findPossibleMove(state.board)) {
-      showCallout('RIFT SHUFFLE', 'combo', 'NO MOVES LEFT · SHARED BOARD RECAST');
-      pushLog('system', 'No moves left. The shared rune board reshuffles itself.');
-      await wait(T(430));
-      state.board = safeBoard(rng);
-      renderBoard('player', { drops: new Array(N).fill(7) });
-      playSfx('shuffle');
-      await wait(T(480));
-    }
-
-    // The monster now reads the shared board.
-    await enemyPuzzleTurn();
+    setTurnPhase('resolving', 'RESOLVING YOUR RUNES', 'CHAIN THE LIGHT');
+    const rng = newRng();
+    await playSwap('player', move, rng);
+    if (state.enemy.hp <= 0) await handleVictory();
+    else await enemyPuzzleTurn(rng);
   }
 
   function hideAllModals() {
@@ -1599,53 +1389,31 @@
   }
 
   function buildRulesHTML() {
-    const base = E.attackForRank(state ? state.player.atkRank : 0);
-    function effectRow(color) {
+    const effects = E.COLORS.map((color) => {
       const meta = E.COLOR_META[color];
-      let vals = '';
-      for (const n of E.SCALES) {
-        let text = '';
-        if (color === 'red') {
-          text = String(E.previewRed(base, n, 0).normal);
-          if (n >= 5) text += ' + SUPER';
-        } else if (color === 'blue') {
-          text = Math.round(E.BLUE_WARD[n] * 100) + '%';
-        } else if (color === 'green') {
-          text = n >= 5 ? 'FULL HP' : String(Math.round(E.BASE_HEAL * E.GREEN_MULT[n]));
-        } else {
-          text = '+' + Math.round(E.YELLOW_CHARGE[n] * 100) + '%';
-        }
-        vals += '<span><small>×' + n + '</small>' + text + '</span>';
-      }
-      const rowNotes = {
-        red: '5+ SUPER: after the boosted hit, take 50% of remaining HP. The defender\'s ward cuts both parts.',
-        blue: 'Best ward blocks that share of the next incoming red match, then is spent — even if it takes turns to arrive.',
-        green: '5+ restores that duelist to full HP regardless of the amount missing.',
-        yellow: 'Best charge powers that duelist\'s next red match after its size bonus, then is spent.'
-      };
-      return '<div class="rules-effect-row rules-effect-row--' + color + '">' +
+      return '<div class="rules-effect-row tone--' + color + '">' +
         '<span class="rule-rune" aria-hidden="true">' + P.tile(color) + '</span>' +
-        '<span class="rule-effect-name"><b>' + esc(meta.name.toUpperCase()) + '</b><small>' + esc(meta.action) + '</small></span>' +
-        '<div class="rule-values">' + vals + '</div>' +
-        '<p class="rule-row-note">' + esc(rowNotes[color]) + '</p>' +
+        '<span class="rule-effect-name"><b>' + esc(meta.label.toUpperCase()) + '</b><small>' + esc(meta.action) + '</small></span>' +
+        '<div class="rule-values">' + E.SCALES.map((n) => '<span><small>×' + n + '</small>' + effectValue(color, n) + '</span>').join('') + '</div>' +
+        '<p class="rule-row-note">' + esc(meta.desc) + '</p>' +
       '</div>';
-    }
-    return '' +
-      '<div class="rules-steps">' +
-        '<div class="rule-step"><span>01</span><h3>SWAP</h3><p>Tap two neighboring runes or swipe one into another. No line? The swap is free and you keep your turn.</p></div>' +
-        '<div class="rule-step"><span>02</span><h3>DUEL</h3><p>One shared 6×7 board. Your runes settle first, then the monster takes one AI swap on that same board while your input is locked.</p></div>' +
-        '<div class="rule-step"><span>03</span><h3>OUTLAST</h3><p>Every colour does the same job for both of you. Drop the monster to 0 HP to clear the rift and earn XP.</p></div>' +
-      '</div>' +
-      '<div class="rules-effect" aria-label="Rune effects by match length">' +
-        ['red', 'blue', 'green', 'yellow'].map(effectRow).join('') +
+    }).join('');
+    const note = (title, text) => '<p><b>' + title + '</b>' + text + '</p>';
+    return '<div class="rules-steps">' +
+        '<div class="rule-step"><span>01</span><h3>SWAP</h3><p>Swap two neighbouring runes to line up three or more. A swap that does nothing is free.</p></div>' +
+        '<div class="rule-step"><span>02</span><h3>PLAN</h3><p>Colours you match are locked for your next turn. The monster shows the colour it wants: take it first.</p></div>' +
+        '<div class="rule-step"><span>03</span><h3>CONQUER</h3><p>Runes you match become your land. Attack from it, and enclose tiles to capture them.</p></div>' +
       '</div>' +
       '<div class="rules-notes">' +
-        '<p><b>ORDER OF OPERATIONS</b>Yellow fires before red in the same cascade, for both sides. A YELLOW → RED combo made by one swap charges that red hit.</p>' +
-        '<p><b>KEEP THE STRONGEST</b>Each duelist keeps only their own strongest charge and ward. A ward lasts until the next incoming red match; a charge lasts until the next red match.</p>' +
-        '<p><b>THE 5+ SUPER</b>A 5+ red first lands its boosted hit, then takes 50% of remaining HP. The defender\'s ward reduces both parts. Six or seven blue blocks everything.</p>' +
-        '<p><b>ONE BOARD</b>You share one rune board. After your swap settles, the monster swaps that same board and resolves its runes for itself. Its portrait glows with a live turn cue; your input stays locked until it finishes. Refills mostly steer clear of new lines, so chain combos are uncommon. AI sharpens by rift: Scout → Tactician → Mastermind.</p>' +
-        '<p><b>BOSSES &amp; GROWTH</b>Every 4th rift is a Rift Knight: +35% HP, +25% red, opening with 30% ward and +50% charge. Every next enemy still grows 50% in HP and red ATK.</p>' +
-        '<p><b>CAMP &amp; COSTS</b>Camp: +30 ATK or +50 max HP. Upgrade costs start at 45 XP and rise 30% per rank. Camp heals you to full; unspent XP carries over.</p>' +
+        note('ELEMENTAL BURST', 'Swap so a 2×2 square holds one fire, one water, one lightning and one bronze. It deals ' + E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT + ' damage, then locks all four.') +
+        note('COLOUR LOCK', 'Locked runes are dimmed. Runes that fall into a match by themselves ignore locks and do not cause them.') +
+        note('LAND', 'Each rune matched on your own land adds 15% to an attack. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them. Captures deal damage through wards.') +
+        note('CHAINS', 'Falling runes that line up work at half strength and never spend your power.') +
+      '</div>' +
+      '<div class="rules-effect" aria-label="Rune effects by match length">' + effects + '</div>' +
+      '<div class="rules-notes">' +
+        note('SAME RULES FOR BOTH', 'The monster plays on the same board with the same runes, locks and land.') +
+        note('MONSTERS', 'Each one is weak to one element (+50%) and tough against another (half damage). Every fourth rift is a boss with more health and attack.') +
       '</div>';
   }
 
@@ -1676,7 +1444,7 @@
     const nextAi = E.aiTierForStage(nextStage, next.isBoss);
     dom.nextAiChip.textContent = aiTierLabel(nextAi);
     dom.nextAiChip.dataset.tier = String(nextAi.tier);
-    dom.nextGrowthChip.textContent = next.isBoss ? 'BOSS BOON' : '+50% BOTH';
+    dom.nextGrowthChip.textContent = next.isBoss ? 'BOSS BOON' : 'WEAK TO ' + E.COLOR_META[next.weak].label.toUpperCase();
     dom.nextGrowthChip.classList.toggle('is-boss-boon', !!next.isBoss);
     dom.nextBossNote.hidden = !next.isBoss;
     dom.nextBossNote.textContent = bossBoonText(next);
@@ -1695,8 +1463,8 @@
     rankEl.textContent = 'RANK ' + rank + ' → ' + (rank + 1);
     costEl.innerHTML = '<b>' + cost + '</b> XP';
     if (type === 'atk') {
-      descEl.textContent = 'Red 3-match: ' + E.attackForRank(p.atkRank) + ' → ' + nextAtk;
-      button.setAttribute('aria-label', 'Train attack for ' + cost + ' XP. Red 3-match damage ' + E.attackForRank(p.atkRank) + ' to ' + nextAtk + '. ' + (can ? 'Available.' : 'Not enough XP.'));
+      descEl.textContent = 'Base attack: ' + E.attackForRank(p.atkRank) + ' → ' + nextAtk;
+      button.setAttribute('aria-label', 'Train attack for ' + cost + ' XP. Base attack ' + E.attackForRank(p.atkRank) + ' to ' + nextAtk + '. ' + (can ? 'Available.' : 'Not enough XP.'));
     } else {
       descEl.textContent = 'Max HP: ' + p.maxHp + ' → ' + nextHp;
       button.setAttribute('aria-label', 'Train vitality for ' + cost + ' XP. Max HP ' + p.maxHp + ' to ' + nextHp + '. ' + (can ? 'Available.' : 'Not enough XP.'));
@@ -1741,36 +1509,20 @@
     dom.toast.hidden = true;
   }
 
+  function logArrival() {
+    const e = state.enemy, ai = E.aiTierForStage(state.stage, e.isBoss);
+    state.logs = [{
+      type: 'system',
+      text: 'Rift ' + pad(state.stage) + ': ' + e.name + ' (' + ai.name + '). Weak to ' + runeNames([e.weak]) + ', tough against ' + runeNames([e.resist]) + '.'
+    }];
+  }
+
   function advanceStage() {
     if (!state) return;
     hideToast();
-    const nextStage = state.stage + 1;
-    const next = E.nextEnemy(state.enemy, nextStage);
-    state.stage = nextStage;
-    state.enemy = next;
-    state.player.hp = state.player.maxHp;
-    state.pendingYellow = 0;
-    state.shield = 0;
-    state.enemyPending = 0;
-    state.enemyWard = 0;
-    if (next.isBoss) E.applyBossOpening(state);
-    state.lastReward = 0;
-    state.turn = 1;
-    state.phase = 'idle';
-    const rng = E.makeRng();
-    state.board = safeBoard(rng);
-    const nextAiInfo = E.aiTierForStage(nextStage, next.isBoss);
-    state.logs = [{
-      type: 'system',
-      text: 'Rift ' + pad(nextStage) + ' opens. ' + next.name + ' (' + nextAiInfo.name + ' AI)' +
-        (next.isBoss ? ' — ' + bossBoonText(next) + ' —' : '') + ' steps onto the shared rune board.'
-    }];
-    state.stats = {
-      matches: 0, supers: 0, damage: 0, damageTaken: 0, healed: 0, blocked: 0,
-      defeats: (state.stats && state.stats.defeats) || 0
-    };
-    state.stageStart = E.makeStageCheckpoint(state);
-    setBest(nextStage);
+    E.advanceStage(state, newRng());
+    logArrival();
+    setBest(state.stage);
     selected = null;
     dragState = null;
     ui.focusIndex = 0;
@@ -1806,33 +1558,8 @@
   function retryStage() {
     if (!state || !state.stageStart) return;
     hideToast();
-    const cp = JSON.parse(JSON.stringify(state.stageStart));
-    state.player = cp.player;
-    state.enemy = cp.enemy;
-    state.stage = cp.stage;
-    state.player.hp = state.player.maxHp;
-    state.enemy.hp = state.enemy.maxHp;
-    state.turn = 1;
-    state.pendingYellow = 0;
-    state.shield = 0;
-    state.enemyPending = 0;
-    state.enemyWard = 0;
-    if (state.enemy.isBoss) E.applyBossOpening(state);
-    state.lastReward = 0;
-    state.phase = 'idle';
-    const rng = E.makeRng();
-    state.board = safeBoard(rng);
-    const retryAiInfo = E.aiTierForStage(state.stage, state.enemy.isBoss);
-    state.logs = [{
-      type: 'system',
-      text: 'You step back into Rift ' + pad(state.stage) + '. ' + state.enemy.name + ' (' + retryAiInfo.name + ' AI)' +
-        (state.enemy.isBoss ? ' — ' + bossBoonText(state.enemy) + ' —' : '') + ' is waiting.'
-    }];
-    state.stats = {
-      matches: 0, supers: 0, damage: 0, damageTaken: 0, healed: 0, blocked: 0,
-      defeats: (state.stats && state.stats.defeats) || 0
-    };
-    state.stageStart = E.makeStageCheckpoint(state);
+    E.retryStage(state, newRng());
+    logArrival();
     selected = null;
     dragState = null;
     ui.focusIndex = 0;

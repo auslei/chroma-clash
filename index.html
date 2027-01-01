@@ -53,6 +53,7 @@
           </div>
         </div>
 
+        <p class="title-note" id="title-note" hidden>THE RIFTS HAVE CHANGED. YOUR OLD RUN HAS ENDED, BUT YOUR BEST RIFT IS KEPT.</p>
         <p class="title-best" id="title-best">BEST RIFT <span>00</span></p>
       </div>
 
@@ -63,9 +64,9 @@
     </div>
 
     <footer class="title-footer" aria-label="Game features">
-      <span>ONE 6 × 7 SHARED BOARD</span>
-      <span>4 COLOURED RUNES</span>
-      <span>ENDLESS RIFTS</span>
+      <span>ONE 9 × 9 SHARED BOARD</span>
+      <span>7 RUNES, 4 ELEMENTS</span>
+      <span>CAPTURE TERRITORY</span>
     </footer>
     <p class="title-hint">MOUSE · TOUCH · KEYBOARD</p>
   </section>
@@ -132,6 +133,11 @@
             </div>
           </div>
 
+          <div class="intent-row">
+            <span class="intent" id="enemy-intent" aria-live="polite"></span>
+            <span class="affinity" id="enemy-affinity"></span>
+          </div>
+
           <div class="hp-block">
             <div class="hp-label">
               <span class="hp-name"><i class="mini-gem mini-gem--red" aria-hidden="true"></i> ENEMY HP</span>
@@ -145,11 +151,11 @@
 
           <div class="stat-strip enemy-stat-strip">
             <div class="stat">
-              <span class="stat-label">RED BASE</span>
+              <span class="stat-label">ATK</span>
               <strong id="enemy-stat-attack">10</strong>
             </div>
             <div class="stat stat--enemy-charge">
-              <span class="stat-label">CHARGE</span>
+              <span class="stat-label">POWER</span>
               <strong id="enemy-stat-charge">—</strong>
             </div>
             <div class="stat stat--enemy-ward">
@@ -157,6 +163,7 @@
               <strong id="enemy-stat-ward">—</strong>
             </div>
           </div>
+          <div class="conditions" id="enemy-conditions"></div>
         </article>
 
         <article class="panel log-panel" aria-label="Battle log">
@@ -179,8 +186,12 @@
         </div>
 
         <div class="board-frame" id="board-frame">
-          <div class="board-topline" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-          <div class="board" id="board" role="group" aria-label="6 by 7 rune board. Select two adjacent runes to swap them."></div>
+          <div class="land-bar" id="land-bar" role="img" aria-label="Territory: you 0, monster 0">
+            <b id="land-you">YOU 0</b>
+            <span class="land-track"><i class="land-fill land-fill--you" id="land-fill-you"></i><i class="land-fill land-fill--foe" id="land-fill-foe"></i></span>
+            <b id="land-foe">0 FOE</b>
+          </div>
+          <div class="board" id="board" role="group" aria-label="9 by 9 rune board. Select two adjacent runes to swap them."></div>
         </div>
 
         <p class="board-hint" id="board-hint">
@@ -221,7 +232,7 @@
               <strong id="stat-xp" class="stat-xp">0</strong>
             </div>
             <div class="stat stat--charge">
-              <span class="stat-label" title="Sun Charge">CHARGE</span>
+              <span class="stat-label">POWER</span>
               <strong id="stat-charge">—</strong>
             </div>
             <div class="stat stat--ward">
@@ -229,18 +240,20 @@
               <strong id="stat-ward">—</strong>
             </div>
           </div>
+          <div class="conditions" id="player-conditions"></div>
         </article>
 
         <article class="panel codex-panel" id="codex-panel">
           <div class="codex-head">
             <span class="eyebrow">RUNE CODEX</span>
-            <span class="codex-tip">LONGER CHAINS · BIGGER EFFECTS</span>
-          </div>
-          <div class="codex-scale" aria-hidden="true">
-            <span>3 RUNES</span><span>4 RUNES</span><span>5 RUNES</span><span>6 RUNES</span><span>7 RUNES</span>
+            <span class="codex-tip">MATCH 3 · 4 · 5</span>
           </div>
           <div class="codex-rows" id="codex-rows"></div>
-          <p class="codex-footnote"><b>HOW A TURN WORKS</b> You swap → your runes settle → the monster swaps the same board while your input is locked. Both sides use the same effects. Yellow fires first; wards wait for the next incoming red match.</p>
+          <div class="codex-rules">
+            <p><b>ELEMENTAL BURST</b> One of each attack rune in a 2×2 deals <span id="codex-burst">45</span>, then locks all four.</p>
+            <p><b>COLOUR LOCK</b> The colours you match are locked for your next turn.</p>
+            <p><b>LAND</b> +15% attack per rune matched on your own land. Enclose up to 8 tiles to capture them for damage.</p>
+          </div>
         </article>
       </section>
     </main>
@@ -278,8 +291,8 @@
           <span class="upgrade-icon" id="upgrade-atk-icon" aria-hidden="true"></span>
           <span class="upgrade-info">
             <span class="upgrade-kicker">FORGE THE FANG</span>
-            <strong>ATTACK <ins>+30</ins></strong>
-            <span class="upgrade-desc" id="upgrade-atk-desc">Red 3-match: 15 → 45</span>
+            <strong>ATTACK <ins>+10</ins></strong>
+            <span class="upgrade-desc" id="upgrade-atk-desc">Base attack: 15 → 25</span>
             <span class="upgrade-rank" id="upgrade-atk-rank">RANK 0 → 1</span>
           </span>
           <span class="upgrade-cost" id="upgrade-atk-cost"><b>45</b> XP</span>
@@ -289,8 +302,8 @@
           <span class="upgrade-icon" id="upgrade-hp-icon" aria-hidden="true"></span>
           <span class="upgrade-info">
             <span class="upgrade-kicker">TEMPER THE HEART</span>
-            <strong>VITALITY <ins>+50</ins></strong>
-            <span class="upgrade-desc" id="upgrade-hp-desc">Max HP: 100 → 150</span>
+            <strong>VITALITY <ins>+70</ins></strong>
+            <span class="upgrade-desc" id="upgrade-hp-desc">Max HP: 200 → 270</span>
             <span class="upgrade-rank" id="upgrade-hp-rank">RANK 0 → 1</span>
           </span>
           <span class="upgrade-cost" id="upgrade-hp-cost"><b>45</b> XP</span>
@@ -304,8 +317,8 @@
         </div>
         <div class="next-enemy-chips">
           <span>HP <b id="next-enemy-hp">150</b></span>
-          <span>RED ATK <b id="next-enemy-atk">15</b></span>
-          <span class="danger-chip" id="next-growth-chip">+50% BOTH</span>
+          <span>ATK <b id="next-enemy-atk">15</b></span>
+          <span class="danger-chip" id="next-growth-chip">+30% BOTH</span>
           <span class="ai-preview-chip" id="next-ai-chip">AI II · TACTICIAN</span>
         </div>
         <p class="next-boss-note" id="next-boss-note" hidden></p>
@@ -332,7 +345,7 @@
         <div><span>ENEMIES FELLED</span><strong id="defeat-fallen">0</strong></div>
       </div>
 
-      <p class="defeat-tip"><b>WAYFARER'S TIP</b> <span id="defeat-tip-text">A 5+ yellow charge followed by a 5+ red match can end a fight in a single blow.</span></p>
+      <p class="defeat-tip"><b>WAYFARER'S TIP</b> <span id="defeat-tip-text">Soak with water, then strike with lightning.</span></p>
 
       <div class="defeat-actions">
         <button type="button" class="btn btn-primary" id="retry-btn" data-autofocus>RETRY RIFT</button>

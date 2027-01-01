@@ -129,33 +129,103 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Rune tiles: four unmistakable silhouettes with shared pixel shading
+  // Rune tiles: seven unmistakable silhouettes with shared pixel shading
   // ---------------------------------------------------------------------------
   const TILE_PALETTES = {
-    red: { K: '#190711', d: '#9b1d45', m: '#ff3e63', l: '#ff7f87', w: '#fff0cf' },
-    blue: { K: '#061326', d: '#145a9b', m: '#24a9f5', l: '#7adfff', w: '#e8fcff' },
-    green: { K: '#061a13', d: '#147445', m: '#36d57b', l: '#8df3a9', w: '#edffdc' },
-    yellow: { K: '#221405', d: '#b46d19', m: '#ffc83b', l: '#ffe978', w: '#fffbe0' }
+    fire: { K: '#190711', d: '#9b1d45', m: '#ff3e63', l: '#ff7f87', w: '#fff0cf' },
+    water: { K: '#061326', d: '#145a9b', m: '#24a9f5', l: '#7adfff', w: '#e8fcff' },
+    lightning: { K: '#221405', d: '#b46d19', m: '#ffc83b', l: '#ffe978', w: '#fffbe0' },
+    bronze: { K: '#1a0d05', d: '#6e3a17', m: '#b9692f', l: '#e09a5b', w: '#ffe3c2' },
+    ward: { K: '#10131c', d: '#6f7b94', m: '#b9c5d9', l: '#e2eaf6', w: '#ffffff' },
+    power: { K: '#160a2c', d: '#5a2fb0', m: '#a06bff', l: '#cfaeff', w: '#f6edff' },
+    heal: { K: '#061a13', d: '#147445', m: '#36d57b', l: '#8df3a9', w: '#edffdc' }
   };
 
+  const drawn = (rows) => (x, y) => rows[y][x] === '#';
   const TILE_SHAPES = {
-    red: (x, y) => Math.abs(x - 6.5) + Math.abs(y - 6.5) <= 7.2,
-    blue: (x, y) => {
+    fire: drawn([
+      '......##......',
+      '.....###......',
+      '.....####.....',
+      '....#####.....',
+      '...######..#..',
+      '..#######.##..',
+      '..##########..',
+      '.############.',
+      '.############.',
+      '.############.',
+      '.############.',
+      '..##########..',
+      '...########...',
+      '....######....'
+    ]),
+    water: drawn([
+      '......##......',
+      '......##......',
+      '.....####.....',
+      '.....####.....',
+      '....######....',
+      '...########...',
+      '...########...',
+      '..##########..',
+      '..##########..',
+      '..##########..',
+      '..##########..',
+      '...########...',
+      '....######....',
+      '.....####.....'
+    ]),
+    lightning: drawn([
+      '.......######.',
+      '......######..',
+      '.....######...',
+      '....######....',
+      '...######.....',
+      '..##########..',
+      '..#########...',
+      '.....#####....',
+      '.....####.....',
+      '....####......',
+      '....###.......',
+      '...###........',
+      '...##.........',
+      '...#..........'
+    ]),
+    bronze: drawn([
+      '..########....',
+      '.###########..',
+      '.############.',
+      '.############.',
+      '.############.',
+      '.###########..',
+      '..########....',
+      '.....####.....',
+      '.....####.....',
+      '.....####.....',
+      '.....####.....',
+      '.....####.....',
+      '.....####.....',
+      '.....####.....'
+    ]),
+    ward: (x, y) => {
       const widths = [5.5, 6.5, 6.5, 6.5, 6.5, 6.5, 5.5, 5.5, 4.5, 4.5, 3.5, 2.5, 1.5, 0.5];
       return Math.abs(x - 6.5) <= widths[y];
     },
-    green: (x, y) => (x >= 4 && x <= 9) || (y >= 4 && y <= 9),
-    yellow: (x, y) => {
+    power: (x, y) => {
       const widths = [0.5, 1.5, 1.5, 2.5, 2.5, 3.5, 6.5, 6.5, 3.5, 2.5, 2.5, 1.5, 1.5, 0.5];
       return Math.abs(x - 6.5) <= widths[y];
-    }
+    },
+    heal: (x, y) => (x >= 4 && x <= 9) || (y >= 4 && y <= 9)
   };
 
   const TILE_GLINTS = {
-    red: [[6, 2], [5, 3], [6, 3], [4, 4], [5, 4], [3, 5]],
-    blue: [[5, 2], [6, 2], [4, 3], [5, 3], [4, 4], [3, 5], [3, 6], [3, 7], [3, 8]],
-    green: [[5, 1], [6, 1], [5, 2], [5, 5], [6, 5], [4, 5], [3, 5], [5, 6]],
-    yellow: [[6, 1], [6, 2], [6, 3], [6, 4], [5, 6], [6, 6], [7, 6], [4, 7]]
+    fire: [[6, 2], [5, 4], [4, 5], [3, 7], [3, 8], [6, 9], [7, 9], [6, 10], [7, 10]],
+    water: [[6, 3], [5, 5], [4, 7], [3, 8], [4, 8], [3, 9]],
+    lightning: [[8, 1], [7, 2], [6, 3], [5, 4], [4, 5], [5, 5]],
+    bronze: [[3, 1], [4, 1], [5, 1], [2, 2], [3, 2], [2, 3], [5, 8], [5, 9]],
+    ward: [[5, 2], [6, 2], [4, 3], [5, 3], [4, 4], [3, 5], [3, 6], [3, 7], [3, 8]],
+    power: [[6, 1], [6, 2], [6, 3], [6, 4], [5, 6], [6, 6], [7, 6], [4, 7]],
+    heal: [[5, 1], [6, 1], [5, 2], [5, 5], [6, 5], [4, 5], [3, 5], [5, 6]]
   };
 
   function buildTile(color) {
@@ -180,7 +250,7 @@
   }
 
   const TILE_SVG = {};
-  for (const color of ['red', 'blue', 'green', 'yellow']) {
+  for (const color of Object.keys(TILE_PALETTES)) {
     TILE_SVG[color] = matrixToSvg(buildTile(color), TILE_PALETTES[color], 'tile-art');
   }
 
@@ -553,7 +623,7 @@
   const HERO_SVG = buildHero();
 
   function tile(color, className) {
-    let svg = TILE_SVG[color] || TILE_SVG.red;
+    let svg = TILE_SVG[color] || TILE_SVG.fire;
     if (className) svg = svg.replace('class="pixel-svg tile-art"', 'class="pixel-svg tile-art ' + className + '"');
     return svg;
   }
@@ -566,7 +636,7 @@
 
   // A row of tiny runes used in empty-state decor and the title lockup.
   function runeRow(cls) {
-    return ['red', 'blue', 'green', 'yellow'].map((c) => '<span class="rune-chip rune-chip--' + c + ' ' + (cls || '') + '">' + tile(c) + '</span>').join('');
+    return ['fire', 'water', 'lightning', 'bronze'].map((c) => '<span class="rune-chip rune-chip--' + c + ' ' + (cls || '') + '">' + tile(c) + '</span>').join('');
   }
 
   return {
