@@ -5,8 +5,11 @@ const E = require('../js/engine.js');
 const { simulateRun } = require('./simulate.cjs');
 const Tutorial = require('../js/tutorial.js');
 
-let passed = 0;
+// Simulated fights take a while. `node tests/acceptance.test.cjs 2/4` runs the second of four parts.
+const [part, parts] = (process.argv[2] || '1/1').split('/').map(Number);
+let passed = 0, index = 0;
 function test(name, fn) {
+  if (index++ % parts !== part - 1) return;
   try { fn(); passed++; console.log('  ✓ ' + name); }
   catch (err) { console.error('  ✗ ' + name); throw err; }
 }
@@ -665,12 +668,12 @@ test('Knight\'s Charge gives exactly one more swap, and land from both swaps sta
 });
 
 test('a full monster skill waits for the monster\'s own turn, and can be drained first', () => {
-  const s = owner(run(lineUp('heal')), 'ooze', 'enemy');
+  const s = owner(run(lineUp('fire')), 'ignite', 'enemy');
   play(s, 'player', SWAP);
   assert.equal(E.enemySkill(s, E.makeRng(1)), null);
-  const t = owner(run(lineUp('fire')), 'ooze', 'enemy');
+  const t = owner(run(lineUp('water')), 'ignite', 'enemy');
   play(t, 'player', SWAP);
-  assert.equal(E.enemySkill(t, E.makeRng(1)).id, 'ooze');
+  assert.equal(E.enemySkill(t, E.makeRng(1)).id, 'ignite');
 });
 
 test('every kind of monster uses its skill', () => {
@@ -789,4 +792,4 @@ test('a careful player clears at least 3× as many rifts as a random one', () =>
   assert.ok(careful >= 3 * random);
 });
 
-console.log('\nAll ' + passed + ' acceptance tests passed.');
+console.log('\nAll ' + passed + ' acceptance tests passed' + (parts > 1 ? ' in part ' + part + ' of ' + parts : '') + '.');

@@ -13,6 +13,18 @@ function casualMove(s, rng, eruptAt) {
     .sort((a, b) => score(b) - score(a))[0] || null;
 }
 
+/** Careful and casual players use skills when full and drink when low. Random uses whatever it likes. */
+function useBag(s, style, rng, log) {
+  const wise = style !== 'random';
+  s.player.skills.forEach((_, slot) => {
+    if (!wise && rng() < 0.5) return;
+    const used = E.useSkill(s, 'player', slot, rng);
+    if (used && log) log(used, s);
+  });
+  const slot = Math.floor(rng() * s.player.items.length);
+  if (wise ? s.player.hp < s.player.maxHp * 0.4 : rng() < 0.2) E.useItem(s, wise ? s.player.items.indexOf('potion') : slot, rng);
+}
+
 /**
  * Play one run with no retries and return how many rifts it cleared.
  * options.eruptAt: erupt as soon as this much land is held, and never before.
@@ -27,7 +39,15 @@ function simulateRun(seed, style, log, options) {
   const play = (actor, choose) => {
     if (E.startTurn(s, actor).tripped && s[actor].hp > 0) { E.skipTurn(s, actor); if (log) log({ type: 'skip', actor }, s); return; }
     if (s[actor].hp <= 0) return;
-    const move = choose();
+    let move;
+    do {
+      if (actor === 'enemy') { const used = E.enemySkill(s, rng); if (used && log) log(used, s); }
+      else { useBag(s, style, rng, log); if (s.enemy.hp <= 0) return; }
+      move = choose();
+      act(actor, move);
+    } while (s.player.hp > 0 && s.enemy.hp > 0 && E.endSwap(s, actor));
+  };
+  const act = (actor, move) => {
     if (log) log({ type: move ? 'move' : 'pass' }, s);
     if (move && move.erupt) { const hit = E.erupt(s, actor); if (log) log(hit, s); }
     else if (move) drain(E.resolveTurn(s, actor, move, rng));
@@ -35,7 +55,10 @@ function simulateRun(seed, style, log, options) {
   };
   const nextRift = () => {
     if (log) log({ type: 'cleared', turn: s.turn }, s);
+    s.phase = 'training';
+    E.collectLoot(s);
     s.player.xp += E.rewardForStage(s.stage);
+    while (E.buyItem(s, 'potion'));
     while (E.buyUpgrade(s, s.player.atkRank <= s.player.hpRank ? 'atk' : 'hp').ok);
     E.offerPerks(s, rng);
     E.choosePerk(s, s.perkOffer[0]);
