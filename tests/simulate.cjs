@@ -28,6 +28,7 @@ function useBag(s, style, rng, log) {
 /**
  * Play one run with no retries and return how many rifts it cleared.
  * options.eruptAt: erupt as soon as this much land is held, and never before.
+ * options.from: start at this rift, trained for it. options.rifts: stop after clearing this many.
  * 'careful' plays the same way as the in-game hint; 'random' plays any legal swap.
  * 'casual' stands in for a real person on the clock: it spots four swaps at a
  * time, erupts now and then, and runs out of time on one turn in ten.
@@ -74,7 +75,9 @@ function simulateRun(seed, style, log, options) {
     if (!options || options.eruptAt === undefined) return E.choosePlayerMove(s);
     return E.canErupt(s, 'player') && E.landCount(s, 'player') >= options.eruptAt ? { erupt: true } : E.choosePlayerMove(s, true);
   };
-  for (let turns = 0; turns < 2000 && s.player.hp > 0; turns++) {
+  const from = (options && options.from) || 1, goal = from + ((options && options.rifts) || Infinity);
+  while (s.stage < from) nextRift();
+  for (let turns = 0; turns < 2000 && s.player.hp > 0 && s.stage < goal; turns++) {
     play('player', choosePlayer);
     if (s.player.hp <= 0) break;
     if (s.enemy.hp > 0) play('enemy', () => E.chooseEnemyMove(s));
