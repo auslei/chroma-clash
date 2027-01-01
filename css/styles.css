@@ -951,9 +951,33 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 .tile.is-clearing { z-index: 5; border-color: #fff; animation: tileClear .16s steps(3, end) forwards; }
 .tile.is-clearing .tile-art { filter: drop-shadow(0 0 18px var(--tile-color)) brightness(2.2); }
 
+.action-row { display: flex; align-items: stretch; gap: 6px; }
+.pouch { display: flex; gap: 4px; }
+.pouch:empty { display: none; }
+.act {
+  --on: var(--tile-color, #ffd348);
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: 44px; min-height: 44px; padding: 3px; background: #171030; border: 2px solid var(--edge); cursor: pointer;
+}
+.act .pixel-svg { width: 26px; height: 24px; opacity: .5; }
+.act.is-ready { border-color: var(--on); box-shadow: 0 0 10px rgba(255, 211, 72, .25); }
+.act.is-ready .pixel-svg { opacity: 1; }
+.act--skill.is-ready { animation: hintPulse .9s steps(2, end) infinite; }
+.act:hover { filter: brightness(1.2); }
+.pips { display: inline-flex; gap: 1px; }
+.pips i { width: 5px; height: 4px; background: #3a2f63; }
+.pips i.is-on { background: var(--tile-color); }
+.enemy-skill { display: inline-flex; align-items: center; gap: 5px; color: #fff; font-family: var(--font-display); font-size: 7px; line-height: 1.5; white-space: nowrap; }
+.enemy-skill b { font-weight: 400; }
+.enemy-skill .pixel-svg { width: 16px; height: 16px; }
+.enemy-skill .pips i { width: 8px; height: 7px; }
+@media (min-width: 361px) { .enemy-skill.is-ready .pips { display: none; } }
+.enemy-skill.is-ready .pips { animation: blink 1s steps(2, end) infinite; }
+.enemy-skill.is-ready b { color: #ffd348; animation: blink 1s steps(2, end) infinite; }
+
 .erupt-btn {
   position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden;
-  width: 100%; min-height: 44px; padding: 8px 12px;
+  flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px;
   background: #171030; border: 2px solid var(--edge); color: var(--muted);
   font-family: var(--font-display); font-size: 9px; line-height: 1.5; cursor: not-allowed;
 }
@@ -1182,6 +1206,20 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 .perk-choice { margin-bottom: 14px; }
 .perk-card .upgrade-info { padding-right: 0; }
 .perk-card { text-align: left; }
+@media (min-width: 941px) { .upgrade-grid.upgrade-grid--pair { grid-template-columns: repeat(2, 1fr); } }
+.upgrade-card.is-fixed { cursor: default; }
+.upgrade-card.is-fixed:hover:not(:disabled) { transform: none; filter: none; border-color: inherit; box-shadow: none; }
+.camp-note { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 700; line-height: 1.3; text-align: left; }
+.shop-grid + .camp-note { margin: 7px 0 0; }
+.camp-note b { color: #fff; font-family: var(--font-display); font-size: 9px; font-weight: 400; }
+.shop-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.shop-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 6px; background: #171030; border: 2px solid var(--edge); color: var(--muted); font-size: 13px; font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; }
+.shop-card .pixel-svg { width: 34px; height: 34px; }
+.shop-card strong { color: #fff7ed; font-family: var(--font-display); font-size: 8px; font-weight: 400; line-height: 1.5; }
+.shop-card b { margin-top: auto; color: var(--yellow); font-family: var(--font-display); font-size: 8px; font-weight: 400; line-height: 1.6; }
+.shop-card.is-affordable { border-color: var(--yellow-d); }
+.shop-card.is-affordable:hover { border-color: var(--yellow); filter: brightness(1.15); }
+.shop-card:disabled { opacity: .55; cursor: not-allowed; }
 .perk-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 0; padding: 0; list-style: none; }
 .perk-list li { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 2px; background: #0b0820; border: 1px solid var(--edge-soft); }
 .perk-list svg { width: 14px; height: 14px; }
@@ -1420,7 +1458,9 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 
 /* Short laptop screens: keep the whole board + codex above the fold. */
 @media (max-height: 820px) and (min-width: 1181px) {
-  .erupt-btn { min-height: 34px; padding: 5px 12px; }
+  .erupt-btn, .act { min-height: 34px; }
+  .erupt-btn { padding: 5px 12px; }
+  .act .pixel-svg { height: 20px; }
   .game-grid { padding-top: 11px; padding-bottom: 13px; }
   .codex-panel { padding-top: 9px; padding-bottom: 9px; }
   .enemy-portrait { height: clamp(108px, 15dvh, 132px); }
@@ -1467,7 +1507,14 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
   .player-panel { grid-area: player; align-self: stretch; }
   .turn-bar { grid-area: turn; width: 100%; }
   .board-frame { grid-area: stageboard; justify-self: center; align-self: start; }
-  .erupt-btn { grid-area: hint; min-height: 40px; }
+  .action-row { grid-area: hint; }
+  .erupt-btn { min-height: 40px; }
+  .act { width: 40px; min-height: 40px; }
+  .act .pixel-svg { width: 24px; height: 22px; }
+  .enemy-skill { font-size: 6px; gap: 3px; }
+  .enemy-skill .pixel-svg { width: 11px; height: 11px; }
+  .enemy-skill .pips i { width: 5px; height: 5px; }
+  .tile-card { max-width: calc(100vw - 16px); }
   .codex-panel { display: none; }
   .log-panel { display: none; }
   .panel { filter: drop-shadow(3px 3px 0 rgba(2, 1, 8, .95)); clip-path: polygon(0 6px, 6px 6px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 6px), 0 calc(100% - 6px)); }
@@ -1588,20 +1635,36 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
   .player-identity { gap: 4px; }
   .player-name h2 { margin-top: 2px; }
   .turn-bar { min-height: 35px; padding-top: 4px; padding-bottom: 4px; }
-  .erupt-btn { min-height: 32px; padding: 4px 8px; }
+  .erupt-btn, .act { min-height: 36px; }
+  .erupt-btn { padding: 4px 8px; }
   .enemy-panel, .player-panel { padding-top: 7px; padding-bottom: 8px; }
 }
 
-@media (max-width: 940px) and (max-height: 620px) {
+@media (max-width: 940px) and (max-height: 680px) {
   .ai-chip { display: none; }
-  .erupt-btn { min-height: 26px; padding: 2px 8px; }
+  :root { --header-h: 40px; }
+  .erupt-btn, .act { min-height: 32px; }
+  .erupt-btn { padding: 2px 6px; font-size: 7px; }
+  .act .pixel-svg { height: 18px; }
+  .turn-bar { min-height: 28px; padding-top: 2px; padding-bottom: 2px; }
+  .conditions { height: 15px; }
   .enemy-portrait { width: 38px; height: 38px; }
   .enemy-heading { padding-right: 40px; min-height: 36px; }
   .conditions { margin-top: 3px; }
-  .game-grid { padding-bottom: 0; }
+  .game-grid { gap: 5px; padding-top: 5px; padding-bottom: 0; }
 }
 
-@media (max-width: 340px) {
+@media (max-width: 360px) {
+  /* The skill keeps its icon and charge, and shares a line with the weak spots. */
+  .intent-row { gap: 3px 5px; }
+  .intent { gap: 3px; padding: 2px 4px; min-height: 20px; }
+  .intent .pixel-svg { width: 11px; height: 11px; }
+  .affinity { gap: 4px; font-size: 4.5px; }
+  .affinity .pixel-svg { width: 10px; height: 10px; }
+  .affinity span { gap: 2px; }
+  .enemy-skill { gap: 2px; }
+  .enemy-skill b { display: none; }
+  .enemy-skill .pips i { width: 4px; }
   .enemy-heading h2 { font-size: 7.5px; }
   .cond .pixel-svg { width: 7px; height: 8px; }
   /* Keep the HP lines on one line when a 3-digit HP value loses its leading digit. */
@@ -1680,7 +1743,7 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
   .title-star, .rune-chip, .tile.is-hint, .title-screen::before,
   .tile.is-selected::after, .tile.is-selected .tile-art,
   .tile.is-matched .tile-art, .tile.is-firing .tile-art,
-  .special, .erupt-btn, .land-bar b, body.is-danger::after,
+  .special, .erupt-btn, .act, .enemy-skill :is(b, .pips), .land-bar b, body.is-danger::after,
   .turn-bar, .chain-meter { animation: none !important; }
   .btn, .tile, .tile-art, .hp-fill { transition-duration: .01ms !important; }
   .callout.is-showing { animation-duration: .45s; }

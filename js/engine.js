@@ -78,7 +78,7 @@
   const SURGE_STEP = 0.25;
   // Each skill belongs to one kind of monster and charges on one colour. Beat the monster to win it.
   const SKILLS = {
-    ooze: { name: 'Ooze', kind: 'slime', rune: 'heal', desc: 'Turns 6 random tiles into the user\'s land.' },
+    ooze: { name: 'Ooze', kind: 'slime', rune: 'heal', desc: 'Claims 6 random tiles as land.' },
     ignite: { name: 'Ignite', kind: 'bat', rune: 'fire', desc: 'Turns 4 random runes into fire.' },
     drain: { name: 'Drain', kind: 'shroom', rune: 'power', desc: 'Steals the other side\'s ward and power.' },
     rush: { name: 'Knight\'s Charge', kind: 'knight', rune: 'ward', desc: 'Gives a second swap this turn.' }
@@ -836,6 +836,7 @@
   // ---------------------------------------------------------------------------
   // Skills and items
   // ---------------------------------------------------------------------------
+  const coinsFor = (enemy) => COINS * (enemy.isBoss ? 2 : 1);
   const skillCost = (level) => Math.max(3, SKILL_COST + 1 - level);
   const skillOf = (enemy) => Object.keys(SKILLS).find((id) => SKILLS[id].kind === enemy.kind);
 
@@ -943,7 +944,7 @@
 
   /** The coins and the skill a beaten monster leaves. skill.how: 'new', 'better', or 'offer' when both slots are taken. */
   function collectLoot(state) {
-    const p = state.player, id = skillOf(state.enemy), coins = COINS * (state.enemy.isBoss ? 2 : 1);
+    const p = state.player, id = skillOf(state.enemy), coins = coinsFor(state.enemy);
     const own = p.skills.find((skill) => skill.id === id);
     p.coins += coins;
     state.skillOffer = null;
@@ -1370,7 +1371,7 @@
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, eruptMin, ERUPT_MIN, ERUPT_FULL, blastCells, lockedFor,
     applyCluster, applyBurst, startTurn, skipTurn, stunBlocks, surge, SURGE_TURN,
-    SKILLS, SKILL_SLOTS, skillCost, readSkill, canUseSkill, useSkill, enemySkill, endSwap,
+    SKILLS, SKILL_SLOTS, skillOf, coinsFor, skillCost, readSkill, canUseSkill, useSkill, enemySkill, endSwap,
     ITEMS, BAG_SIZE, FLASK_MULT, POTION_SHARE, canUseItem, useItem, purse, canBuyItem, buyItem, collectLoot, swapSkill, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,
     makeEnemy, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,
     createRunState, advanceStage, retryStage, buyUpgrade, upgradeSave, isValidBoard, isValidState

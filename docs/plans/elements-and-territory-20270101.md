@@ -120,18 +120,18 @@ Decisions:
 - Rejected: an hourglass item (20 seconds is already generous), paying with XP (it would starve training), and weapons, armour and charms (perks do that job).
 
 Sections:
-6a. [ ] Engine: skills, items, coins, surge, saves, simulator, numbers.
-6b. [ ] Screen: action row, monster's charge, camp and loss shop, surge warning, rules, README.
+6a. [x] Engine: skills, items, coins, surge, saves, simulator, numbers.
+6b. [x] Screen: action row, monster's charge, camp and loss shop, surge warning, rules, README.
 
 ## Acceptance criteria, step 6
-- [ ] Each skill does what it says, for both sides, only when full, and once a turn.
-- [ ] Clearing a monster's colour lowers its charge. Every kind of monster uses its skill in simulated fights.
-- [ ] A win gives coins and the monster's skill. A third skill can be exchanged; a repeat win charges faster.
-- [ ] Each item does what it says, is used up, and costs no turn. The bag holds 3. Buying works after a win and after a loss.
-- [ ] From turn 7 both sides hit 25% harder each turn. No simulated win takes more than about 12 turns.
-- [ ] Runs saved earlier carry on. Coins, bag, skills and charge are saved.
-- [ ] Careful play still clears at least 3x as many rifts as random play.
-- [ ] Checked by hand: fight, camp and loss screens are readable and fit on a phone.
+- [x] Each skill does what it says, for both sides, only when full, and once a turn.
+- [x] Clearing a monster's colour lowers its charge. Every kind of monster uses its skill in simulated fights.
+- [x] A win gives coins and the monster's skill. A third skill can be exchanged; a repeat win charges faster.
+- [x] Each item does what it says, is used up, and costs no turn. The bag holds 3. Buying works after a win and after a loss.
+- [x] From turn 7 both sides hit 25% harder each turn. No simulated win takes more than about 12 turns.
+- [x] Runs saved earlier carry on. Coins, bag, skills and charge are saved.
+- [x] Careful play still clears at least 3x as many rifts as random play.
+- [x] Checked by hand: fight, camp and loss screens are readable and fit on a phone.
 
 ## Deviations
 - **Longer fights.** At the old health values fights lasted about 3 turns, too short for land to matter. Player health went from 100 to 200 and the first monster from 100 to 240, with 30% growth per rift. Fights now last about 7 to 9 turns.
@@ -157,3 +157,7 @@ Sections:
 
 ## Playtest 4 (2027-01-01)
 - Clearing a row felt like it did nothing: 17 damage on average, and the heals, wards and power in the row were wasted. Hence swept runes. The tests of the old flat damage per tile were replaced with tests of this rule. The first monster went from 340 health and 4 attack to 300 and 3, because monsters use swept runes too. Simulated: casual 3.1 rifts, careful 6.7.
+
+## Playtest 5 (2027-01-01)
+- Monsters still felt too hard because of their long health bars. First monster: 300 to 220 health.
+- Simulated with skills, potions and surge: casual clears 5.4 rifts (was 3.1) and wins the first fight every time; careful 8.1 (was 6.7); random 2.3. A typical casual win takes 6 turns and the longest 12. Random play can take 14.

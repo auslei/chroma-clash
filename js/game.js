@@ -47,7 +47,9 @@
     'Land you have just taken is off limits to the monster for a turn. Take the tiles it needs.',
     'Your land is ammunition. Erupt with 10 tiles, or wait for a bigger blast.',
     'If the monster is about to erupt, match on its land to bring it below 10 tiles.',
-    'Matching 4 leaves a row rune and 5 leaves a bomb. Use it before the monster does.'
+    'Matching 4 leaves a row rune and 5 leaves a bomb. Use it before the monster does.',
+    'Clear runes of the colour the monster\'s skill charges on. Each one takes charge off it.',
+    'From turn 7 both of you hit harder every turn. Save your best moves for the surge, or finish first.'
   ];
 
   let state = null;
@@ -100,6 +102,7 @@
       'modal-layer', 'title-note', 'enemy-intent', 'enemy-affinity', 'enemy-conditions', 'player-conditions',
       'land-bar', 'land-you', 'land-foe', 'land-fill-you', 'land-fill-foe', 'codex-burst', 'erupt-btn', 'erupt-fill', 'erupt-label',
       'turn-clock', 'turn-clock-bar', 'timer-toggle', 'upgrade-time', 'upgrade-time-icon', 'upgrade-time-desc', 'upgrade-time-rank', 'upgrade-time-cost',
+      'pouch', 'enemy-skill', 'training-skills', 'training-shop', 'defeat-shop', 'next-skill-chip',
       'player-perks', 'training-perks', 'defeat-perks',
       'training-modal', 'training-eyebrow', 'training-sub', 'training-xp',
       'training-atk', 'training-hp', 'training-fallen', 'upgrade-atk', 'upgrade-hp',
@@ -634,7 +637,7 @@
     const danger = low && state.phase !== 'training' && !titleMode;
     document.body.classList.toggle('is-danger', danger);
     if (sound && !titleMode) sound.setScene(state.enemy.isBoss ? 'boss' : 'battle', danger);
-    dom.statAttack.textContent = String(E.attackForRank(p.atkRank));
+    dom.statAttack.textContent = String(Math.round(E.attackOf(state, 'player')));
     dom.statXp.textContent = String(p.xp);
     dom.statAttack.classList.toggle('is-long', dom.statAttack.textContent.length > 5);
     dom.statXp.classList.toggle('is-long', dom.statXp.textContent.length > 5);
@@ -657,10 +660,11 @@
   function updateEnemyStats() {
     if (!state) return;
     const e = state.enemy;
-    dom.enemyStatAttack.textContent = String(e.attack);
+    dom.enemyStatAttack.textContent = String(Math.round(E.attackOf(state, 'enemy')));
     dom.enemyStatAttack.classList.toggle('is-long', dom.enemyStatAttack.textContent.length > 5);
     updatePowerAndWard(e, dom.enemyStatCharge, dom.enemyStatWard);
     dom.enemyConditions.innerHTML = conditionsHTML(e);
+    renderEnemySkill();
   }
 
   function updatePowerAndWard(duelist, powerEl, wardEl) {
@@ -674,6 +678,47 @@
   const runeNames = (colors) => colors.map((c) => E.COLOR_META[c].label).join(', ');
 
   /** Active effects. The row keeps its height when empty. */
+  const pips = (energy, cost) => '<i class="pips" aria-hidden="true">' + Array.from({ length: cost }, (_, i) => '<i' + (i < energy ? ' class="is-on"' : '') + '></i>').join('') + '</i>';
+
+  /** The monster's skill and how close it is. */
+  function renderEnemySkill() {
+    const { id, energy, cost } = E.readSkill(state, 'enemy'), skill = E.SKILLS[id], ready = energy >= cost;
+    const text = skill.name + ', ' + energy + ' of ' + cost + ' charged. ' + skill.desc + ' It charges on ' + runeNames([skill.rune]) + ' runes. Clear them yourself to take charge off it.';
+    dom.enemySkill.className = 'enemy-skill tone--' + skill.rune + (ready ? ' is-ready' : '');
+    dom.enemySkill.title = text;
+    dom.enemySkill.setAttribute('aria-label', text);
+    dom.enemySkill.innerHTML = P.tile(skill.rune) + '<b>' + esc(skill.name.toUpperCase()) + (ready ? ' READY' : '') + '</b>' + pips(energy, cost);
+  }
+
+  /** What one of your skill or item buttons shows and says. */
+  function pouchEntry(kind, slot) {
+    if (kind === 'item') {
+      const item = E.ITEMS[state.player.items[slot]], usable = E.canUseItem(state, slot);
+      return { name: item.name, desc: item.desc, usable, art: P.item(state.player.items[slot]),
+        why: usable ? '' : state.player.used.item ? 'One item a turn.' : 'You are at full health.' };
+    }
+    const { id, energy, cost } = E.readSkill(state, 'player', slot), skill = E.SKILLS[id], usable = E.canUseSkill(state, 'player', slot);
+    return { name: skill.name, desc: skill.desc, usable, art: P.enemy(skill.kind), tone: skill.rune, meter: pips(energy, cost),
+      why: usable ? '' : energy < cost ? energy + ' of ' + cost + ' charged. Clear ' + E.COLOR_META[skill.rune].label.toLowerCase() + ' runes to fill it.'
+        : state.player.used.skill ? 'One skill a turn.' : id === 'drain' ? 'The monster has no ward or power to steal.' : 'Already in use.' };
+  }
+
+  /** Your skills and items, beside the eruption button. */
+  function renderPouch() {
+    const mine = state.phase === 'idle' && !tutorial;
+    const button = (kind) => (_, slot) => {
+      const entry = pouchEntry(kind, slot), ready = mine && entry.usable;
+      return '<button type="button" class="act act--' + kind + (entry.tone ? ' tone--' + entry.tone : '') + (ready ? ' is-ready' : '') + '" data-kind="' + kind + '" data-slot="' + slot +
+        '" aria-disabled="' + !ready + '" aria-label="' + esc(entry.name + '. ' + entry.desc + ' ' + entry.why) + '">' + entry.art + (entry.meter || '') + '</button>';
+    };
+    const html = tutorial ? '' : state.player.skills.map(button('skill')).concat(state.player.items.map(button('item'))).join('');
+    if (renderPouch.last === html) return;
+    renderPouch.last = html;
+    const focused = dom.pouch.contains(document.activeElement);
+    dom.pouch.innerHTML = html;
+    if (focused) (dom.pouch.querySelector('.act') || tileAt(ui.focusIndex)).focus({ preventScroll: true });
+  }
+
   function conditionsHTML(duelist) {
     let html = '';
     if (duelist.burn) html += '<span class="cond cond--burn" title="Burning: ' + duelist.burn.damage +
@@ -730,6 +775,7 @@
     updateEnemyHud();
     updateEnemyStats();
     updateLand();
+    renderPouch();
   }
 
   const AI_ROMAN = ['', 'I', 'II', 'III'];
@@ -786,10 +832,12 @@
     updatePlayerHud();
   }
 
+  const myAttack = () => (state ? E.attackOf(state, 'player') : E.attackForRank(0));
+
   /** What a match of this size does, for the codex and the field guide. */
   function effectValue(color, n) {
     if (E.ATTACK_COLORS.includes(color)) {
-      return String(Math.round(E.attackForRank(state ? state.player.atkRank : 0) * E.ELEMENT_MULT[color] * E.SIZE_MULT[n]));
+      return String(Math.round(myAttack() * E.ELEMENT_MULT[color] * E.SIZE_MULT[n]));
     }
     if (color === 'heal') return '+' + Math.round((state ? state.player.maxHp : E.maxHpForRank(0)) * E.HEAL_SHARE * E.SIZE_MULT[n]);
     if (color === 'ward') return Math.round(E.WARD_BLOCK[n] * 100) + '%';
@@ -805,7 +853,7 @@
         [3, 4, 5].map((n) => '<span class="codex-val">' + effectValue(color, n) + '</span>').join('') +
       '</div>';
     }).join('');
-    dom.codexBurst.textContent = String(E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT) + ' damage';
+    dom.codexBurst.textContent = String(Math.round(myAttack() * E.BURST_MULT)) + ' damage';
   }
 
   function renderCombatLog() {
@@ -874,6 +922,7 @@
   /** Selection, land and lock marks. */
   function syncTiles() {
     updateErupt();
+    renderPouch();
     dom.board.classList.toggle('is-stunned', state.phase === 'idle' && state.player.stunned);
     // Land just taken is shown locked to whoever it blocks: you now, or the monster on its turn.
     const guards = (state.phase === 'idle' && state.guard.by === 'enemy') || (state.phase === 'enemy' && state.guard.by === 'player')
@@ -899,8 +948,10 @@
   function showYourTurn() {
     const p = state.player;
     if (tutorial) { setTurnPhase('idle', 'PRACTICE', lessonNow().title); return; }
-    setTurnPhase('idle', p.stunned ? 'STUNNED' : p.chilled && timerOn ? 'CHILLED' : 'YOUR TURN',
-      p.stunned ? 'NO ATTACK RUNES THIS TURN' : p.chilled && timerOn ? 'HALF THE TIME. HURRY!' : 'MAKE A MATCH');
+    const surge = E.surge(state);
+    setTurnPhase('idle', p.encore === 2 ? 'SECOND SWAP' : p.stunned ? 'STUNNED' : p.chilled && timerOn ? 'CHILLED' : 'YOUR TURN',
+      p.encore === 1 ? 'TWO SWAPS THIS TURN' : p.stunned ? 'NO ATTACK RUNES THIS TURN' : p.chilled && timerOn ? 'HALF THE TIME. HURRY!'
+        : surge > 1 ? 'SURGE: HITS +' + Math.round((surge - 1) * 100) + '%' : 'MAKE A MATCH');
   }
 
   function setChain(wave) {
@@ -1008,9 +1059,12 @@
   // Tile card: what a rune does, for a resting mouse
   // ---------------------------------------------------------------------------
   let cardTimer = null;
+  /** The skill or item whose card is open: the next tap uses it. */
+  let armed = null;
 
   function hideTileCard() {
     clearTimeout(cardTimer);
+    armed = null;
     dom.tileCard.hidden = true;
     $$('.tile.is-aimed', dom.board).forEach((el) => el.classList.remove('is-aimed'));
   }
@@ -1051,6 +1105,34 @@
     card.style.left = (beside ? (onRight ? right : left) : clamp(at.x - w / 2, gap, Math.max(gap, window.innerWidth - w - gap))) + 'px';
     card.style.top = (beside ? clamp(at.y - h / 2, gap, Math.max(gap, window.innerHeight - h - gap)) : top) + 'px';
     if (state.specials[i]) E.blastCells(state.specials, [i], E.lockedFor(state, 'player')).concat(i).forEach((k) => tileAt(k).classList.add('is-aimed'));
+  }
+
+  /** Above its button. The first tap opens it, or a resting mouse does. */
+  function showPouchCard(button) {
+    hideTileCard();
+    if (!state || activeModal || titleMode) return;
+    const { kind, slot } = button.dataset, entry = pouchEntry(kind, Number(slot)), card = dom.tileCard;
+    const ready = state.phase === 'idle' && !locked && entry.usable;
+    card.innerHTML = '<div class="tile-card-head">' + entry.art + '<b>' + esc(entry.name.toUpperCase()) + '</b></div><p>' + esc(entry.desc) + '</p>' +
+      '<p class="tile-card-note tile-card-note--' + (ready ? 'you' : 'foe') + '">' + (ready ? '<b>PRESS TO USE</b> It does not cost your turn.' : esc(entry.why || 'Wait for your turn.')) + '</p>';
+    card.hidden = false;
+    const at = button.getBoundingClientRect(), w = card.offsetWidth;
+    card.style.left = clamp(at.right - w, 8, Math.max(8, window.innerWidth - w - 8)) + 'px';
+    card.style.top = Math.max(8, at.top - 8 - card.offsetHeight) + 'px';
+    armed = kind + slot;
+  }
+
+  function onPouchHover(e) {
+    const button = e.target.closest('.act');
+    if (e.pointerType === 'mouse' && button && armed !== button.dataset.kind + button.dataset.slot) showPouchCard(button);
+  }
+
+  function onPouchClick(e) {
+    const button = e.target.closest('.act');
+    if (!button) return;
+    const { kind, slot } = button.dataset;
+    if (armed !== kind + slot) { playSfx('select'); showPouchCard(button); return; }
+    usePouch(kind, Number(slot));
   }
 
   function onBoardHover(e) {
@@ -1115,10 +1197,12 @@
     dom.timerToggle.setAttribute('aria-pressed', timerOn ? 'true' : 'false');
   }
 
+  const stuck = () => !E.legalMoves(state, 'player').length && !E.canErupt(state, 'player');
+
   /** The player may act now. With nothing to play, the turn passes at once. */
   function openTurn() {
     saveState();
-    if (!E.legalMoves(state, 'player').length && !E.canErupt(state, 'player')) { passPlayerTurn('NO MOVES'); return; }
+    if (stuck()) { passPlayerTurn('NO MOVES'); return; }
     locked = false;
     retrigger(dom.turnBar, 'is-fresh', 700);
     startClock();
@@ -1390,6 +1474,75 @@
     await wait(T(360));
   }
 
+  /** A skill goes off, for either duelist. The state has already changed. */
+  async function presentSkill(ev) {
+    const foe = ev.actor === 'enemy', skill = E.SKILLS[ev.id], who = foe ? state.enemy.name : 'You';
+    const self = foe ? enemyCenter() : playerCenter(), palette = COLOR_PARTICLE[skill.rune];
+    const text = { ooze: ev.cells.length + ' tiles taken', ignite: ev.cells.length + ' runes turn to fire', drain: 'Ward and power stolen', rush: 'Two swaps this turn' }[ev.id];
+    showCallout(skill.name.toUpperCase() + '!', foe ? 'fire' : 'gold', who + ' · ' + text);
+    pushLog(foe ? 'enemy' : 'good', who + (foe ? ' uses ' : ' use ') + skill.name + ': ' + text.toLowerCase() + '.');
+    playSfx(foe ? 'enemyWarn' : 'super');
+    shake('sm');
+    burstAt(self.x, self.y, palette, 24, 1.2);
+    if (ev.id === 'drain') beamFx(foe ? playerCenter() : enemyCenter(), self, palette[0]);
+    ev.cells.forEach((i) => beamFx(self, tileCenter(i), palette[0]));
+    await wait(T(260));
+    renderBoard();
+    updateHud();
+    ev.cells.forEach((i) => tileAt(i).classList.add('is-firing'));
+    await wait(T(620));
+    ev.cells.forEach((i) => tileAt(i).classList.remove('is-firing'));
+  }
+
+  async function presentItem(ev) {
+    const item = E.ITEMS[ev.id], you = playerCenter(), foe = enemyCenter();
+    const text = { potion: '+' + ev.amount + ' HP', flask: ev.amount + ' damage', scroll: 'Fresh board' }[ev.id];
+    showCallout(item.name.toUpperCase() + '!', ev.id === 'potion' ? 'green' : 'gold', text);
+    pushLog('good', 'You use a ' + item.name + ': ' + text + '.');
+    if (ev.id === 'potion') {
+      playSfx('heal');
+      burstAt(you.x, you.y, COLOR_PARTICLE.heal, 26, 1);
+      floatText(you.x, you.y - 14, text, 'heal', 'big');
+    } else if (ev.id === 'flask') {
+      beamFx(you, foe, COLOR_PARTICLE.fire[0]);
+      await wait(T(140));
+      playSfx('hit');
+      hitEnemy();
+      shake('lg');
+      burstAt(foe.x, foe.y, COLOR_PARTICLE.fire, 36, 1.5);
+      floatText(foe.x, foe.y - 22, '-' + ev.amount, 'fire', 'big');
+    } else {
+      playSfx('shuffle');
+      renderBoard({ drops: new Array(N).fill(ROWS) });
+      updateIntent();
+    }
+    updateHud();
+    await wait(T(520));
+  }
+
+  /** Use a skill or an item. The turn and its clock go on. */
+  async function usePouch(kind, slot) {
+    if (locked || !state || state.phase !== 'idle' || tutorial) return;
+    if (!pouchEntry(kind, slot).usable) { playSfx('invalid'); return; }
+    clearHintTimer();
+    selected = null;
+    dragState = null;
+    locked = true;
+    hideTileCard();
+    const rng = newRng();
+    if (kind === 'skill') await presentSkill(E.useSkill(state, 'player', slot, rng));
+    else await presentItem(E.useItem(state, slot, rng));
+    if (await fightOver()) return;
+    saveState();
+    if (stuck()) { passPlayerTurn('NO MOVES'); return; }
+    // The swap the clock pointed out may be gone.
+    if (clock) clock.hint = null;
+    locked = false;
+    showYourTurn();
+    syncTiles();
+    scheduleHint();
+  }
+
   /** A tripped duelist loses the turn. */
   async function presentTrip(actor) {
     const foe = actor === 'enemy';
@@ -1454,8 +1607,8 @@
     setEnemyTurnIndicator(null);
     const tripped = await presentTurnStart('player');
     if (await fightOver()) return;
-    E.planIntent(state);
     state.turn += 1;
+    E.planIntent(state);
     if (tripped) {
       state.phase = 'resolving';
       updateIntent();
@@ -1471,6 +1624,26 @@
     setChain(0);
     updateHud();
     updateIntent();
+    syncTiles();
+    renderCodex();
+    if (state.turn === E.SURGE_TURN) {
+      locked = true;
+      showCallout('RIFT SURGE', 'super', 'You both hit 25% harder every turn now');
+      pushLog('system', 'The rift surges. From now on you both hit 25% harder every turn.');
+      playSfx('enemyWarn');
+      shake('sm');
+      await wait(T(900));
+    }
+    openTurn();
+  }
+
+  /** After the player's swap or eruption: the fight ends, Knight's Charge gives one more, or the monster goes. */
+  async function afterPlayerMove(rng) {
+    if (await fightOver()) return;
+    if (!E.endSwap(state, 'player')) { await enemyPuzzleTurn(rng); return; }
+    state.phase = 'idle';
+    showYourTurn();
+    updateHud();
     syncTiles();
     openTurn();
   }
@@ -1498,14 +1671,26 @@
       return;
     }
 
+    const skill = E.enemySkill(state, rng);
+    if (skill) {
+      setEnemyTurnIndicator(E.SKILLS[skill.id].name.toUpperCase());
+      await presentSkill(skill);
+    }
+    do {
+      if (!(await enemyMove(rng))) return;
+    } while (E.endSwap(state, 'enemy'));
+    await beginPlayerTurn();
+  }
+
+  /** One swap or eruption by the monster, or a pass. Returns false if the fight is over. */
+  async function enemyMove(rng) {
     const move = E.chooseEnemyMove(state);
     if (!move) {
       showCallout('NO MOVES', 'gold', state.enemy.name + ' passes');
       pushLog('system', state.enemy.name + ' has no moves and passes.');
       await wait(T(700));
       if (E.passTurn(state, 'enemy')) await playStorm(rng);
-      if (!(await fightOver())) await beginPlayerTurn();
-      return;
+      return !(await fightOver());
     }
     if (move.foiled) {
       showCallout('PLAN DENIED!', 'gold', (state.enemy.stunned ? 'Stunned: no attacks for ' : state.enemy.chilled ? 'Chilled: missed its chance, ' : state.intent === 'erupt' ? 'Too little land for ' : 'No ' + intentLabel(state.intent) + ' left for ') + state.enemy.name);
@@ -1517,16 +1702,14 @@
       setTurnPhase('enemy', 'MONSTER ERUPTS', E.landCount(state, 'enemy') + ' LAND');
       await wait(T(380));
       await playEruption('enemy');
-      if (!(await fightOver())) await beginPlayerTurn();
-      return;
+      return !(await fightOver());
     }
     const plan = (move.square ? ['BURST'] : []).concat(E.orderClusters(move.clusters).map((c) => c.n + '-' + E.COLOR_META[c.color].label.toUpperCase())).join(' + ');
     setEnemyTurnIndicator(plan);
     setTurnPhase('enemy', 'MONSTER SWAP', plan);
     await wait(T(380));
     await playSwap('enemy', move, rng);
-
-    if (!(await fightOver())) await beginPlayerTurn();
+    return !(await fightOver());
   }
 
   /** Animate one swap and everything it sets off, for either duelist. */
@@ -1605,6 +1788,7 @@
     state.player.xp = (state.player.xp || 0) + reward;
     state.stats.defeats = (state.stats.defeats || 0) + 1;
     E.offerPerks(state, newRng());
+    const loot = E.collectLoot(state), skill = E.SKILLS[loot.skill.id];
     setBest(stage);
     setTurnPhase('cleared', 'RIFT CLEARED', 'CLAIM YOUR SPOILS');
     setChain(0);
@@ -1612,9 +1796,9 @@
     setEnemyTurnIndicator(null);
     lockBoard(false);
     updateHud();
-    pushLog('good', state.enemy.name + ' falls! +' + reward + ' XP earned.');
+    pushLog('good', state.enemy.name + ' falls! +' + reward + ' XP and ' + loot.coins + ' coins earned.');
     await enemyDefeatFx();
-    showCallout('RIFT CLEARED!', 'gold', '+' + reward + ' XP · SPEND IT IN CAMP');
+    showCallout('RIFT CLEARED!', 'gold', (loot.skill.how === 'better' ? 'FASTER SKILL: ' : 'SKILL WON: ') + skill.name.toUpperCase());
     saveState();
     renderAll();
     await wait(T(620));
@@ -1660,7 +1844,7 @@
     const rng = tutorial ? E.makeRng(lessonNow().seed) : newRng();
     await playSwap('player', move, rng);
     if (tutorial) { await nextLesson(); return; }
-    if (!(await fightOver())) await enemyPuzzleTurn(rng);
+    await afterPlayerMove(rng);
   }
 
   /** Spend the turn and your land on one big hit. */
@@ -1676,7 +1860,7 @@
     syncTiles();
     await playEruption('player');
     if (tutorial) { await nextLesson(); return; }
-    if (!(await fightOver())) await enemyPuzzleTurn(newRng());
+    await afterPlayerMove(newRng());
   }
 
   function hideAllModals() {
@@ -1875,10 +2059,14 @@
         '<div class="rule-step"><span>03</span><h3>CONQUER</h3><p>Runes you match become your land. Attack from it, or hold 10 tiles and erupt.</p></div>' +
       '</div>' +
       '<div class="rules-notes">' +
-        note('ELEMENTAL BURST', 'Swap so a 2×2 square holds one fire, one ice, one lightning and one bronze. It deals ' + E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT + ' damage.') +
+        note('ELEMENTAL BURST', 'Swap so a 2×2 square holds one fire, one ice, one lightning and one bronze. It deals ' + Math.round(myAttack() * E.BURST_MULT) + ' damage.') +
         note('ATTACK EFFECTS', 'Fire can burn for 3 turns. Ice can chill: half the time for you, missed moves for the monster. Lightning can stun: no attack runes next turn. Bronze can trip: the next turn is lost. The odds are 15% for a match of 3, 35% for 4 and certain for 5, and half that for a trip. Nobody is stunned or tripped two turns in a row.') +
         note('ERUPTION', 'With ' + (state ? E.eruptMin(state, 'player') : E.ERUPT_MIN) + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it. The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.') +
         note('SPECIAL RUNES', 'Matching 4 with a swap leaves a row rune, which clears its whole row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off: every rune it clears does its own job at double strength, and its tile becomes yours. Locked tiles are spared. Yours is locked to the monster for a turn, then it can steal it.') +
+        note('SKILLS', 'Beat a monster to win its skill. Clear runes of the skill\'s colour to fill it, then use it without losing your turn, one a turn. You carry two. Beating the same kind again makes its skill fill faster. ' + Object.values(E.SKILLS).map((k) => k.name + ' (' + E.COLOR_META[k.rune].label.toLowerCase() + '): ' + k.desc).join(' ')) +
+        note('MONSTER SKILLS', 'The monster fills its skill the same way and uses it at the start of its next turn. Every rune of that colour you clear takes one charge off it, even when it is full.') +
+        note('ITEMS', 'Each win pays ' + E.coinsFor({}) + ' coins, a boss double. Spend them in camp or after a loss. Your bag holds ' + E.BAG_SIZE + ', and you can use one item a turn without losing it. A retry gives back what you used.') +
+        note('RIFT SURGE', 'From turn ' + E.SURGE_TURN + ' both of you hit 25% harder every turn.') +
         note('ENEMY LAND', 'A match needs at least one tile outside your opponent\'s land. Falling runes are exempt.') +
         note('PERKS', perksNow) +
         note('SHAPES', 'Diagonals and squares only count when your own swap makes them. Falling runes need a straight line.') +
@@ -1902,7 +2090,7 @@
     const nextStage = state.stage + 1;
     const next = E.nextEnemy(state.enemy, nextStage);
     dom.trainingEyebrow.textContent = 'RIFT ' + pad(state.stage) + ' CLEARED';
-    dom.trainingSub.innerHTML = 'The rift falls silent. Your spoils: <strong>+' + Number(state.lastReward || 0) + ' XP</strong>.';
+    dom.trainingSub.innerHTML = 'The rift falls silent. Your spoils: <strong>+' + Number(state.lastReward || 0) + ' XP</strong> and <strong>+' + E.coinsFor(state.enemy) + ' coins</strong>.';
     dom.trainingXp.textContent = String(p.xp);
     dom.trainingAtk.textContent = String(E.attackForRank(p.atkRank));
     dom.trainingHp.textContent = String(p.maxHp);
@@ -1927,7 +2115,11 @@
     dom.nextBossNote.hidden = !next.isBoss;
     dom.nextBossNote.textContent = bossBoonText(next);
     dom.nextEnemySprite.innerHTML = P.enemy(next.kind);
+    dom.nextSkillChip.textContent = 'SKILL: ' + E.SKILLS[E.skillOf(next)].name.toUpperCase();
+    dom.nextSkillChip.title = E.SKILLS[E.skillOf(next)].desc;
     renderPerkChoice(dom.trainingPerks, 'PICK A PERK · FREE', dom.nextRiftBtn);
+    renderSkills();
+    renderShop(dom.trainingShop);
     dom.nextRiftBtn.innerHTML = state.perkOffer ? 'PICK A PERK FIRST' : 'FACE RIFT ' + pad(nextStage) + ' <span aria-hidden="true">▶</span>';
   }
 
@@ -1945,6 +2137,53 @@
         '<span class="upgrade-desc">' + esc(perk.desc(rank + 1)) + '</span>' +
         '<span class="upgrade-rank">' + (rank ? 'RANK ' + rank + ' → ' + (rank + 1) : 'NEW') + '</span></span></button>';
     }).join('') + '</div>';
+  }
+
+  /** The skills you carry. With a third one won, each can be traded for it. */
+  function renderSkills() {
+    const offer = state.skillOffer, won = E.skillOf(state.enemy);
+    const line = (own) => esc(E.SKILLS[own.id].desc) + ' Fills with ' + E.skillCost(own.level) + ' ' + E.COLOR_META[E.SKILLS[own.id].rune].label.toLowerCase() + ' runes.';
+    dom.trainingSkills.innerHTML = '<h3 class="camp-heading">YOUR SKILLS</h3>' +
+      (offer ? '<p class="camp-note"><b>' + esc(E.SKILLS[offer.id].name.toUpperCase()) + '</b> ' + line(offer) + ' You can carry two: tap one to trade it, or move on without it.</p>' : '') +
+      '<div class="upgrade-grid upgrade-grid--pair">' + state.player.skills.map((own, slot) => {
+        const skill = E.SKILLS[own.id], tag = offer ? 'button type="button" data-trade="' + slot + '"' : 'div';
+        return '<' + tag + ' class="upgrade-card perk-card tone--' + skill.rune + (offer ? ' is-affordable' : ' is-fixed') + '">' +
+          '<span class="upgrade-icon" aria-hidden="true">' + P.enemy(skill.kind) + '</span>' +
+          '<span class="upgrade-info"><strong>' + esc(skill.name.toUpperCase()) + '</strong><span class="upgrade-desc">' + line(own) + '</span>' +
+          '<span class="upgrade-rank">' + (offer ? 'TRADE FOR ' + esc(E.SKILLS[offer.id].name.toUpperCase()) : own.id !== won ? 'LEVEL ' + own.level : own.level > 1 ? 'NOW LEVEL ' + own.level : 'NEW') + '</span></span></' + (offer ? 'button' : 'div') + '>';
+      }).join('') + '</div>';
+  }
+
+  function onTradeClick(e) {
+    const card = e.target.closest('[data-trade]');
+    if (!card || !E.swapSkill(state, Number(card.dataset.trade))) return;
+    playSfx('upgrade');
+    saveState();
+    renderPouch();
+    renderSkills();
+    dom.trainingSkills.querySelector('[data-trade="' + card.dataset.trade + '"]').focus({ preventScroll: true });
+  }
+
+  function renderShop(box) {
+    const p = E.purse(state), full = p.items.length >= E.BAG_SIZE;
+    box.innerHTML = '<h3 class="camp-heading">SHOP · YOU HAVE ' + p.coins + ' COINS</h3><div class="shop-grid">' + Object.entries(E.ITEMS).map(([id, item]) => {
+      const can = E.canBuyItem(state, id);
+      return '<button type="button" class="shop-card' + (can ? ' is-affordable' : '') + '" data-buy="' + id + '"' + (can ? '' : ' disabled') + '>' + P.item(id) +
+        '<strong>' + esc(item.name.toUpperCase()) + '</strong><span>' + esc(item.desc) + '</span><b>' + item.cost + ' COINS</b></button>';
+    }).join('') + '</div><p class="camp-note">BAG ' + p.items.length + ' / ' + E.BAG_SIZE + (p.items.length ? ': ' + p.items.map((id) => esc(E.ITEMS[id].name)).join(', ') : '') + (full ? '. Full.' : '.') + '</p>';
+  }
+
+  function onShopClick(e) {
+    const card = e.target.closest('[data-buy]');
+    if (!card || !state || !E.buyItem(state, card.dataset.buy)) return;
+    const box = e.currentTarget;
+    playSfx('upgrade');
+    saveState();
+    renderPouch();
+    renderShop(box);
+    const next = box.querySelector('[data-buy="' + card.dataset.buy + '"]');
+    (next.disabled ? box.querySelector('[data-buy]:not(:disabled)') || (state.phase === 'defeat' ? dom.retryBtn : dom.nextRiftBtn) : next).focus({ preventScroll: true });
+    showToast(E.ITEMS[card.dataset.buy].name + ' · in your bag.');
   }
 
   function onPerkClick(e) {
@@ -2063,6 +2302,7 @@
     dom.defeatFallen.textContent = String((state.stats && state.stats.defeats) || 0);
     dom.defeatTipText.textContent = DEFEAT_TIPS[(Math.max(1, state.stage) - 1) % DEFEAT_TIPS.length];
     renderPerkChoice(dom.defeatPerks, 'TAKE A PERK FOR THE REMATCH', dom.retryBtn);
+    renderShop(dom.defeatShop);
     dom.retryBtn.textContent = state.perkOffer ? 'PICK A PERK FIRST' : 'RETRY RIFT ' + pad(state.stage);
   }
 
@@ -2211,6 +2451,12 @@
     dom.timerToggle.addEventListener('click', function () { playSfx('click'); setTimerOn(!timerOn); });
     dom.trainingPerks.addEventListener('click', onPerkClick);
     dom.defeatPerks.addEventListener('click', onPerkClick);
+    dom.trainingSkills.addEventListener('click', onTradeClick);
+    dom.trainingShop.addEventListener('click', onShopClick);
+    dom.defeatShop.addEventListener('click', onShopClick);
+    dom.pouch.addEventListener('click', onPouchClick);
+    dom.pouch.addEventListener('pointerover', onPouchHover);
+    dom.pouch.addEventListener('pointerleave', hideTileCard);
     dom.nextRiftBtn.addEventListener('click', onNextRift);
     dom.retryBtn.addEventListener('click', retryStage);
     dom.defeatNewBtn.addEventListener('click', onDefeatNewRun);

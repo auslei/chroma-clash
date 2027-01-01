@@ -77,16 +77,20 @@ The chance of an attack's effect grows with the match: 15% for 3, 35% for 4, cer
 - **Captures.** Fully enclose up to 8 connected tiles to take them. The board edge counts as a wall. Each tile deals 20% of your attack, straight through wards.
 - **The monster's plan.** It announces the colour it wants next, or an eruption, and does it if it still can. Take those runes first, or cut its land below 10, and you deny it.
 - **Weak spots.** Each monster takes 50% more damage from one element and half from another.
+- **Skills.** Beat a monster to win its skill. Clear runes of its colour to fill it, then use it without losing your turn. The monster fills its own in plain sight: every rune of that colour you clear takes one charge off it, even when it is full.
+- **Rift surge.** From turn 7 both duelists hit 25% harder every turn, so fights stay short.
 - **Chains** work at half strength and never spend your power. Falling runes need a straight line: diagonals and squares only count when a swap makes them. So luck matters less than planning.
 
 ## Monsters
 
-| Rift | Monster | Weak to | Tough against |
-| --- | --- | --- | --- |
-| 1 | Gloom Slime | Fire | Bronze |
-| 2 | Cinder Bat | Ice | Fire |
-| 3 | Hexcap | Bronze | Ice |
-| 4 | Rift Knight (**boss**) | Lightning | Fire |
+| Rift | Monster | Weak to | Tough against | Skill | Filled by |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Gloom Slime | Fire | Bronze | **Ooze**: claims 6 random tiles as land | Heal |
+| 2 | Cinder Bat | Ice | Fire | **Ignite**: turns 4 random runes into fire | Fire |
+| 3 | Hexcap | Bronze | Ice | **Drain**: steals the other side's ward and power | Power |
+| 4 | Rift Knight (**boss**) | Lightning | Fire | **Knight's Charge**: a second swap this turn | Ward |
+
+A skill takes 6 runes to fill and starts empty every fight. A monster uses a full skill at the start of its next turn. You carry two skills and can trade one for a newly won one in camp. Beating the same kind again makes its skill fill one rune faster, down to 3.
 
 They rotate forever and grow 30% in health and attack each rift. A boss adds 35% health and 25% attack on top, and opens with a 30% ward and +50% power.
 
@@ -107,6 +111,16 @@ Every win also offers three **perks**; pick one for free. Taking the same perk a
 | Home Ground | +6% more per rune matched on your land |
 | Wellspring | Heal 3% of max HP each turn (5 ranks) |
 | First Guard | Start fights with a ward: 30%, 50%, 70% |
+
+Wins also pay **coins**: 30, or 60 from a boss. Spend them in camp or after a loss. The bag holds 3 items, and every run starts with one potion.
+
+| Item | Cost | Effect |
+| --- | --- | --- |
+| Healing Potion | 25 | Restores 40% of max HP |
+| Fire Flask | 30 | Hits for 4 times your attack, straight through a ward |
+| Shuffle Scroll | 15 | Deals a fresh board; land stays |
+
+Skills and items sit beside the `ERUPT` button. The first tap says what one does, the second uses it. You can use one skill and one item a turn. A retry gives back the items used in the lost fight.
 
 The run saves after every round. **Retry Rift** restarts a lost fight with your training intact. Runs from before the 9 × 9 board cannot continue, but your best-rift record is kept.
 

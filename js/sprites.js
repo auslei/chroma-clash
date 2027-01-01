@@ -640,6 +640,15 @@
   const ENEMY_SVG = enemies(false), HURT_ENEMY_SVG = enemies(true);
   const HERO_SVG = buildHero(false), HURT_HERO_SVG = buildHero(true);
 
+  const ITEM_PALETTE = { K: '#0a0717', g: '#9aa7c7', w: '#ffffff', c: '#a9713c', r: '#ff4165', p: '#ff8b94', o: '#ff8a3d', y: '#ffd348', t: '#f0d9a8', d: '#b98b4e', b: '#3f6fd8' };
+  const ITEM_SVG = {
+    potion: ['....KKKK....', '....KccK....', '...KKggKK...', '....KwgK....', '...KgwggK...', '..KgwgggwK..', '.KrrrrrrrrK.', '.KrprrrrrrK.', '.KrprrrrrrK.', '.KrrrrrrrrK.', '..KrrrrrrK..', '...KKKKKK...'],
+    flask: ['......Ky....', '.....KoyK...', '....KoK.....', '....KccK....', '...KKggKK...', '..KoooyooK..', '.KooyyyoooK.', '.KoyywyyooK.', '.KoyywwyyoK.', '.KooyyyyooK.', '..KooooooK..', '...KKKKKK...'],
+    scroll: ['.KKKKKKKKKK.', 'KdttttttttdK', '.KKKKKKKKKK.', '..KttttttK..', '..KtbbtttK..', '..KtttbbtK..', '..KtbbtttK..', '..KtttbbtK..', '..KttttttK..', '.KKKKKKKKKK.', 'KdttttttttdK', '.KKKKKKKKKK.']
+  };
+  Object.keys(ITEM_SVG).forEach((id) => { ITEM_SVG[id] = matrixToSvg(ITEM_SVG[id], ITEM_PALETTE); });
+  const item = (id) => ITEM_SVG[id];
+
   function tile(color, className) {
     let svg = TILE_SVG[color] || TILE_SVG.fire;
     if (className) svg = svg.replace('class="pixel-svg tile-art"', 'class="pixel-svg tile-art ' + className + '"');
@@ -660,7 +669,7 @@
 
   return {
     TILE_PALETTES, TILE_SVG, ENEMY_SVG, HERO_SVG,
-    tile, enemy, hero, runeRow, matrixToSvg,
+    tile, enemy, hero, item, runeRow, matrixToSvg,
     _debug: { buildTile, buildSlime, buildBat, buildShroom, buildKnight, buildHero }
   };
 });
