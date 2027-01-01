@@ -32,7 +32,7 @@ First half (ends with a playtest):
 3. [x] Screen: rune art, land tint, lock marks, intent, field guide, README.
 
 Second half, step 1 (ends with a playtest):
-4. [ ] Eruption, diagonal and square matches, special runes; monsters use all three; balance by simulation.
+4. [x] Eruption, diagonal and square matches, special runes; monsters use all three; balance by simulation.
 
 Second half, step 2 (adjusted after the playtest):
 5. [ ] Perks: pick 1 of 3 after every win; repeats get stronger. XP still buys attack, health and time.
@@ -56,19 +56,22 @@ Second half, step 2 (adjusted after the playtest):
 - [x] Two passes in a row hit both duelists and refresh the board. One pass does not.
 
 ## Acceptance criteria, second half step 1
-- [ ] A swap that completes a diagonal of 3 or a one-colour 2×2 matches. The same shapes made by falling runes, or already lying on the board, do not.
-- [ ] Matching 4 with a swap leaves a row rune, 5 or more a bomb; matching one clears its area, claims that land and deals extra damage.
-- [ ] A special rune survives falling and swapping, and is locked to the opponent for one turn.
-- [ ] Eruption needs 10 tiles, hits harder with more, uses the turn, and keeps only last turn's land.
-- [ ] The monster uses all of these and announces an eruption. Cutting its land below 10 stops it.
-- [ ] Runs saved on the live version carry on.
-- [ ] Simulated: careful play still clears at least 3× as many rifts as random play, and a player who erupts does better than one who never does.
-- [ ] Checked by hand: the button and special runes are readable, and a phone still fits without scrolling.
+- [x] A swap that completes a diagonal of 3 or a one-colour 2×2 matches. The same shapes made by falling runes, or already lying on the board, do not.
+- [x] Matching 4 with a swap leaves a row rune, 5 or more a bomb; matching one clears its area, claims that land and deals extra damage.
+- [x] A special rune survives falling and swapping, and is locked to the opponent for one turn.
+- [x] Eruption needs 10 tiles, hits harder with more, uses the turn, and keeps only last turn's land.
+- [x] The monster uses all of these and announces an eruption. Cutting its land below 10 stops it.
+- [x] Runs saved on the live version carry on.
+- [x] Simulated: careful play still clears at least 3× as many rifts as random play, and a player who erupts does better than one who never does.
+- [x] Checked by hand: the button and special runes are readable, and a phone still fits without scrolling.
 
 ## Deviations
 - **Longer fights.** At the old health values fights lasted about 3 turns, too short for land to matter. Player health went from 100 to 200 and the first monster from 100 to 240, with 30% growth per rift. Fights now last about 7 to 9 turns.
 - **Smaller training steps** (+10 attack, +70 health) to match.
 - **Old engine tests replaced.** Tests for rules that no longer exist were removed with those rules. Matching, falling runes, AI, retry and save checks were kept or rewritten.
+
+- **Eruption and monster numbers.** A blast starts at 7× attack and stops growing at 25 tiles, so no single hit ends a healthy fight. The first monster has 340 health and 4 attack (was 240 and 9), and growth is 40% per rift (was 30%). Measured over 400 casual runs: never erupting clears 0.7 rifts, erupting at 10 land 2.0, at 15 land 2.2.
+- **A casual simulated player** was added. It stands in for a real person with 5 seconds: it notices four swaps, and misses one turn in ten. It wins the first fight about 80% of the time.
 
 ## Playtest 1 (2027-01-01)
 - Bursts feel fine as they are.

@@ -39,7 +39,7 @@ A swap that does nothing is free, but the clock keeps running. Near the end of y
 
 ![A duel in progress, with land and the monster's plan](assets/screenshots/gameplay.png)
 
-1. **Your turn.** Swap two neighbouring runes to line up three or more. Falling runes can set off chains.
+1. **Your turn.** Swap two neighbouring runes to line up three or more in a row, column or diagonal, or to make a 2×2 square of one colour. Falling runes can set off chains.
 2. **The monster's turn.** It swaps on the same board with the same rules.
 3. Drop it to 0 HP to clear the rift.
 
@@ -63,11 +63,13 @@ Matches of 6 and 7 are stronger still. Only the strongest ward and power are kep
 
 - **Elemental Burst.** Swap so a 2×2 square holds one of each attack rune: 300% of attack.
 - **Land.** Runes you match turn their tiles into your land. Each rune matched on your own land adds 15% to an attack.
+- **Eruption.** With 10 or more land, spend your turn to blow it all up. It starts at 700% of attack and grows with every tile up to 25. You keep the land you took on your last turn. Wards block it.
+- **Special runes.** Matching 4 with a swap leaves a row rune, which clears its row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off and claim everything it clears. Yours is locked to the monster for one turn; after that it can steal it.
 - **Locked land.** Tiles you take in a turn, chains included, are locked to your opponent for their next turn: no moving or matching runes there, whatever their colour. Use it to deny what they need.
 - **Captures.** Fully enclose up to 8 connected tiles to take them. The board edge counts as a wall. Each tile deals 20% of your attack, straight through wards.
-- **The monster's plan.** It announces the colour it wants next and plays it if it still can. Take those runes first and you deny it.
+- **The monster's plan.** It announces the colour it wants next, or an eruption, and does it if it still can. Take those runes first, or cut its land below 10, and you deny it.
 - **Weak spots.** Each monster takes 50% more damage from one element and half from another.
-- **Chains** work at half strength and never spend your power, so luck matters less than planning.
+- **Chains** work at half strength and never spend your power. Falling runes need a straight line: diagonals and squares only count when a swap makes them. So luck matters less than planning.
 
 ## Monsters
 
@@ -78,7 +80,7 @@ Matches of 6 and 7 are stronger still. Only the strongest ward and power are kep
 | 3 | Hexcap | Bronze | Water |
 | 4 | Rift Knight (**boss**) | Lightning | Fire |
 
-They rotate forever and grow 30% in health and attack each rift. A boss adds 35% health and 25% attack on top, and opens with a 30% ward and +50% power.
+They rotate forever and grow 40% in health and attack each rift. A boss adds 35% health and 25% attack on top, and opens with a 30% ward and +50% power.
 
 Their play sharpens too. **Scout** (Rift 1) only looks at damage and healing. **Tactician** (Rifts 2–3) weighs everything, including land. **Mastermind** (Rift 4 on, and every boss) also considers your best reply.
 
@@ -119,10 +121,10 @@ chroma-clash/
 
 ```bash
 npm test                  # rules, saves, AI and acceptance tests
-node tests/simulate.cjs   # balance: careful play against random play
+node tests/simulate.cjs   # balance: careful, casual and random play
 ```
 
-In simulation, careful play clears about 4 rifts per run without retries and random play clears fewer than 1. Fights last about 7 to 9 turns.
+In simulation, careful play clears about 4 rifts per run without retries, a casual player about 2 and random play fewer than 1. A casual player's fights last about 7 to 9 turns.
 
 ## Credits & licenses
 

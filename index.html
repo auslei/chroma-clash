@@ -196,10 +196,10 @@
           <div class="board" id="board" role="group" aria-label="9 by 9 rune board. Select two adjacent runes to swap them."></div>
         </div>
 
-        <p class="board-hint" id="board-hint">
-          <span class="hint-key">SWAP</span>
-          <span>TAP TWO NEIGHBORS OR SWIPE · DEAD SWAPS ARE FREE</span>
-        </p>
+        <button type="button" class="erupt-btn" id="erupt-btn" disabled>
+          <i class="erupt-fill" id="erupt-fill" aria-hidden="true"></i>
+          <span id="erupt-label">ERUPT · 0 / 10 LAND</span>
+        </button>
       </section>
 
       <section class="player-col">
@@ -253,7 +253,8 @@
           <div class="codex-rows" id="codex-rows"></div>
           <div class="codex-rules">
             <p><b>ELEMENTAL BURST</b> One of each attack rune in a 2×2 deals <span id="codex-burst">45</span>.</p>
-            <p><b>LAND</b> Land you take is locked to your opponent for one turn. Matching on your own land adds 15% attack per rune. Enclose up to 8 tiles to capture them for damage.</p>
+            <p><b>SPECIAL RUNES</b> Match 4 for a row rune, 5 for a bomb. Either of you can set it off.</p>
+            <p><b>LAND</b> Land you take is locked to your opponent for one turn. Matching on your own land adds 15% attack per rune. Enclose up to 8 tiles to capture them. Hold 10 to erupt.</p>
           </div>
         </article>
       </section>
@@ -330,7 +331,7 @@
         <div class="next-enemy-chips">
           <span>HP <b id="next-enemy-hp">150</b></span>
           <span>ATK <b id="next-enemy-atk">15</b></span>
-          <span class="danger-chip" id="next-growth-chip">+30% BOTH</span>
+          <span class="danger-chip" id="next-growth-chip">+40% BOTH</span>
           <span class="ai-preview-chip" id="next-ai-chip">AI II · TACTICIAN</span>
         </div>
         <p class="next-boss-note" id="next-boss-note" hidden></p>

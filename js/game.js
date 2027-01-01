@@ -41,7 +41,10 @@
     'Save power for a burst. The bonus is spent on your very next attack.',
     'Before a big hit, check the monster\'s weakness. Before a shielded one, bring bronze.',
     'Fight on your own land: every rune matched there adds 15% to the attack.',
-    'Land you have just taken is off limits to the monster for a turn. Take the tiles it needs.'
+    'Land you have just taken is off limits to the monster for a turn. Take the tiles it needs.',
+    'Your land is ammunition. Erupt with 10 tiles, or wait for a bigger blast.',
+    'If the monster is about to erupt, match on its land to bring it below 10 tiles.',
+    'Matching 4 leaves a row rune and 5 leaves a bomb. Use it before the monster does.'
   ];
 
   let state = null;
@@ -90,7 +93,7 @@
       'player-sprite', 'level-chip', 'player-hp-text', 'player-hp-track', 'player-hp-fill',
       'stat-attack', 'stat-xp', 'stat-charge', 'stat-ward', 'codex-rows', 'fx-layer', 'callout', 'flash-layer',
       'modal-layer', 'title-note', 'enemy-intent', 'enemy-affinity', 'enemy-conditions', 'player-conditions',
-      'land-bar', 'land-you', 'land-foe', 'land-fill-you', 'land-fill-foe', 'codex-burst',
+      'land-bar', 'land-you', 'land-foe', 'land-fill-you', 'land-fill-foe', 'codex-burst', 'erupt-btn', 'erupt-fill', 'erupt-label',
       'turn-clock', 'turn-clock-bar', 'timer-toggle', 'upgrade-time', 'upgrade-time-icon', 'upgrade-time-desc', 'upgrade-time-rank', 'upgrade-time-cost',
       'training-modal', 'training-eyebrow', 'training-sub', 'training-xp',
       'training-atk', 'training-hp', 'training-fallen', 'upgrade-atk', 'upgrade-hp',
@@ -197,9 +200,9 @@
     let cell = Math.min(MAX_FIT_CELL, Math.floor((window.innerWidth - 56) / COLS));
     root.style.setProperty('--cell-fit', cell + 'px');
     let guard = 0;
-    while (cell > 22 && root.scrollHeight > window.innerHeight + 1 && guard++ < 12) {
+    while (cell > 20 && root.scrollHeight > window.innerHeight + 1 && guard++ < 12) {
       const overflow = root.scrollHeight - window.innerHeight;
-      cell = Math.max(22, cell - Math.max(1, Math.ceil(overflow / ROWS)));
+      cell = Math.max(20, cell - Math.max(1, Math.ceil(overflow / ROWS)));
       root.style.setProperty('--cell-fit', cell + 'px');
     }
   }
@@ -641,12 +644,12 @@
     return html;
   }
 
-  const intentLabel = (intent) => (intent === 'burst' ? 'Burst' : E.COLOR_META[intent].label);
+  const intentLabel = (intent) => (intent === 'erupt' ? 'Eruption' : intent === 'burst' ? 'Burst' : E.COLOR_META[intent].label);
 
   function updateIntent() {
     const intent = state.intent;
     dom.enemyIntent.innerHTML = intent
-      ? 'WANTS ' + (intent === 'burst' ? runeIcons(E.ATTACK_COLORS) : P.tile(intent)) + '<b>' + esc(intentLabel(intent).toUpperCase()) + '</b>'
+      ? 'WANTS ' + (intent === 'erupt' ? '' : intent === 'burst' ? runeIcons(E.ATTACK_COLORS) : P.tile(intent)) + '<b>' + esc(intentLabel(intent).toUpperCase()) + '</b>'
       : '';
     const e = state.enemy;
     dom.enemyAffinity.innerHTML = '<span title="Takes 50% more damage from ' + runeNames([e.weak]) + '">WEAK ' + P.tile(e.weak) + '</span>' +
@@ -661,6 +664,16 @@
     dom.landFillYou.style.width = (you / N * 100) + '%';
     dom.landFillFoe.style.width = (foe / N * 100) + '%';
     dom.landBar.setAttribute('aria-label', 'Territory: you ' + you + ', monster ' + foe);
+    dom.landBar.classList.toggle('is-foe-primed', E.canErupt(state, 'enemy'));
+    updateErupt();
+  }
+
+  function updateErupt() {
+    const land = E.landCount(state, 'player'), ready = E.canErupt(state, 'player');
+    dom.eruptBtn.disabled = !ready || state.phase !== 'idle';
+    dom.eruptBtn.classList.toggle('is-ready', ready);
+    dom.eruptFill.style.transform = 'scaleX(' + Math.min(1, land / E.ERUPT_MIN) + ')';
+    dom.eruptLabel.textContent = ready ? 'ERUPT · ' + E.eruptDamage(state, 'player') + ' DAMAGE' : 'ERUPT · ' + land + ' / ' + E.ERUPT_MIN + ' LAND';
   }
 
   /** Refresh every number on screen from the current state. */
@@ -799,7 +812,7 @@
     dom.board.innerHTML = state.board.map((color, i) => {
       const drop = opts.drops ? opts.drops[i] : 0;
       return '<button type="button" class="tile tone--' + color + (drop > 0 ? ' is-dropping' : '') + '" data-index="' + i +
-        '" data-drop-rows="' + drop + '" tabindex="' + (i === ui.focusIndex ? '0' : '-1') + '">' + P.tile(color) + '</button>';
+        '" data-drop-rows="' + drop + '" tabindex="' + (i === ui.focusIndex ? '0' : '-1') + '">' + P.tile(color) + (state.specials[i] ? '<i class="special special--' + state.specials[i] + '" aria-hidden="true"></i>' : '') + '</button>';
     }).join('');
     if (opts.drops) applyDropOffsets();
     if (opts.incoming) applySwapOffsets(opts.incoming.a, opts.incoming.b);
@@ -812,6 +825,7 @@
 
   /** Selection, land and lock marks. */
   function syncTiles() {
+    updateErupt();
     // Land just taken is shown locked to whoever it blocks: you now, or the monster on its turn.
     const guards = (state.phase === 'idle' && state.guard.by === 'enemy') || (state.phase === 'enemy' && state.guard.by === 'player')
       ? state.guard.cells : [];
@@ -822,7 +836,7 @@
       el.classList.toggle('is-foes', owner === 2);
       el.classList.toggle('is-guarded', isLocked);
       el.setAttribute('aria-pressed', isSel ? 'true' : 'false');
-      el.setAttribute('aria-label', E.COLOR_META[color].label + ' rune, row ' + (Math.floor(i / COLS) + 1) + ', column ' + (i % COLS + 1) +
+      el.setAttribute('aria-label', E.COLOR_META[color].label + ({ row: ' row rune', bomb: ' bomb' }[state.specials[i]] || ' rune') + ', row ' + (Math.floor(i / COLS) + 1) + ', column ' + (i % COLS + 1) +
         (owner === 1 ? ', your land' : owner === 2 ? ', monster land' : '') + (isLocked ? ', locked this turn' : ''));
     });
   }
@@ -879,7 +893,10 @@
     const foe = ev.actor === 'enemy', who = foe ? state.enemy.name : 'You';
     const s = foe ? 's' : '', target = foe ? 'you' : state.enemy.name;
     const burst = ev.type === 'burst';
-    if (burst || E.ATTACK_COLORS.includes(ev.color)) {
+    if (ev.type === 'erupt') {
+      pushLog(foe ? 'enemy' : 'good', who + ' erupt' + s + ' with ' + ev.tiles + ' land and hit' + s + ' ' + target + ' for ' + ev.damage +
+        (ev.blocked > 0 ? ' (' + ev.blocked + ' blocked)' : '') + '.');
+    } else if (burst || E.ATTACK_COLORS.includes(ev.color)) {
       const notes = [];
       if (ev.chain) notes.push('chain, half strength');
       if (ev.shocked) notes.push('soaked, double damage');
@@ -910,9 +927,11 @@
   function clearHintClasses() {
     hintCells.forEach((i) => { const el = tileAt(i); if (el) el.classList.remove('is-hint'); });
     hintCells = [];
+    dom.eruptBtn.classList.remove('is-hint');
   }
   function showHint(move) {
     if (!move || selected !== null) return;
+    if (move.erupt) { dom.eruptBtn.classList.add('is-hint'); return; }
     hintCells = [move.a, move.b];
     hintCells.forEach((i) => tileAt(i).classList.add('is-hint'));
   }
@@ -985,7 +1004,7 @@
   /** The player may act now. With nothing to play, the turn passes at once. */
   function openTurn() {
     saveState();
-    if (!E.legalMoves(state, 'player').length) { passPlayerTurn('NO MOVES'); return; }
+    if (!E.legalMoves(state, 'player').length && !E.canErupt(state, 'player')) { passPlayerTurn('NO MOVES'); return; }
     locked = false;
     retrigger(dom.turnBar, 'is-fresh', 700);
     startClock();
@@ -1157,6 +1176,48 @@
     await wait(T(480));
   }
 
+  /** A special rune goes off and clears more tiles. */
+  async function presentBlast(step) {
+    const foe = step.actor === 'enemy', to = foe ? playerCenter() : enemyCenter();
+    step.cells.forEach((i) => tileAt(i).classList.add('is-matched'));
+    playSfx('super');
+    shake('sm');
+    await wait(T(200));
+    if (foe) hitPlayer(); else hitEnemy();
+    updateHud();
+    burstAt(to.x, to.y, ['#ffffff', '#ffd348', '#ff8a3d'], 24, 1.2);
+    floatText(to.x, to.y - 22, '-' + step.damage, 'white', '');
+    showCallout('BLAST!', foe ? 'fire' : 'gold', (foe ? state.enemy.name + ' · ' : '') + step.cells.length + ' extra tiles · ' + step.damage + ' damage');
+    pushLog(foe ? 'enemy' : 'good', (foe ? state.enemy.name + ' sets' : 'You set') + ' off a special rune: ' + step.cells.length + ' extra tiles, ' + step.damage + ' damage.');
+    await wait(T(380));
+  }
+
+  /** All of a duelist's land goes up in one hit. */
+  async function playEruption(actor) {
+    const foe = actor === 'enemy', to = foe ? playerCenter() : enemyCenter();
+    const palette = ['#ff8a3d', '#ff4165', '#ffd348', '#ffffff'];
+    const hit = E.erupt(state, actor);
+    showCallout('ERUPTION!', 'super', (foe ? state.enemy.name + ' · ' : '') + hit.tiles + ' land');
+    playSfx('enemyWarn');
+    hit.cells.forEach((i) => tileAt(i).classList.add('is-firing'));
+    await wait(T(420));
+    hit.cells.filter((_, k) => k % 3 === 0).forEach((i) => beamFx(tileCenter(i), to, palette[i % 3]));
+    playSfx('super');
+    await wait(T(120));
+    if (foe) hitPlayer(); else hitEnemy();
+    shake('lg');
+    flashScreen(palette[0]);
+    hit.cells.forEach((i) => tileAt(i).classList.remove('is-firing'));
+    syncTiles();
+    updateHud();
+    burstAt(to.x, to.y, palette, 48, 1.8);
+    floatText(to.x, to.y - 22, '-' + hit.damage, 'fire', 'big');
+    if (hit.blocked > 0) floatText(to.x + (foe ? -46 : 46), to.y + 4, 'BLOCKED ' + hit.blocked, 'ward', 'sm');
+    showCallout('ERUPTION!', 'super', (foe ? state.enemy.name + ' · ' : '') + hit.damage + ' damage');
+    logEffect(hit);
+    await wait(T(700));
+  }
+
   /** Burn damage as a turn begins. */
   async function presentTurnStart(actor) {
     const { burn } = E.startTurn(state, actor);
@@ -1274,9 +1335,17 @@
       return;
     }
     if (move.foiled) {
-      showCallout('PLAN DENIED!', 'gold', 'No ' + intentLabel(state.intent) + ' left for ' + state.enemy.name);
+      showCallout('PLAN DENIED!', 'gold', (state.intent === 'erupt' ? 'Too little land for ' : 'No ' + intentLabel(state.intent) + ' left for ') + state.enemy.name);
       pushLog('good', 'You denied ' + state.enemy.name + ' its ' + intentLabel(state.intent) + '.');
       await wait(T(520));
+    }
+    if (move.erupt) {
+      setEnemyTurnIndicator('ERUPTION');
+      setTurnPhase('enemy', 'MONSTER ERUPTS', E.landCount(state, 'enemy') + ' LAND');
+      await wait(T(380));
+      await playEruption('enemy');
+      if (!(await fightOver())) await beginPlayerTurn();
+      return;
     }
     const plan = (move.square ? ['BURST'] : []).concat(E.orderClusters(move.clusters).map((c) => c.n + '-' + E.COLOR_META[c.color].label.toUpperCase())).join(' + ');
     setEnemyTurnIndicator(plan);
@@ -1307,6 +1376,8 @@
         const attack = ev.type === 'burst' || E.ATTACK_COLORS.includes(ev.result.color);
         await (attack ? presentAttack : presentSupport)(ev.cells, ev.result);
         mark('is-firing', false);
+      } else if (ev.type === 'blast') {
+        await presentBlast(ev);
       } else if (ev.type === 'land') {
         await presentLand(ev);
       } else {
@@ -1318,6 +1389,11 @@
         });
         await wait(T(165));
         renderBoard({ drops: ev.drops });
+        ev.made.forEach((kind) => {
+          const name = kind === 'row' ? 'ROW RUNE' : 'BOMB';
+          showCallout(name + '!', actor === 'enemy' ? 'fire' : 'gold', actor === 'enemy' ? 'Locked this turn. Steal it after that' : 'Locked to the monster for a turn');
+          pushLog(actor === 'enemy' ? 'enemy' : 'good', (actor === 'enemy' ? state.enemy.name + ' leaves' : 'You leave') + ' a ' + name.toLowerCase() + ' on the board.');
+        });
         playSfx('fall');
         await wait(T(440));
       }
@@ -1403,6 +1479,21 @@
     const rng = newRng();
     await playSwap('player', move, rng);
     if (!(await fightOver())) await enemyPuzzleTurn(rng);
+  }
+
+  /** Spend the turn and your land on one big hit. */
+  async function attemptErupt() {
+    if (locked || !state || state.phase !== 'idle' || !E.canErupt(state, 'player')) return;
+    clearHintTimer();
+    stopClock();
+    dragState = null;
+    selected = null;
+    locked = true;
+    state.phase = 'resolving';
+    setTurnPhase('resolving', 'ERUPTION', 'YOUR LAND BURNS');
+    syncTiles();
+    await playEruption('player');
+    if (!(await fightOver())) await enemyPuzzleTurn(newRng());
   }
 
   function hideAllModals() {
@@ -1508,12 +1599,15 @@
     }).join('');
     const note = (title, text) => '<p><b>' + title + '</b>' + text + '</p>';
     return '<div class="rules-steps">' +
-        '<div class="rule-step"><span>01</span><h3>SWAP</h3><p>Swap two neighbouring runes to line up three or more. A swap that does nothing is free.</p></div>' +
+        '<div class="rule-step"><span>01</span><h3>SWAP</h3><p>Swap two neighbouring runes to line up three or more, in a row, column or diagonal. Four in a square work too. A swap that does nothing is free.</p></div>' +
         '<div class="rule-step"><span>02</span><h3>PLAN</h3><p>Land you take is locked to the monster for a turn. It shows the colour it wants: take it first.</p></div>' +
-        '<div class="rule-step"><span>03</span><h3>CONQUER</h3><p>Runes you match become your land. Attack from it, and enclose tiles to capture them.</p></div>' +
+        '<div class="rule-step"><span>03</span><h3>CONQUER</h3><p>Runes you match become your land. Attack from it, or hold 10 tiles and erupt.</p></div>' +
       '</div>' +
       '<div class="rules-notes">' +
         note('ELEMENTAL BURST', 'Swap so a 2×2 square holds one fire, one water, one lightning and one bronze. It deals ' + E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT + ' damage.') +
+        note('ERUPTION', 'With ' + E.ERUPT_MIN + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it. The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.') +
+        note('SPECIAL RUNES', 'Matching 4 with a swap leaves a row rune, which clears its whole row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off and claim every tile it clears. Yours is locked to the monster for a turn, then it can steal it.') +
+        note('SHAPES', 'Diagonals and squares only count when your own swap makes them. Falling runes need a straight line.') +
         note('LAND', 'Tiles you take this turn, chains included, are locked: your opponent cannot move or match the runes on them next turn, whatever their colour. Each rune matched on your own land adds 15% to an attack. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them. Captures deal damage through wards.') +
         note('TIME', 'You have ' + (state ? E.turnSeconds(state) : 5) + ' seconds to swap, and camp can add more. Out of time or out of moves passes your turn. If you both pass in a row, each of you takes a random attack and the board is recast.') +
         note('CHAINS', 'Falling runes that line up work at half strength and never spend your power.') +
@@ -1798,6 +1892,7 @@
     dom.upgradeAtk.addEventListener('click', onUpgradeClick);
     dom.upgradeHp.addEventListener('click', onUpgradeClick);
     dom.upgradeTime.addEventListener('click', onUpgradeClick);
+    dom.eruptBtn.addEventListener('click', attemptErupt);
     dom.timerToggle.addEventListener('click', function () { playSfx('click'); setTimerOn(!timerOn); });
     dom.nextRiftBtn.addEventListener('click', onNextRift);
     dom.retryBtn.addEventListener('click', retryStage);

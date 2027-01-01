@@ -41,6 +41,13 @@
   const LAND_BONUS = 0.15;
   const CAPTURE_LIMIT = 8;
   const CAPTURE_DAMAGE = 0.2;
+  // Special runes, by how many runes the swap matched, and damage per extra tile they clear.
+  const SPECIAL_FOR = { 4: 'row', 5: 'bomb', 6: 'bomb', 7: 'bomb' };
+  const BLAST_DAMAGE = 0.15;
+  const ERUPT_MIN = 10;
+  const ERUPT_FULL = 25; // land beyond this adds nothing
+  const ERUPT_BASE = 7;
+  const ERUPT_PER_TILE = 0.75;
   const LAND_ID = { player: 1, enemy: 2 };
 
   const BASE_ATTACK = 15;
@@ -49,13 +56,13 @@
   const HP_STEP = 70;
   const BASE_SECONDS = 5;
   const SECONDS_STEP = 1;
-  const ENEMY_HP = 240;
-  const ENEMY_ATTACK = 9;
+  const ENEMY_HP = 340;
+  const ENEMY_ATTACK = 4;
   const XP_BASE = 100;
   const XP_GROWTH = 1.4;
   const COST_BASE = 45;
   const COST_GROWTH = 1.3;
-  const ENEMY_GROWTH = 1.3;
+  const ENEMY_GROWTH = 1.4;
   // Boss boons sit on top of the normal rift growth.
   const BOSS_HP_MULT = 1.35;
   const BOSS_ATK_MULT = 1.25;
@@ -131,15 +138,16 @@
   }
 
   /**
-   * A match is a maximal horizontal or vertical run of 3+ same-coloured tiles.
+   * A match is a maximal horizontal or vertical run of 3+ same-coloured tiles,
+   * plus any extra runs the caller found (see swapShapes).
    * Runs sharing a tile merge into one cluster (an L, T or plus shape counts as
    * all of its unique tiles). A same-coloured tile that is not part of any run
    * is never pulled into a cluster just because it happens to sit next to one.
    */
-  function findClusters(board, cols, rows) {
+  function findClusters(board, cols, rows, extraRuns) {
     const c = cols || COLS;
     const r = rows || ROWS;
-    const runs = [];
+    const runs = (extraRuns || []).slice();
 
     // Horizontal runs.
     for (let y = 0; y < r; y++) {
@@ -258,11 +266,38 @@
     return null;
   }
 
+  /**
+   * Diagonals of 3+ and one-colour 2×2 squares through cell a or b. Only swaps
+   * make these: falling runes need a straight line, which keeps luck in check.
+   */
+  function swapShapes(board, a, b) {
+    const found = new Map();
+    for (const cell of [a, b]) {
+      const color = board[cell], row = rowOf(cell), col = colOf(cell);
+      const same = (y, x) => y >= 0 && y < ROWS && x >= 0 && x < COLS && board[y * COLS + x] === color;
+      const add = (cells) => found.set(cells.slice().sort((x, y) => x - y).join(), { color, cells });
+      for (const d of [1, -1]) {
+        const cells = [cell];
+        for (let k = 1; same(row + k, col + k * d); k++) cells.push(cell + k * (COLS + d));
+        for (let k = 1; same(row - k, col - k * d); k++) cells.push(cell - k * (COLS + d));
+        if (cells.length >= 3) add(cells);
+      }
+      for (const dy of [1, -1]) {
+        for (const dx of [1, -1]) {
+          if (same(row + dy, col) && same(row, col + dx) && same(row + dy, col + dx)) {
+            add([cell, cell + dx, cell + dy * COLS, cell + dy * COLS + dx]);
+          }
+        }
+      }
+    }
+    return Array.from(found.values());
+  }
+
   /** What a swap would set off, before any chains. Swapping two equal runes does nothing. */
   function readSwap(board, a, b) {
     if (board[a] === board[b]) return { a, b, clusters: [], square: null };
     const next = swapped(board, a, b);
-    return { a, b, clusters: findClusters(next), square: findSquare(next, a, b) };
+    return { a, b, clusters: findClusters(next, COLS, ROWS, swapShapes(next, a, b)), square: findSquare(next, a, b) };
   }
 
   /** The move's cells that the opponent took last turn, chains included, and still guards. */
@@ -303,11 +338,17 @@
     }
   }
 
+  /** A new board, without special runes. Land stays. */
+  function recastBoard(state, rng) {
+    state.board = makeBoard(rng);
+    state.specials = new Array(SIZE).fill(null);
+  }
+
   /** Recast the board if this duelist has no legal swap. Returns true if it did. */
   function ensurePlayable(state, actor, rng) {
     let recast = false;
     while (!legalMoves(state, actor).length) {
-      state.board = makeBoard(rng);
+      recastBoard(state, rng);
       recast = true;
     }
     return recast;
@@ -376,6 +417,45 @@
     return { board: next, drops, fresh };
   }
 
+  /** Clear cells and let the board fall, special runes included. Returns where the tracked cells ended up. */
+  function settle(state, cleared, rng, tracked) {
+    const fallen = collapseBoard(state.board, cleared, rng);
+    const from = (i) => (fallen.fresh[i] ? -1 : i - fallen.drops[i] * COLS);
+    const before = state.specials;
+    state.board = fallen.board;
+    state.specials = before.map((_, i) => (from(i) < 0 ? null : before[from(i)]));
+    return { drops: fallen.drops, tracked: before.flatMap((_, i) => (tracked.includes(from(i)) ? [i] : [])) };
+  }
+
+  /** Every tile the special runes among these cells would clear, setting each other off. Excludes the cells themselves. */
+  function blastCells(specials, cells) {
+    const hit = new Set(cells), queue = cells.slice();
+    for (let k = 0; k < queue.length; k++) {
+      const kind = specials[queue[k]];
+      if (!kind) continue;
+      const row = rowOf(queue[k]), col = colOf(queue[k]);
+      for (let i = 0; i < SIZE; i++) {
+        const dy = Math.abs(rowOf(i) - row), dx = Math.abs(colOf(i) - col);
+        if (!hit.has(i) && (kind === 'row' ? dy === 0 : dy + dx <= 2)) { hit.add(i); queue.push(i); }
+      }
+    }
+    return queue.slice(cells.length);
+  }
+
+  /** Big matches made by a swap leave a special rune on a swapped tile. Returns those tiles. */
+  function leaveSpecials(state, move) {
+    const made = [];
+    for (const cluster of move.clusters) {
+      const kind = SPECIAL_FOR[cluster.n];
+      if (!kind) continue;
+      const cell = [move.a, move.b].find((i) => cluster.cells.includes(i));
+      if (cell === undefined) continue;
+      state.specials[cell] = kind;
+      made.push(cell);
+    }
+    return made;
+  }
+
   function orderClusters(clusters) {
     return clusters.slice().sort((a, b) =>
       ORDER.indexOf(a.color) - ORDER.indexOf(b.color) || a.cells[0] - b.cells[0]);
@@ -425,12 +505,37 @@
     const captured = enclosedCells(state.land, owner);
     captured.forEach((i) => { state.land[i] = owner; });
     state.guard.cells.push(...taken, ...captured);
+    state.recent[actor].push(...taken, ...captured);
     const raw = captured.length ? Math.max(1, Math.round(attackOf(state, actor) * CAPTURE_DAMAGE * captured.length)) : 0;
     return { actor, captured, damage: hurt(state, opponent(actor), raw) };
   }
 
   function landCount(state, actor) {
     return state.land.filter((v) => v === LAND_ID[actor]).length;
+  }
+
+  const canErupt = (state, actor) => landCount(state, actor) >= ERUPT_MIN;
+
+  /** Eruption damage before wards, for the land held now. */
+  function eruptDamage(state, actor) {
+    const land = Math.min(ERUPT_FULL, landCount(state, actor));
+    return Math.round(attackOf(state, actor) * (ERUPT_BASE + ERUPT_PER_TILE * Math.max(0, land - ERUPT_MIN)));
+  }
+
+  /** Spend a turn and all land, except what was taken on the last turn, on one big hit. Stored power is kept. */
+  function erupt(state, actor) {
+    const owner = LAND_ID[actor], me = state[actor], power = me.power;
+    const keep = state.recent[actor];
+    const cells = state.land.flatMap((v, i) => (v === owner && !keep.includes(i) ? [i] : []));
+    const tiles = landCount(state, actor);
+    me.power = 0;
+    const hit = strike(state, actor, null, eruptDamage(state, actor), [], false);
+    me.power = power;
+    cells.forEach((i) => { state.land[i] = 0; });
+    state.recent[actor] = [];
+    state.guard = { by: actor, cells: [] };
+    state.passes = 0;
+    return Object.assign({ type: 'erupt', actor, tiles, cells }, hit);
   }
 
   // ---------------------------------------------------------------------------
@@ -447,6 +552,7 @@
     Object.assign(state.enemy, freshConditions());
     state.land = new Array(SIZE).fill(0);
     state.guard = { by: 'player', cells: [] };
+    state.recent = { player: [], enemy: [] };
     state.passes = 0;
     state.intent = null;
     if (state.enemy.isBoss) {
@@ -540,26 +646,42 @@
     const first = readSwap(state.board, move.a, move.b);
     let clusters = first.clusters, square = first.square;
     state.board = swapped(state.board, move.a, move.b);
+    state.specials = swapped(state.specials, move.a, move.b);
     state.guard = { by: actor, cells: [] };
+    state.recent[actor] = [];
     state.passes = 0;
+    let made = [];
 
     for (let wave = 1; (clusters.length || square) && wave <= 24; wave++) {
       const ordered = orderClusters(clusters);
-      const cells = Array.from(new Set(ordered.flatMap((c) => c.cells).concat(square || [])));
-      yield { type: 'wave', wave, cells };
+      const matched = Array.from(new Set(ordered.flatMap((c) => c.cells).concat(square || [])));
+      const blast = blastCells(state.specials, matched), cells = matched.concat(blast);
+      yield { type: 'wave', wave, cells: matched };
       for (const cluster of ordered) {
         if (foe.hp <= 0) break;
         yield { type: 'match', wave, cells: cluster.cells, result: applyCluster(state, cluster, actor, wave > 1) };
       }
       if (square && foe.hp > 0) yield { type: 'burst', wave, cells: square, result: applyBurst(state, square, actor) };
+      if (blast.length && foe.hp > 0) yield { type: 'blast', wave, actor, cells: blast, damage: blastHit(state, actor, blast.length) };
       if (foe.hp > 0) yield Object.assign({ type: 'land', wave, cells }, claimLand(state, cells, actor));
-      const fallen = collapseBoard(state.board, cells, rng);
-      state.board = fallen.board;
-      yield { type: 'collapse', wave, cells, drops: fallen.drops };
+      // Specials in the cleared tiles are used up before new ones are left behind.
+      cells.forEach((i) => { state.specials[i] = null; });
+      if (wave === 1) made = leaveSpecials(state, first);
+      const kinds = wave === 1 ? made.map((i) => state.specials[i]) : [];
+      const cleared = wave === 1 ? cells.filter((i) => !made.includes(i)) : cells;
+      const fallen = settle(state, cleared, rng, made);
+      made = fallen.tracked;
+      yield { type: 'collapse', wave, cells: cleared, drops: fallen.drops, made: kinds };
       if (foe.hp <= 0) return;
       clusters = findClusters(state.board);
       square = null;
     }
+    // A new special rune is off limits to the opponent for a turn, wherever it came to rest.
+    state.guard.cells.push(...made);
+  }
+
+  function blastHit(state, actor, tiles) {
+    return hurt(state, opponent(actor), Math.max(1, Math.round(attackOf(state, actor) * BLAST_DAMAGE * tiles)));
   }
 
   /**
@@ -568,6 +690,7 @@
    * duelists have now passed in a row, which calls for a rift storm.
    */
   function passTurn(state, actor) {
+    state.recent[actor] = [];
     state.guard = { by: actor, cells: [] };
     state.passes += 1;
     return state.passes >= 2;
@@ -581,7 +704,7 @@
       const color = ATTACK_COLORS[Math.floor(rng() * ATTACK_COLORS.length)];
       hits.push(applyCluster(state, { color, n: 3, cells: [] }, actor, false));
     }
-    state.board = makeBoard(rng);
+    recastBoard(state, rng);
     state.passes = 0;
     return hits;
   }
@@ -618,22 +741,37 @@
       stage: state.stage, turn: state.turn,
       player: Object.assign({}, state.player),
       enemy: Object.assign({}, state.enemy),
-      board: state.board, land: state.land.slice(), guard: state.guard,
+      board: state.board, specials: state.specials.slice(), land: state.land.slice(), guard: state.guard,
+      recent: Object.assign({}, state.recent),
       stats: freshStats()
     };
   }
 
+  /** What one tile of land is worth to a monster, as a share of its attack. */
+  const LAND_WORTH = 0.08;
+
   /** Worth of a move's own matches, roughly in points of damage. Chains are luck, so they are left out. */
   function evaluateMove(state, move, actor) {
     const sim = cloneCombat(state);
-    sim.guard = { by: actor, cells: [] };
     const me = sim[actor], foe = sim[opponent(actor)];
     const atk = attackOf(sim, actor), threat = attackOf(sim, opponent(actor)) * 1.3 * (1 + foe.power);
     const before = { me: Object.assign({}, me), foe: Object.assign({}, foe), land: landCount(sim, actor) - landCount(sim, opponent(actor)) };
-    for (const cluster of orderClusters(move.clusters)) applyCluster(sim, cluster, actor, false);
-    if (move.square) applyBurst(sim, move.square, actor);
-    const cells = new Set(move.clusters.flatMap((c) => c.cells).concat(move.square || []));
-    claimLand(sim, Array.from(cells), actor);
+    let cleared = [], made = [];
+    if (move.erupt) erupt(sim, actor);
+    else {
+      sim.specials = swapped(sim.specials, move.a, move.b);
+      sim.guard = { by: actor, cells: [] };
+      sim.recent[actor] = [];
+      for (const cluster of orderClusters(move.clusters)) applyCluster(sim, cluster, actor, false);
+      if (move.square) applyBurst(sim, move.square, actor);
+      const matched = Array.from(new Set(move.clusters.flatMap((c) => c.cells).concat(move.square || [])));
+      const blast = blastCells(sim.specials, matched), cells = matched.concat(blast);
+      if (blast.length) blastHit(sim, actor, blast.length);
+      claimLand(sim, cells, actor);
+      cells.forEach((i) => { sim.specials[i] = null; });
+      made = leaveSpecials(sim, move);
+      cleared = cells.filter((i) => !made.includes(i));
+    }
 
     const damage = before.foe.hp - foe.hp;
     const healed = me.hp - before.me.hp;
@@ -646,33 +784,40 @@
       (foe.soaked - before.foe.soaked) * atk * 0.5 +
       (me.power - before.me.power) * atk * 0.9 +
       (me.ward - before.me.ward) * threat * 0.9 +
-      landGain * atk * 0.04 -
+      landGain * atk * LAND_WORTH +
+      made.reduce((sum, i) => sum + (sim.specials[i] === 'row' ? 0.5 : 0.9), 0) * atk -
       (move.square ? atk * 0.8 : 0) +
       (lethal ? 100000 : 0);
-    return { score, lethal, damage, healed, after: sim };
+    return { score, lethal, damage, healed, after: sim, cleared, made };
   }
 
   /** Subtract what the other duelist could do with the board this move leaves. */
   function discountReply(state, move, actor, evaluation) {
     if (evaluation.lethal) return evaluation.score;
     const after = evaluation.after;
-    const cells = move.clusters.flatMap((c) => c.cells).concat(move.square || []);
-    // A fixed refill guess: the AI must not peek at the real random runes.
-    after.board = collapseBoard(swapped(state.board, move.a, move.b), cells, makeRng(state.turn * 97 + move.a * 89 + move.b)).board;
-    const replies = legalMoves(after, opponent(actor)).map((m) => evaluateMove(after, m, opponent(actor)).score);
+    if (!move.erupt) {
+      // A fixed refill guess: the AI must not peek at the real random runes.
+      after.board = swapped(state.board, move.a, move.b);
+      after.guard.cells.push(...settle(after, evaluation.cleared, makeRng(state.turn * 97 + move.a * 89 + move.b), evaluation.made).tracked);
+    }
+    const replies = actionsFor(after, opponent(actor)).map((m) => evaluateMove(after, m, opponent(actor)).score);
     return evaluation.score - Math.max(0, ...replies) * 0.6;
   }
 
-  const intentOf = (move) => (move.square ? 'burst' : move.clusters.slice().sort((a, b) => b.cells.length - a.cells.length)[0].color);
+  const ERUPTION = { erupt: true, clusters: [], square: null };
+  /** Everything a duelist could do with this turn. */
+  const actionsFor = (state, actor) => (canErupt(state, actor) ? [ERUPTION] : []).concat(legalMoves(state, actor));
+
+  const intentOf = (move) => (move.erupt ? 'erupt' : move.square ? 'burst' : move.clusters.slice().sort((a, b) => b.cells.length - a.cells.length)[0].color);
 
   /**
-   * Best legal move at a skill tier. Scout only counts damage and healing,
+   * Best swap or eruption at a skill tier. Scout only counts damage and healing,
    * Tactician weighs everything, Mastermind also weighs the best reply.
    */
-  function chooseMove(state, actor, tier, wanted) {
-    let moves = legalMoves(state, actor);
+  function chooseMove(state, actor, tier, wanted, swapsOnly) {
+    let moves = swapsOnly ? legalMoves(state, actor) : actionsFor(state, actor);
     if (wanted) {
-      const kept = moves.filter((m) => (wanted === 'burst' ? m.square : m.clusters.some((c) => c.color === wanted)));
+      const kept = moves.filter((m) => (wanted === 'erupt' ? m.erupt : wanted === 'burst' ? m.square : m.clusters.some((c) => c.color === wanted)));
       if (kept.length) moves = kept;
     }
     let best = null, bestValue = -Infinity;
@@ -688,7 +833,7 @@
 
   const enemyTier = (state) => aiTierForStage(state.stage, state.enemy.isBoss).tier;
 
-  /** The monster commits to a colour (or a burst) before the player moves. */
+  /** The monster commits to a colour, a burst or an eruption before the player moves. */
   function planIntent(state) {
     const move = chooseMove(state, 'enemy', enemyTier(state));
     state.intent = move ? intentOf(move) : null;
@@ -698,13 +843,12 @@
   /** The monster's swap: its announced colour if it can, otherwise its best option. */
   function chooseEnemyMove(state) {
     const move = chooseMove(state, 'enemy', enemyTier(state), state.intent);
-    if (move) move.foiled = !!state.intent && state.intent !== 'burst'
-      ? !move.clusters.some((c) => c.color === state.intent)
-      : state.intent === 'burst' && !move.square;
+    if (move) move.foiled = !!state.intent && !(state.intent === 'erupt' ? move.erupt : state.intent === 'burst' ? move.square
+      : move.clusters.some((c) => c.color === state.intent));
     return move;
   }
 
-  const choosePlayerMove = (state) => chooseMove(state, 'player', 2);
+  const choosePlayerMove = (state, swapsOnly) => chooseMove(state, 'player', 2, null, swapsOnly);
 
   // ---------------------------------------------------------------------------
   // Runs and saves
@@ -731,7 +875,7 @@
     state.lastReward = 0;
     state.stats = Object.assign(freshStats(), { defeats: state.stats.defeats });
     resetCombat(state);
-    state.board = makeBoard(rng);
+    recastBoard(state, rng);
     ensurePlayable(state, 'player', rng);
     planIntent(state);
     state.stageStart = makeStageCheckpoint(state);
@@ -781,6 +925,7 @@
     return { ok: true, type, cost, rank: p[key], attack: attackForRank(p.atkRank), maxHp: p.maxHp };
   }
 
+  const isCellList = (v) => Array.isArray(v) && v.every((i) => Number.isInteger(i) && i >= 0 && i < SIZE);
   const isCount = (v) => Number.isFinite(v) && v >= 0;
   const isColorList = (v) => Array.isArray(v) && v.every((c) => COLORS.includes(c));
 
@@ -799,11 +944,13 @@
     typeof e.flavor === 'string' && ATTACK_COLORS.includes(e.weak) && ATTACK_COLORS.includes(e.resist) &&
     ENEMY_TEMPLATES.some((tpl) => tpl.kind === e.kind);
 
-  /** Fill in what runs saved before guards and the turn timer are missing. */
+  /** Fill in what runs saved by earlier versions are missing. */
   function upgradeSave(s) {
     if (!s || s.version !== 4 || !s.player || !s.stageStart || !s.stageStart.player) return s;
     if (s.guard === undefined) s.guard = { by: 'player', cells: [] };
     if (s.passes === undefined) s.passes = 0;
+    if (s.specials === undefined) s.specials = new Array(SIZE).fill(null);
+    if (s.recent === undefined) s.recent = { player: [], enemy: [] };
     for (const p of [s.player, s.stageStart.player]) if (p.timeRank === undefined) p.timeRank = 0;
     return s;
   }
@@ -815,9 +962,10 @@
       ['idle', 'training', 'defeat'].includes(s.phase) &&
       isValidBoard(s.board) &&
       Array.isArray(s.land) && s.land.length === SIZE && s.land.every((v) => v === 0 || v === 1 || v === 2) &&
-      !!s.guard && ['player', 'enemy'].includes(s.guard.by) && Array.isArray(s.guard.cells) &&
-      s.guard.cells.every((i) => Number.isInteger(i) && i >= 0 && i < SIZE) && isCount(s.passes) &&
-      (s.intent === null || s.intent === 'burst' || COLORS.includes(s.intent)) &&
+      !!s.guard && ['player', 'enemy'].includes(s.guard.by) && isCellList(s.guard.cells) &&
+      !!s.recent && isCellList(s.recent.player) && isCellList(s.recent.enemy) &&
+      Array.isArray(s.specials) && s.specials.length === SIZE && s.specials.every((k) => k === null || k === 'row' || k === 'bomb') && isCount(s.passes) &&
+      (s.intent === null || s.intent === 'burst' || s.intent === 'erupt' || COLORS.includes(s.intent)) &&
       isValidPlayer(s.player) && isValidEnemy(s.enemy) &&
       !!s.stats && STAT_KEYS.every((k) => isCount(s.stats[k])) && isCount(s.lastReward) && Array.isArray(s.logs) &&
       !!s.stageStart && Number.isInteger(s.stageStart.stage) && s.stageStart.stage >= 1 &&
@@ -831,7 +979,7 @@
     attackForRank, maxHpForRank, upgradeCost, rewardForStage, attackOf, turnSeconds,
     makeRng, areAdjacent, findClusters, swapped, findSquare, readSwap, guardedCells, legalMoves,
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
-    enclosedCells, claimLand, landCount,
+    enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, ERUPT_MIN, ERUPT_FULL,
     applyCluster, applyBurst, startTurn, resolveTurn, passTurn, riftStorm,
     makeEnemy, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,
     createRunState, advanceStage, retryStage, buyUpgrade, upgradeSave, isValidBoard, isValidState

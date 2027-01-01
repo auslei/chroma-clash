@@ -360,6 +360,17 @@ test('monsters have a weakness and a resistance that change damage', () => {
   }
 });
 
+test('a player who saves up and erupts clears more rifts than one who never does', () => {
+  const total = (options) => {
+    let sum = 0;
+    for (let seed = 1; seed <= 40; seed++) sum += simulateRun(seed, 'casual', null, options);
+    return sum;
+  };
+  const erupts = total({ eruptAt: 15 }), never = total({ eruptAt: 99 });
+  console.log('    erupting ' + (erupts / 40).toFixed(1) + ' rifts, never ' + (never / 40).toFixed(1));
+  assert.ok(erupts > never);
+});
+
 test('a careful player clears at least 3× as many rifts as a random one', () => {
   const total = (style) => {
     let sum = 0;

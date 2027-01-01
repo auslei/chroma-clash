@@ -656,7 +656,7 @@ body.shake-lg .app { animation: appShakeLg .42s steps(2, end) 1; }
 
 .intent-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 7px; min-height: 26px; }
 .intent, .affinity span, .cond { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-display); line-height: 1.5; white-space: nowrap; }
-.intent { padding: 3px 6px; background: #2a1020; border: 1px solid var(--red-d); color: #ffc2cc; font-size: 7px; }
+.intent { min-height: 24px; padding: 3px 6px; background: #2a1020; border: 1px solid var(--red-d); color: #ffc2cc; font-size: 7px; }
 .intent b { font-weight: 400; color: #fff; }
 .affinity { display: inline-flex; gap: 8px; color: var(--muted); font-size: 6px; }
 .intent .pixel-svg { width: 16px; height: 16px; }
@@ -708,7 +708,6 @@ body.shake-lg .app { animation: appShakeLg .42s steps(2, end) 1; }
 
 /* The shared board locks while the monster uses it; the portrait carries the turn cue. */
 body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
-body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
 .board.is-locked { pointer-events: none; }
 .board-frame { transition: border-color .18s, opacity .18s, filter .18s; }
 
@@ -908,12 +907,27 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
 .tile.is-clearing { z-index: 5; border-color: #fff; animation: tileClear .16s steps(3, end) forwards; }
 .tile.is-clearing .tile-art { filter: drop-shadow(0 0 18px var(--tile-color)) brightness(2.2); }
 
-.board-hint {
-  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px;
-  margin: 0; padding: 0 4px;
-  color: var(--dim); font-size: 11px; font-weight: 700; line-height: 1.35; letter-spacing: .055em; text-align: center;
+.erupt-btn {
+  position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  width: 100%; min-height: 44px; padding: 8px 12px;
+  background: #171030; border: 2px solid var(--edge); color: var(--muted);
+  font-family: var(--font-display); font-size: 9px; line-height: 1.5; cursor: not-allowed;
 }
-.hint-key { padding: 3px 5px; background: #211a43; border: 1px solid var(--edge); color: var(--yellow); font-family: var(--font-display); font-size: 7px; line-height: 1.5; }
+.erupt-btn span { position: relative; z-index: 1; }
+.erupt-fill { position: absolute; inset: 0; background: #0e4a4d; transform: scaleX(0); transform-origin: 0 50%; transition: transform .3s steps(6, end); }
+.erupt-btn.is-ready { color: #fff6e9; border-color: #ff8a3d; }
+.erupt-btn.is-ready .erupt-fill { background: linear-gradient(180deg, #b8401f, #7c1f2c); }
+.erupt-btn.is-ready:not(:disabled) { cursor: pointer; box-shadow: 0 0 16px rgba(255, 138, 61, .45); }
+.erupt-btn.is-ready:not(:disabled):hover { filter: brightness(1.15); }
+.erupt-btn.is-hint { border-color: var(--yellow-l); animation: hintPulse .9s steps(2, end) infinite; }
+.land-bar.is-foe-primed b:last-child { color: #ffd348; animation: blink 1s steps(2, end) infinite; }
+
+/* Special runes: arrows clear a row, a ring clears the tiles around it. */
+.special { position: absolute; z-index: 2; inset: 0; pointer-events: none; filter: drop-shadow(0 0 4px #ffb84d); animation: specialPulse 1.2s steps(2, end) infinite; }
+@keyframes specialPulse { 50% { opacity: .72; } }
+.special--row { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' shape-rendering='crispEdges'%3E%3Cpath fill='%23120b26' d='M0 7h1V6h1V5h1V4h1V3h2v12H4v-1H3v-1H2v-1H1v-1H0zM18 7h-1V6h-1V5h-1V4h-1V3h-2v12h2v-1h1v-1h1v-1h1v-1h1z'/%3E%3Cpath fill='%23fff' d='M1 8h1V7h1V6h1V5h1v8H4v-1H3v-1H2v-1H1zM17 8h-1V7h-1V6h-1V5h-1v8h1v-1h1v-1h1v-1h1z'/%3E%3C/svg%3E") center / 100% no-repeat; }
+.special--bomb { inset: 3px; border: 3px dashed #fff; box-shadow: 0 0 0 1px #120b26, inset 0 0 0 1px #120b26, inset 0 0 9px #ff8a3d; }
+.tile.is-guarded .special { opacity: .6; animation: none; }
 
 /* --------------------------------------------------------------------------
    Player column
@@ -1301,6 +1315,7 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
    Responsive: compact desktop
    -------------------------------------------------------------------------- */
 @media (max-width: 1180px) and (min-width: 941px) {
+  .codex-rules p:nth-child(2) { display: none; }
   :root {
     --cell: clamp(32px, min(calc((100dvh - 282px) / 9), calc((100vw - 560px) / 9)), 58px);
     --gap: 3px;
@@ -1334,6 +1349,7 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
 
 /* Short laptop screens: keep the whole board + codex above the fold. */
 @media (max-height: 820px) and (min-width: 1181px) {
+  .erupt-btn { min-height: 34px; padding: 5px 12px; }
   .game-grid { padding-top: 11px; padding-bottom: 13px; }
   .codex-panel { padding-top: 9px; padding-bottom: 9px; }
   .enemy-portrait { height: clamp(108px, 15dvh, 132px); }
@@ -1380,7 +1396,7 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
   .player-panel { grid-area: player; align-self: stretch; }
   .turn-bar { grid-area: turn; width: 100%; }
   .board-frame { grid-area: stageboard; justify-self: center; align-self: start; }
-  .board-hint { grid-area: hint; }
+  .erupt-btn { grid-area: hint; min-height: 40px; }
   .codex-panel { display: none; }
   .log-panel { display: none; }
   .panel { filter: drop-shadow(3px 3px 0 rgba(2, 1, 8, .95)); clip-path: polygon(0 6px, 6px 6px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 6px), 0 calc(100% - 6px)); }
@@ -1444,8 +1460,7 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
   .conditions { gap: 3px; }
   .cond { gap: 2px; padding: 2px 3px; font-size: 5px; }
   .cond .pixel-svg { width: 11px; height: 11px; }
-  .board-hint { gap: 5px; font-size: 9px; line-height: 1.35; }
-  .hint-key { font-size: 6px; padding: 2px 4px; }
+  .special--bomb { inset: 1px; border-width: 2px; }
 
   .codex-panel { padding: 11px 12px 12px; }
   .codex-tip { display: none; }
@@ -1502,12 +1517,13 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
   .player-identity { gap: 4px; }
   .player-name h2 { margin-top: 2px; }
   .turn-bar { min-height: 35px; padding-top: 4px; padding-bottom: 4px; }
+  .erupt-btn { min-height: 32px; padding: 4px 8px; }
   .enemy-panel, .player-panel { padding-top: 7px; padding-bottom: 8px; }
 }
 
 @media (max-width: 940px) and (max-height: 620px) {
-  /* Tiny legacy screens: the board and HUD take priority over the hint line. */
-  .board-hint, .ai-chip { display: none; }
+  .ai-chip { display: none; }
+  .erupt-btn { min-height: 26px; padding: 2px 8px; }
   .enemy-portrait { width: 38px; height: 38px; }
   .enemy-heading { padding-right: 40px; min-height: 36px; }
   .conditions { margin-top: 3px; }
@@ -1577,6 +1593,7 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
   .title-star, .rune-chip, .tile.is-hint, .title-screen::before,
   .tile.is-selected::after, .tile.is-selected .tile-art,
   .tile.is-matched .tile-art, .tile.is-firing .tile-art,
+  .special, .erupt-btn, .land-bar b,
   .turn-bar, .chain-meter { animation: none !important; }
   .btn, .tile, .tile-art, .hp-fill { transition-duration: .01ms !important; }
   .callout.is-showing { animation-duration: .45s; }
