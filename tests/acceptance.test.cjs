@@ -535,7 +535,7 @@ test('monsters have a weakness and a resistance that change damage', () => {
 
 const owner = (s, id, side) => {
   if (side === 'player') s.player.skills = [{ id, level: 1, energy: E.skillCost(1) }];
-  else { s.enemy.kind = Object.keys(E.SKILLS).includes(id) ? E.SKILLS[id].kind : 'slime'; s.enemy.energy = E.skillCost(1); }
+  else { s.enemy.kind = Object.keys(E.SKILLS).includes(id) ? E.SKILLS[id].kind : 'slime'; s.enemy.skill = id; s.enemy.energy = E.skillCost(1); }
   return s;
 };
 
@@ -653,7 +653,7 @@ test('a full monster skill waits for the monster\'s own turn, and can be drained
 test('every kind of monster uses its skill', () => {
   const used = {};
   Object.keys(E.SKILLS).forEach((id) => {
-    const from = Array.from({ length: 12 }, (_, i) => i + 1).find((stage) => E.skillOf(E.nextEnemy(stage)) === id);
+    const from = Array.from({ length: 12 }, (_, i) => i + 1).find((stage) => E.nextEnemy(stage).kind === E.SKILLS[id].kind);
     for (let seed = 1; seed <= 30 && !used[id]; seed++) {
       simulateRun(seed, 'casual', (ev) => { if (ev.type === 'skill' && ev.actor === 'enemy') used[ev.id] = (used[ev.id] || 0) + 1; }, { from, rifts: 1 });
     }
@@ -664,10 +664,12 @@ test('every kind of monster uses its skill', () => {
 
 test('a win gives coins and the monster\'s skill; a repeat charges faster; a third can be exchanged', () => {
   const s = E.createRunState(4), rng = E.makeRng(4);
+  // Each monster brings the older of its two skills.
+  s.enemy.skill = null;
   assert.deepEqual(s.player.items, ['potion']); assert.equal(s.player.coins, 0); assert.deepEqual(s.player.skills, []);
   const win = () => { s.phase = 'training'; return E.collectLoot(s); };
   win(); assert.equal(s.player.coins, 30); assert.equal(s.player.skills[0].id, 'ooze');
-  E.advanceStage(s, rng); win(); assert.deepEqual(s.player.skills.map((k) => k.id), ['ooze', 'drain']);
+  E.advanceStage(s, rng); s.enemy.skill = null; win(); assert.deepEqual(s.player.skills.map((k) => k.id), ['ooze', 'drain']);
   E.advanceStage(s, rng); win(); assert.deepEqual(s.player.skills.map((k) => k.id), ['ooze', 'drain']);
   assert.equal(s.skillOffer.id, 'bramble');
   assert.equal(s.player.coins, 30 + 30 + 60, 'bosses pay double');
@@ -733,11 +735,11 @@ test('older saves get a bag and the skills of the monsters already beaten; bad s
 test('a player who saves up and erupts clears more rifts than one who never does', () => {
   const total = (options) => {
     let sum = 0;
-    for (let seed = 1; seed <= 24; seed++) sum += simulateRun(seed, 'casual', null, Object.assign({ rifts: 15 }, options));
+    for (let seed = 1; seed <= 120; seed++) sum += simulateRun(seed, 'casual', null, Object.assign({ rifts: 15 }, options));
     return sum;
   };
   const erupts = total({ eruptAt: 15 }), never = total({ eruptAt: 99 });
-  console.log('    erupting ' + (erupts / 24).toFixed(1) + ' rifts, never ' + (never / 24).toFixed(1));
+  console.log('    erupting ' + (erupts / 120).toFixed(1) + ' rifts, never ' + (never / 120).toFixed(1));
   assert.ok(erupts > never);
 });
 

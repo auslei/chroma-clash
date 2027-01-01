@@ -118,9 +118,9 @@ test('Meltdown sets the other side burning and plants nothing', () => {
 });
 
 test('each unlock is missing before its rift is beaten and there after it, in a new run and after a reload', () => {
-  assert.deepEqual(E.UNLOCKS.map((u) => [u.rift, u.id]), [[1, 'lines'], [2, 'bomb'], [3, 'skills'], [4, 'shop'], [5, 'land'], [6, 'perks'], [7, 'effects']]);
+  assert.deepEqual(E.UNLOCKS.map((u) => [u.rift, u.id]), [[1, 'lines'], [2, 'bomb'], [3, 'path'], [4, 'skills'], [5, 'shop'], [6, 'land'], [7, 'perks'], [8, 'effects']]);
   const s = E.createRunState(3, 0), rng = E.makeRng(3);
-  for (let rift = 1; rift <= 8; rift++) {
+  for (let rift = 1; rift <= 9; rift++) {
     assert.equal(s.stage, rift);
     for (const u of E.UNLOCKS) assert.equal(E.has(s, u.id), u.rift < rift, u.id + ' at rift ' + rift);
     assert.equal(E.has(s, 'insight'), rift > 3, 'timer and weak spots start at rift 4');
@@ -144,14 +144,14 @@ test('what is locked does nothing, for either side', () => {
   s = fight([...four, [4, 4, 'fire']], 1); play(s, 'player', ...swap);
   assert.deepEqual(s.specials.filter(Boolean), ['col'], '5 in a line still gives a line block before bombs');
   for (const side of ['player', 'enemy']) {
-    s = fight(four, 4); play(s, side, ...swap, true);
+    s = fight(four, 5); play(s, side, ...swap, true);
     assert.ok(s.land.every((v) => v === 0)); s.land.fill(side === 'player' ? 1 : 2); assert.equal(E.canErupt(s, side), false);
     const hit = (color, beaten) => { const t = fight([], beaten); E.applyCluster(t, { color, n: 5, cells: [] }, side, false, () => 0); return t[side === 'player' ? 'enemy' : 'player']; };
     for (const [color, key] of [['fire', 'burn'], ['water', 'chilled'], ['water', 'soaked'], ['lightning', 'stunned'], ['bronze', 'tripped']]) {
-      assert.ok(!hit(color, 6)[key]); assert.ok(hit(color, 7)[key]);
+      assert.ok(!hit(color, 7)[key]); assert.ok(hit(color, 8)[key]);
     }
   }
-  s = fight([], 2); s.enemy.energy = 6; assert.equal(E.enemySkill(s, E.makeRng(1)), null);
+  s = fight([], 3); s.enemy.energy = 6; assert.equal(E.enemySkill(s, E.makeRng(1)), null);
   s = fight([], 2); s.enemy.weak = 'fire';
   const plain = E.applyCluster(s, { color: 'fire', n: 3, cells: [] }, 'player', false).damage;
   s = fight([], 3); s.enemy.weak = 'fire';
@@ -272,13 +272,14 @@ test('careful play clears at least twice as many rifts as random play', () => {
 });
 
 test('skills about land wait for land: nobody charges, wins or uses them before it', () => {
-  const s = fight([[4, 0, 'heal'], [4, 1, 'heal'], [4, 2, 'fire'], [5, 2, 'heal']], 3);
+  const s = fight([[4, 0, 'heal'], [4, 1, 'heal'], [4, 2, 'fire'], [5, 2, 'heal']], 4);
   s.player.skills = [{ id: 'ooze', level: 1, energy: 0 }];
   assert.equal(E.skillWorks(s, 'ooze'), false); assert.equal(E.skillWorks(s, 'bramble'), true);
   play(s, 'player', at(4, 2), at(5, 2)); assert.equal(s.player.skills[0].energy, 0);
-  const foes = fight([[4, 0, 'heal'], [4, 1, 'heal'], [4, 2, 'fire'], [5, 2, 'heal']], 3);
+  const foes = fight([[4, 0, 'heal'], [4, 1, 'heal'], [4, 2, 'fire'], [5, 2, 'heal']], 4);
+  foes.enemy.skill = 'ooze';
   play(foes, 'enemy', at(4, 2), at(5, 2)); assert.equal(foes.enemy.energy, 0);
-  s.phase = 'training'; s.player.skills = [];
+  s.enemy.skill = 'ooze'; s.phase = 'training'; s.player.skills = [];
   assert.equal(E.collectLoot(s).skill, null, 'the slime keeps its Ooze'); assert.deepEqual(s.player.skills, []);
   const early = fight([], 1); early.player.skills = [{ id: 'ignite', level: 1, energy: 6 }];
   assert.equal(E.canUseSkill(early, 'player', 0), false, 'a skill saved by the live version waits for its unlock');

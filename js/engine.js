@@ -69,8 +69,8 @@
   const COST_GROWTH = 1.3;
   // A monster's health and attack at rift n are the first one's times 1 + a(n - 1) + b(n - 1)². Training
   // grows in a line too, so the steps shrink and the game tightens slowly instead of hitting a wall.
-  const HP_CURVE = [0.25, 0.025];
-  const ATTACK_CURVE = [0.4, 0.055];
+  const HP_CURVE = [0.26, 0.034];
+  const ATTACK_CURVE = [0.42, 0.061];
   // A boss's extra counts for that fight only.
   const BOSS_HP_MULT = 1.15;
   const BOSS_ATK_MULT = 1.1;
@@ -80,19 +80,23 @@
   const UNLOCKS = [
     { rift: 1, id: 'lines', name: 'Row and Column Blocks', text: 'Match 4 in a line to leave a block. Match it again to clear its whole row or column.' },
     { rift: 2, id: 'bomb', name: 'Bomb Block', text: 'Match 5 to leave a bomb. Match it again to clear the tiles around it.' },
-    { rift: 3, id: 'skills', name: 'Skills', text: 'Beat a monster to win its skill. Clear runes of its colour to fill it, then tap it to use it.' },
-    { rift: 4, id: 'shop', name: 'The Shop', text: 'Spend coins on potions and other items in camp. Tap one in a fight to use it.' },
-    { rift: 5, id: 'land', name: 'Land', text: 'Tiles you match become your land, locked to the monster for a turn. Hold ' + ERUPT_MIN + ' to erupt.' },
-    { rift: 6, id: 'perks', name: 'Perks', text: 'Pick one of three lasting boosts after every win.' },
-    { rift: 7, id: 'effects', name: 'Attack Effects', text: 'Fire can burn, ice chill, lightning stun and bronze trip. Bigger matches make it likelier.' }
+    { rift: 3, id: 'path', name: 'Hero Paths', text: 'Pick one of four paths. Its power charges on its own colour, and each boss lets you shape it.' },
+    { rift: 4, id: 'skills', name: 'Skills', text: 'Beat a monster to win its skill. Clear runes of its colour to fill it, then tap it to use it.' },
+    { rift: 5, id: 'shop', name: 'The Shop', text: 'Spend coins on potions and other items in camp. Tap one in a fight to use it.' },
+    { rift: 6, id: 'land', name: 'Land', text: 'Tiles you match become your land, locked to the monster for a turn. Hold ' + ERUPT_MIN + ' to erupt.' },
+    { rift: 7, id: 'perks', name: 'Perks', text: 'Pick one of three lasting boosts after every win.' },
+    { rift: 8, id: 'effects', name: 'Attack Effects', text: 'Fire can burn, ice chill, lightning stun and bronze trip. Bigger matches make it likelier.' }
   ];
   const ALL_UNLOCKED = UNLOCKS.length;
   // The turn clock, the monster's plan and its weak and tough spots come with the second realm.
   const NEEDED = UNLOCKS.reduce((out, u) => Object.assign(out, { [u.id]: u.rift }), { insight: 3 });
+  // These used to come a rift earlier. Players who had them by then keep them.
+  const NEEDED_BEFORE = { skills: 3, shop: 4, land: 5, perks: 6, effects: 7 };
   /** True once the rift that unlocks this has been beaten, in this run or an earlier one. */
-  const has = (state, id) => state.beaten >= NEEDED[id];
+  const has = (state, id) => state.beaten >= NEEDED[id] || state.legacy >= NEEDED_BEFORE[id];
   const MILESTONE = 12;
   // Each skill belongs to one kind of monster and charges on one colour. Beat the monster to win it.
+  // An ordinary monster has two and brings one of them to a fight.
   const SKILLS = {
     ooze: { name: 'Ooze', kind: 'slime', rune: 'heal', desc: 'Claims 6 random tiles as land.' },
     ignite: { name: 'Ignite', kind: 'bat', rune: 'fire', desc: 'Turns 4 random runes into fire.' },
@@ -105,7 +109,15 @@
     meltdown: { name: 'Meltdown', kind: 'titan', rune: 'fire', desc: 'Sets the other side burning for 3 turns.' },
     siphon: { name: 'Siphon', kind: 'eye', rune: 'heal', desc: 'Hits for 1.5 times attack, straight through a ward, and heals as much.' },
     step: { name: 'Shadowstep', kind: 'shade', rune: 'lightning', desc: 'Takes up to 4 tiles of the other side\'s land.' },
-    rush: { name: 'Knight\'s Charge', kind: 'knight', rune: 'ward', desc: 'Gives a second swap this turn.' }
+    rush: { name: 'Knight\'s Charge', kind: 'knight', rune: 'ward', desc: 'Gives a second swap this turn.' },
+    regrow: { name: 'Regrow', kind: 'slime', rune: 'heal', desc: 'Heals 12% of max health.' },
+    hex: { name: 'Hex', kind: 'shroom', rune: 'power', desc: 'Halves the other side\'s next hit.' },
+    shackles: { name: 'Ice Shackles', kind: 'wisp', rune: 'water', desc: 'Locks a whole row to the other side for a turn.' },
+    spikes: { name: 'Spikes', kind: 'crab', rune: 'ward', desc: 'Returns half of the next hit.' },
+    screech: { name: 'Screech', kind: 'bat', rune: 'fire', desc: 'Halves the other side\'s skill charge, a hero power included.' },
+    boulder: { name: 'Boulder', kind: 'golem', rune: 'bronze', desc: 'Hits for 1.5 times attack and smashes a random column into new runes.' },
+    doom: { name: 'Doom', kind: 'eye', rune: 'power', desc: 'A hit of 2.5 times attack that lands two turns later. A ward softens it.' },
+    veil: { name: 'Veil', kind: 'shade', rune: 'lightning', desc: 'The next hit misses.' }
   };
   const SKILL_SLOTS = 2;
   const SKILL_COST = 6;
@@ -120,14 +132,47 @@
   const MELTDOWN_BURN = 0.6;
   const SIPHON_MULT = 1.5;
   const STEP_TILES = 4;
+  const REGROW_SHARE = 0.12;
+  const BOULDER_MULT = 1.5;
+  const DOOM_MULT = 2.5;
+  const DOOM_TURNS = 2;
+  // Hero paths. The player follows one. Each of the first three bosses opens one fork, and every boss makes the power stronger.
+  const POWER_COST = 8;
+  const POWER_CHARGE = 1;
+  const POWER_STEP = 0.1;
+  // Damage, as a share of the hero's attack.
+  const WALL_MULT = 2.5, WALL_TURNS = 3, WALL_HEAL = 0.06, WALL_BLAST = 4;
+  const CONE_MULT = 3.4, CONE_WARD = 0.5;
+  const BOLT_MULT = 1.8, JUMP_MULT = 0.65, JUMPS = 5, MORE_JUMPS = 8;
+  const BLOW_MULT = 4.5, BLOW_BELOW = 0.3, BLOW_EARLY = 0.45;
+  const PATHS = {
+    flame: { name: 'Flame', rune: 'fire', power: 'Fire Wall', desc: 'For 3 turns the monster burns each time it attacks.', forks: [
+      [{ name: 'Long Burn', desc: 'The wall stands for 5 turns.' }, { name: 'White Heat', desc: 'The wall burns 50% hotter.' }],
+      [{ name: 'Cleanse', desc: 'Raising the wall burns away the monster\'s ward.' }, { name: 'Kindle', desc: 'Each burn heals you for 6% of your max HP.' }],
+      [{ name: 'Shelter', desc: 'While the wall stands, the monster\'s hits are halved.' }, { name: 'Backdraft', desc: 'The wall ends in a big blast.' }]] },
+    frost: { name: 'Frost', rune: 'water', power: 'Cone of Cold', desc: 'Hits, chills, and turns a cone of runes to ice.', forks: [
+      [{ name: 'Wide Cone', desc: 'The cone covers many more runes.' }, { name: 'Bitter Cold', desc: 'The hit is 35% harder.' }],
+      [{ name: 'Numb', desc: 'Empties the monster\'s skill charge.' }, { name: 'Ice Armor', desc: 'Raises a 50% ward for you.' }],
+      [{ name: 'Deep Freeze', desc: 'The monster misses its next turn, but never two in a row.' }, { name: 'Shatter', desc: 'A frosted monster takes triple damage.' }]] },
+    storm: { name: 'Storm', rune: 'lightning', power: 'Chain Lightning', desc: 'Hits once, then again for each lightning rune on the board, up to 5.', forks: [
+      [{ name: 'Long Chain', desc: 'Jumps up to 8 times.' }, { name: 'First Strike', desc: 'The first hit is 2.5 times as strong.' }],
+      [{ name: 'Quicken', desc: 'Gives one more swap this turn.' }, { name: 'Overload', desc: 'Stuns the monster, but never two turns in a row.' }],
+      [{ name: 'Conduit', desc: 'Jumps clear their runes, which count towards the next charge.' }, { name: 'Aftershock', desc: 'Strikes again next turn at half strength.' }]] },
+    steel: { name: 'Steel', rune: 'bronze', power: 'Deadly Strike', desc: 'One huge hit, doubled on a monster below 30% health.', forks: [
+      [{ name: 'Early Finish', desc: 'Doubles below 45% health.' }, { name: 'Heavy Blade', desc: 'The hit is 30% harder.' }],
+      [{ name: 'Pierce', desc: 'Ignores wards.' }, { name: 'Sweep', desc: 'Trips the monster, but never two turns in a row.' }],
+      [{ name: 'Executioner', desc: 'A kill keeps the power charged for the next fight.' }, { name: 'Star Blade', desc: 'Uses up stored power to hit for triple or more.' }]] }
+  };
   const ITEMS = {
     potion: { name: 'Healing Potion', cost: 25, desc: 'Restores 40% of your max HP.' },
     flask: { name: 'Fire Flask', cost: 30, desc: 'Hits for 4 times your attack, straight through a ward.' },
-    scroll: { name: 'Shuffle Scroll', cost: 15, desc: 'Deals a fresh board. Land stays.' }
+    scroll: { name: 'Shuffle Scroll', cost: 15, desc: 'Deals a fresh board. Land stays.' },
+    aegis: { name: 'Aegis Charm', cost: 80, desc: 'Nothing can hurt you for 2 monster turns. Once a fight.' }
   };
   const BAG_SIZE = 3;
   const POTION_SHARE = 0.4;
   const FLASK_MULT = 4;
+  const AEGIS_TURNS = 2;
   const COINS = 30;
   // Won after a fight. Each rank adds the same again; the ones without a max never run out.
   // The rune is the perk's icon.
@@ -646,13 +691,14 @@
     const cells = state.land.flatMap((v, i) => (v === owner && !keep.includes(i) ? [i] : []));
     const tiles = landCount(state, actor);
     me.power = 0;
-    const hit = strike(state, actor, null, eruptDamage(state, actor), [], false);
+    const scorched = scorch(state, actor);
+    const hit = me.hp > 0 ? strike(state, actor, null, eruptDamage(state, actor), [], false) : { damage: 0, blocked: 0 };
     me.power = power;
     beginMove(state, actor);
     cells.forEach((i) => { state.land[i] = 0; });
     state.recent[actor] = [];
     state.passes = 0;
-    return Object.assign({ type: 'erupt', actor, tiles, cells }, hit);
+    return Object.assign({ type: 'erupt', actor, tiles, cells, scorched }, hit);
   }
 
   // ---------------------------------------------------------------------------
@@ -660,7 +706,8 @@
   // ---------------------------------------------------------------------------
   /** A duelist's fight-only conditions. They reset at the start of every rift. */
   function freshConditions() {
-    return { ward: 0, power: 0, soaked: false, burn: null, chilled: false, stunned: false, tripped: false, steady: false, encore: 0, roused: false };
+    return { ward: 0, power: 0, soaked: false, burn: null, chilled: false, stunned: false, tripped: false, steady: false, encore: 0, roused: false,
+      aegis: 0, charmed: false, hexed: false, spikes: false, veil: false, doom: null, wall: null, echo: 0 };
   }
 
   /** Clear the field for a new fight: conditions, land, and the boss opening. */
@@ -669,7 +716,9 @@
     Object.assign(state.enemy, freshConditions());
     state.player.ward = startWard(perk(state, 'player', 'guard'));
     state.player.skills.forEach((skill) => { skill.energy = 0; });
-    state.player.used = { skill: false, item: false };
+    state.player.used = { skill: false, item: false, power: false };
+    // A charge kept by Executioner stays until it is used.
+    if (state.player.hero) state.player.hero.energy = state.player.hero.kept ? POWER_COST : 0;
     state.enemy.energy = 0;
     state.land = new Array(SIZE).fill(0);
     state.guard = { by: 'player', cells: [] };
@@ -685,6 +734,7 @@
 
   function hurt(state, side, amount) {
     const target = state[side];
+    if (target.aegis) return 0;
     const dealt = Math.min(target.hp, Math.max(0, amount));
     target.hp -= dealt;
     state.stats[side === 'enemy' ? 'damage' : 'damageTaken'] += dealt;
@@ -696,12 +746,59 @@
     return dealt;
   }
 
+  /** Veil makes the first hit miss, and is then gone. */
+  function misses(target) {
+    const veiled = target.veil;
+    target.veil = false;
+    return veiled;
+  }
+
+  /** A hit lands, wards already counted: Hex and Shelter weaken it, and Spikes answer it. */
+  function land(state, actor, amount) {
+    const me = state[actor], foe = state[opponent(actor)];
+    const force = (me.hexed ? 0.5 : 1) * (me.wall && me.wall.shelter ? 0.5 : 1);
+    me.hexed = false;
+    const dealt = hurt(state, opponent(actor), Math.round(amount * force));
+    if (foe.spikes && dealt > 0 && foe.hp > 0) {
+      foe.spikes = false;
+      hurt(state, actor, Math.round(dealt / 2));
+    }
+    return dealt;
+  }
+
+  /** A hit that is not a match: skills, items and hero powers. It spends a ward unless it goes through. */
+  function smite(state, actor, amount, through) {
+    const foe = state[opponent(actor)];
+    if (misses(foe)) return 0;
+    const ward = through ? 0 : foe.ward;
+    if (!through) foe.ward = 0;
+    return land(state, actor, Math.round(amount * (1 - ward)));
+  }
+
+  /** The monster attacks through a Fire Wall. */
+  function scorch(state, actor) {
+    const wall = state[actor].wall, other = state[opponent(actor)];
+    if (!wall) return null;
+    const damage = hurt(state, actor, wall.damage);
+    const healed = wall.heal ? Math.min(other.maxHp - other.hp, Math.round(other.maxHp * WALL_HEAL)) : 0;
+    other.hp += healed;
+    state.stats.healed += healed;
+    return { damage, healed };
+  }
+
+  /** Stun or trip, but nobody suffers either two turns in a row. */
+  function daze(target, key) {
+    if (target.steady || target.stunned || target.tripped) return false;
+    return (target[key] = true);
+  }
+
   /** Shared by every attack: land, power, weakness, soak and ward, in that order. */
   function strike(state, actor, color, raw, cells, chain) {
     const source = state[actor], side = opponent(actor), target = state[side];
     const landTiles = cells.filter((i) => state.land[i] === LAND_ID[actor]).length;
     const power = chain ? 0 : source.power;
     if (!chain) source.power = 0;
+    if (misses(target)) return { damage: 0, blocked: 0, ward: 0, smashed: false, power, landTiles, affinity: null, shocked: false, missed: true };
     const affinity = !has(state, 'insight') ? null : color && target.weak === color ? 'weak' : (color && target.resist === color ? 'resist' : null);
     const shocked = color === 'lightning' && target.soaked;
     if (shocked) target.soaked = false;
@@ -711,9 +808,9 @@
     const smashed = color === 'bronze' && ward > 0;
     target.ward = 0;
     const reduced = smashed ? full : Math.round(full * (1 - ward));
-    const damage = hurt(state, side, reduced);
+    const health = source.hp, damage = land(state, actor, reduced);
     state.stats.blocked += full - reduced;
-    return { damage, blocked: full - reduced, ward: smashed ? 0 : ward, smashed, power, landTiles, affinity, shocked };
+    return { damage, returned: health - source.hp, blocked: full - reduced, ward: smashed ? 0 : ward, smashed, power, landTiles, affinity, shocked };
   }
 
   /** hex is the attacker's rank in Cruel Runes. */
@@ -729,9 +826,7 @@
     } else if (effect === 'chill') {
       target.chilled = true;
     } else {
-      // Nobody is stunned or tripped two turns in a row.
-      if (target.steady || target.stunned || target.tripped) return undefined;
-      target[effect === 'stun' ? 'stunned' : 'tripped'] = true;
+      if (!daze(target, effect === 'stun' ? 'stunned' : 'tripped')) return undefined;
     }
     return effect;
   }
@@ -757,7 +852,7 @@
       Object.assign(result, strike(state, actor, color, raw, cluster.cells, chain));
       const target = state[opponent(actor)];
       const effects = has(state, 'effects');
-      if (effects && color === 'water') target.soaked = true;
+      if (effects && color === 'water' && !result.missed) target.soaked = true;
       if (effects && roll && !chain && result.damage > 0 && target.hp > 0 && roll() < effectChance(color, n, perk(state, actor, 'hex'))) {
         const effect = inflict(target, color, result.damage, BURN_TURNS + perk(state, actor, 'ember'));
         if (effect) result.effect = effect;
@@ -776,7 +871,7 @@
     return result;
   }
 
-  /** Burn ticks as a turn begins, ignoring wards, then Wellspring heals. A tripped duelist then has to skipTurn. */
+  /** Burn and Doom strike as a turn begins, then Wellspring heals, and the hero's Aftershock and Fire Wall take effect. A tripped duelist then has to skipTurn. */
   function startTurn(state, actor) {
     const me = state[actor], tripped = me.tripped;
     let burn = 0;
@@ -785,11 +880,34 @@
       me.burn.turns -= 1;
       if (me.burn.turns <= 0) me.burn = null;
     }
+    let doom = 0, blast = 0, echo = 0;
+    if (me.doom) {
+      const { damage, turns } = me.doom;
+      me.doom = turns > 1 ? { damage, turns: turns - 1 } : null;
+      if (!me.doom) {
+        doom = hurt(state, actor, Math.round(damage * (1 - me.ward)));
+        me.ward = 0;
+      }
+    }
+    if (actor === 'player' && me.hp > 0) {
+      const foe = state.enemy, wall = foe.wall;
+      echo = hurt(state, 'enemy', me.echo);
+      me.echo = 0;
+      if (wall) {
+        foe.wall = wall.turns > 1 ? Object.assign({}, wall, { turns: wall.turns - 1 }) : null;
+        if (!foe.wall) blast = hurt(state, 'enemy', wall.blast);
+      }
+    }
+    me.aegis = Math.max(0, me.aegis - 1);
     const healed = me.hp > 0 ? Math.min(me.maxHp - me.hp, Math.round(me.maxHp * 0.03 * perk(state, actor, 'spring'))) : 0;
     me.hp += healed;
     state.stats.healed += healed;
-    if (actor === 'player') state.player.used = { skill: false, item: false };
-    return { burn, healed, tripped };
+    if (actor === 'player') {
+      me.used = { skill: false, item: false, power: false };
+      // Like a monster's skill, a power fills a little by itself, so that every fight shows it.
+      if (me.hero) me.hero.energy = Math.min(POWER_COST, me.hero.energy + POWER_CHARGE);
+    }
+    return { burn, healed, tripped, doom, blast, echo };
   }
 
   /** Lose a turn to a trip. Unlike a pass, it does not count towards a rift storm. */
@@ -806,7 +924,10 @@
    * and simulations simply run it through. The caller checks legality first.
    */
   function* resolveTurn(state, actor, move, rng) {
-    const foe = state[opponent(actor)], calm = !foe.roused;
+    const foe = state[opponent(actor)], me = state[actor], calm = !foe.roused;
+    // Spikes and a Fire Wall can end the attacker's own fight.
+    const over = () => foe.hp <= 0 || me.hp <= 0;
+    let wall = me.wall;
     const first = readMove(state, actor, move.a, move.b);
     let clusters = first.clusters;
     state.board = swapped(state.board, move.a, move.b);
@@ -823,14 +944,18 @@
       // Special blocks are the player's: to the monster they are plain runes.
       const blast = actor === 'player' ? blastCells(state.specials, matched, locked) : [], cells = matched.concat(blast);
       yield { type: 'wave', wave, cells: matched };
+      if (wall && usesAttack({ clusters })) {
+        wall = null;
+        yield Object.assign({ type: 'scorch', actor }, scorch(state, actor));
+      }
       for (const cluster of ordered) {
-        if (foe.hp <= 0) break;
+        if (over()) break;
         yield { type: 'match', wave, cells: cluster.cells, result: applyCluster(state, cluster, actor, wave > 1, rng) };
       }
-      if (blast.length && foe.hp > 0) {
+      if (blast.length && !over()) {
         yield Object.assign({ type: 'blast', wave, actor, cells: blast }, blastHit(state, actor, blast.map((i) => state.board[i]), wave > 1));
       }
-      if (foe.hp > 0) yield Object.assign({ type: 'land', wave, cells }, claimLand(state, cells, actor));
+      if (!over()) yield Object.assign({ type: 'land', wave, cells }, claimLand(state, cells, actor));
       gainEnergy(state, actor, cells.map((i) => state.board[i]));
       // The move that turns a boss does not also take charge off it.
       if (calm && foe.roused) foe.energy = SKILL_COST;
@@ -848,7 +973,7 @@
         state.guard.held = held.filter((i) => !heldSpecials.includes(i) || taken.includes(i)).concat(fallen.follow(heldSpecials));
       }
       yield { type: 'collapse', wave, cells: cleared, drops: fallen.drops, made: kinds };
-      if (foe.hp <= 0) return;
+      if (over()) return;
       clusters = findClusters(state.board);
     }
     // A new special block is off limits to the monster for a turn, wherever it came to rest.
@@ -864,7 +989,7 @@
     const each = SWEPT / 3 * (1 + 0.5 * perk(state, actor, 'blast')) * (chain ? CHAIN_MULT : 1);
     const count = (color) => colors.filter((c) => c === color).length;
     const force = ATTACK_COLORS.reduce((sum, c) => sum + count(c) * ELEMENT_MULT[c] * (!has(state, 'insight') ? 1 : foe.weak === c ? WEAK_MULT : foe.resist === c ? RESIST_MULT : 1), 0);
-    const result = { damage: force ? hurt(state, opponent(actor), Math.max(1, Math.round(attackOf(state, actor) * force * each))) : 0 };
+    const result = { damage: force && !misses(foe) ? land(state, actor, Math.max(1, Math.round(attackOf(state, actor) * force * each))) : 0 };
     result.healed = Math.min(me.maxHp - me.hp, Math.round(me.maxHp * HEAL_SHARE * count('heal') * each));
     me.hp += result.healed;
     state.stats.healed += result.healed;
@@ -882,7 +1007,9 @@
   // ---------------------------------------------------------------------------
   const coinsFor = (enemy) => COINS * (enemy.isBoss ? 2 : 1);
   const skillCost = (level) => Math.max(3, SKILL_COST + 1 - level);
-  const skillOf = (enemy) => Object.keys(SKILLS).find((id) => SKILLS[id].kind === enemy.kind);
+  /** The skill this monster brought, or its kind's first one. */
+  const skillOf = (enemy) => (Object.hasOwn(SKILLS, enemy.skill || '') && SKILLS[enemy.skill].kind === enemy.kind ? enemy.skill
+    : Object.keys(SKILLS).find((id) => SKILLS[id].kind === enemy.kind));
 
   /** The skill in a slot, as { id, energy, cost }. A monster has one, and its slot is ignored. */
   function readSkill(state, actor, slot) {
@@ -902,6 +1029,7 @@
     const count = (id) => chargeFrom(state, id, colors), foe = state.enemy;
     if (actor === 'enemy') { foe.energy = Math.min(SKILL_COST, foe.energy + count(skillOf(foe))); return; }
     state.player.skills.forEach((skill) => { skill.energy = Math.min(skillCost(skill.level), skill.energy + count(skill.id)); });
+    chargeHero(state, colors);
     foe.energy = Math.max(0, foe.energy - count(skillOf(foe)));
   }
 
@@ -917,7 +1045,41 @@
     if (skill.id === 'snap') return !foe.chilled;
     if (skill.id === 'harden') return state[actor].ward < HARDEN_WARD;
     if (skill.id === 'quake' || skill.id === 'step') return openLand(state, actor).length > 0;
+    if (skill.id === 'regrow') return state[actor].hp < state[actor].maxHp;
+    if (skill.id === 'hex') return !foe.hexed;
+    if (skill.id === 'spikes' || skill.id === 'veil') return !state[actor][skill.id];
+    if (skill.id === 'doom') return !foe.doom;
+    if (skill.id === 'screech') return actor === 'player' ? foe.energy > 0 : foe.skills.concat(foe.hero || []).some((k) => k.energy > 0);
     return skill.id !== 'rush' || state[actor].encore === 0;
+  }
+
+  const pluck = (pool, rng) => pool.splice(Math.floor(rng() * pool.length), 1)[0];
+
+  /** Recolour up to n of these runes. It sets up matches but never makes one by itself, and never takes the player's last move. */
+  function recolour(state, actor, color, among, n, rng) {
+    const free = actor === 'enemy' || !legalMoves(state, actor).length;
+    const pool = among.filter((i) => state.board[i] !== color), cells = [];
+    while (pool.length && cells.length < n) {
+      const i = pluck(pool, rng), before = state.board, next = before.slice();
+      next[i] = color;
+      if (findClusters(next).length) continue;
+      state.board = next;
+      if (free || legalMoves(state, actor).length) cells.push(i);
+      else state.board = before;
+    }
+    return cells;
+  }
+
+  /** Put new runes in these tiles, each of another colour than before, without making a match. */
+  function renew(state, cells, rng) {
+    for (const i of cells) {
+      const options = COLORS.filter((color) => color !== state.board[i]);
+      while (options.length) {
+        const next = state.board.slice();
+        next[i] = pluck(options, rng);
+        if (!findClusters(next).length) { state.board = next; break; }
+      }
+    }
   }
 
   /** Use a full skill. It costs no turn. Returns what happened, or null if it cannot be used. */
@@ -925,24 +1087,12 @@
     if (!canUseSkill(state, actor, slot)) return null;
     const { id } = readSkill(state, actor, slot), me = state[actor], foe = state[opponent(actor)];
     const locked = lockedFor(state, actor), cells = [];
-    const pick = (pool) => pool.splice(Math.floor(rng() * pool.length), 1)[0];
+    const pick = (pool) => pluck(pool, rng);
     if (actor === 'enemy') me.energy = 0;
     else { me.skills[slot].energy = 0; me.used.skill = true; }
     const draw = (pool, n) => { while (pool.length && cells.length < n) cells.push(pick(pool)); };
     const unlocked = () => state.board.flatMap((_, i) => (locked.includes(i) ? [] : [i]));
-    /** Recolour runes. It sets up matches but never makes one by itself, and never takes the player's last move. */
-    const paint = (color, n) => {
-      const free = actor === 'enemy' || !legalMoves(state, actor).length;
-      const pool = unlocked().filter((i) => state.board[i] !== color);
-      while (pool.length && cells.length < n) {
-        const i = pick(pool), before = state.board, next = before.slice();
-        next[i] = color;
-        if (findClusters(next).length) continue;
-        state.board = next;
-        if (free || legalMoves(state, actor).length) cells.push(i);
-        else state.board = before;
-      }
-    };
+    const paint = (color, n) => cells.push(...recolour(state, actor, color, unlocked(), n, rng));
     let amount = 0;
     if (id === 'ooze') {
       draw(unlocked().filter((i) => state.land[i] !== LAND_ID[actor]), OOZE_TILES);
@@ -964,12 +1114,120 @@
     } else if (id === 'meltdown') {
       foe.burn = { damage: Math.max(1, Math.round(attackOf(state, actor) * MELTDOWN_BURN), foe.burn ? foe.burn.damage : 0), turns: BURN_TURNS + perk(state, actor, 'ember') };
     } else if (id === 'siphon') {
-      amount = hurt(state, opponent(actor), Math.round(attackOf(state, actor) * SIPHON_MULT));
+      amount = smite(state, actor, attackOf(state, actor) * SIPHON_MULT, true);
       const healed = Math.min(me.maxHp - me.hp, amount);
       me.hp += healed;
       state.stats.healed += healed;
-    } else me.encore = 1;
+    } else if (id === 'regrow') {
+      amount = Math.min(me.maxHp - me.hp, Math.round(me.maxHp * REGROW_SHARE));
+      me.hp += amount;
+      state.stats.healed += amount;
+    } else if (id === 'hex') foe.hexed = true;
+    else if (id === 'spikes' || id === 'veil') me[id] = true;
+    else if (id === 'shackles') {
+      const row = Math.floor(rng() * ROWS);
+      cells.push(...Array.from({ length: COLS }, (_, x) => row * COLS + x));
+      state.pending = cells.slice();
+    } else if (id === 'screech') {
+      for (const k of actor === 'player' ? [foe] : foe.skills.concat(foe.hero || [])) k.energy = Math.floor(k.energy / 2);
+    } else if (id === 'boulder') {
+      amount = smite(state, actor, attackOf(state, actor) * BOULDER_MULT);
+      const col = Math.floor(rng() * COLS);
+      cells.push(...Array.from({ length: ROWS }, (_, y) => y * COLS + col).filter((i) => !locked.includes(i)));
+      if (actor === 'enemy') cells.forEach((i) => { state.specials[i] = null; });
+      renew(state, cells, rng);
+    } else if (id === 'doom') foe.doom = { damage: Math.round(attackOf(state, actor) * DOOM_MULT), turns: DOOM_TURNS };
+    else me.encore = 1;
     return { type: 'skill', actor, id, cells, amount };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hero paths
+  // ---------------------------------------------------------------------------
+  const powerLevel = (state) => Math.max(1, state.player.forks);
+  function chargeHero(state, colors) {
+    const hero = state.player.hero;
+    if (hero) hero.energy = Math.min(POWER_COST, hero.energy + colors.filter((c) => c === PATHS[hero.path].rune).length);
+  }
+
+  /** Paths are for camp, a lost fight, and the first move of a run that has none yet. */
+  const canChangePath = (state) => has(state, 'path') && !state.replay &&
+    (state.phase === 'training' || state.phase === 'defeat' || (state.phase === 'idle' && state.turn === 1 && !state.player.hero));
+
+  /** Follow a path. The choices already earned can then be made again. */
+  function choosePath(state, path) {
+    if (!canChangePath(state) || !Object.hasOwn(PATHS, path)) return false;
+    const begin = () => ({ path, picks: [], energy: 0, kept: false });
+    purse(state).hero = begin();
+    if (state.phase === 'idle') state.stageStart.player.hero = begin();
+    return true;
+  }
+
+  /** The fork waiting for a choice, or -1. */
+  function forkOpen(state) {
+    const { hero, forks } = purse(state);
+    return hero && hero.picks.length < Math.min(forks, PATHS[hero.path].forks.length) ? hero.picks.length : -1;
+  }
+
+  function chooseFork(state, side) {
+    if (!canChangePath(state) || forkOpen(state) < 0 || (side !== 0 && side !== 1)) return false;
+    purse(state).hero.picks.push(side);
+    return true;
+  }
+
+  const canUsePower = (state) => {
+    const p = state.player;
+    return !!p.hero && has(state, 'path') && p.hero.energy >= POWER_COST && !p.used.power && p.hp > 0 && state.enemy.hp > 0;
+  };
+
+  /** Let the charged power go. It costs no turn. Returns what happened, or null if it cannot be used. */
+  function usePower(state, rng) {
+    if (!canUsePower(state)) return null;
+    const me = state.player, foe = state.enemy, hero = me.hero;
+    const took = (fork, side) => hero.picks[fork] === side;
+    const force = attackOf(state, 'player') * (1 + POWER_STEP * (powerLevel(state) - 1));
+    const out = { type: 'power', actor: 'player', path: hero.path, level: powerLevel(state), cells: [], damage: 0 };
+    hero.energy = 0;
+    hero.kept = false;
+    me.used.power = true;
+    if (hero.path === 'flame') {
+      if (took(1, 0)) foe.ward = 0;
+      foe.wall = {
+        damage: Math.round(force * WALL_MULT * (took(0, 1) ? 1.5 : 1)), turns: took(0, 0) ? 5 : WALL_TURNS,
+        heal: took(1, 1), shelter: took(2, 0), blast: took(2, 1) ? Math.round(force * WALL_BLAST) : 0
+      };
+    } else if (hero.path === 'frost') {
+      out.shattered = took(2, 1) && foe.soaked;
+      out.damage = smite(state, 'player', force * CONE_MULT * (took(0, 1) ? 1.35 : 1) * (out.shattered ? 3 : 1));
+      if (out.shattered) foe.soaked = false;
+      const depth = took(0, 0) ? 4 : 3, top = Math.floor(rng() * (ROWS - depth + 1)), mid = depth - 1 + Math.floor(rng() * (COLS - 2 * depth + 2));
+      const locked = lockedFor(state, 'player');
+      const cone = state.board.flatMap((_, i) => (rowOf(i) >= top && rowOf(i) < top + depth && Math.abs(colOf(i) - mid) <= rowOf(i) - top && !locked.includes(i) ? [i] : []));
+      out.cells = recolour(state, 'player', 'water', cone, cone.length, rng);
+      foe.chilled = true;
+      if (took(1, 0)) foe.energy = 0;
+      if (took(1, 1)) me.ward = Math.max(me.ward, CONE_WARD);
+      if (took(2, 0)) out.dazed = daze(foe, 'tripped');
+    } else if (hero.path === 'storm') {
+      const pool = state.board.flatMap((color, i) => (color === 'lightning' ? [i] : [])), most = took(0, 0) ? MORE_JUMPS : JUMPS;
+      while (pool.length && out.cells.length < most) out.cells.push(pluck(pool, rng));
+      out.damage = smite(state, 'player', force * (BOLT_MULT * (took(0, 1) ? 2.5 : 1) + JUMP_MULT * out.cells.length));
+      if (took(1, 0) && me.encore === 0) me.encore = 1;
+      if (took(1, 1)) out.dazed = daze(foe, 'stunned');
+      if (took(2, 0)) {
+        chargeHero(state, out.cells.map(() => 'lightning'));
+        renew(state, out.cells, rng);
+      }
+      if (took(2, 1)) me.echo = Math.round(out.damage / 2);
+    } else {
+      out.doubled = foe.hp < foe.maxHp * (took(0, 0) ? BLOW_EARLY : BLOW_BELOW);
+      const boost = took(2, 1) && me.power > 0 ? Math.max(3, 1 + me.power) : 1;
+      if (boost > 1) me.power = 0;
+      out.damage = smite(state, 'player', Math.round(force * BLOW_MULT * (took(0, 1) ? 1.3 : 1)) * (out.doubled ? 2 : 1) * boost, took(1, 0));
+      if (took(1, 1)) out.dazed = daze(foe, 'tripped');
+      if (took(2, 0) && foe.hp <= 0) hero.kept = true;
+    }
+    return out;
   }
 
   /** Call once as the monster's turn begins. A full skill goes off; otherwise it charges, so there is always one turn to drain it. */
@@ -990,7 +1248,7 @@
 
   function canUseItem(state, slot) {
     const id = state.player.items[slot];
-    return !!id && !state.player.used.item && (id !== 'potion' || state.player.hp < state.player.maxHp);
+    return !!id && !state.player.used.item && (id !== 'potion' || state.player.hp < state.player.maxHp) && (id !== 'aegis' || !state.player.charmed);
   }
 
   /** Use up an item from the bag. It costs no turn. Returns what happened, or null if it cannot be used. */
@@ -1014,11 +1272,15 @@
       amount = Math.min(p.maxHp - p.hp, Math.round(p.maxHp * POTION_SHARE));
       p.hp += amount;
       state.stats.healed += amount;
-    } else if (id === 'flask') amount = hurt(state, 'enemy', Math.round(attackOf(state, 'player') * FLASK_MULT));
+    } else if (id === 'flask') amount = smite(state, 'player', attackOf(state, 'player') * FLASK_MULT, true);
+    else if (id === 'aegis') {
+      p.aegis = AEGIS_TURNS;
+      p.charmed = true;
+    }
     return { type: 'item', id, amount };
   }
 
-  /** After a loss the shop sells for the rematch, which starts from the checkpoint. */
+  /** After a loss, the shop, training and paths are for the rematch, which starts from the checkpoint. */
   const purse = (state) => (state.phase === 'defeat' ? state.stageStart.player : state.player);
 
   function canBuyItem(state, id) {
@@ -1041,7 +1303,9 @@
     const own = p.skills.find((skill) => skill.id === id);
     p.coins += coins;
     state.skillOffer = null;
-    state.newUnlock = state.beaten < state.stage ? (UNLOCKS.find((u) => u.rift === state.stage) || { id: null }).id : null;
+    const found = UNLOCKS.find((u) => u.rift === state.stage && !has(state, u.id));
+    state.newUnlock = found ? found.id : null;
+    if (state.enemy.isBoss) p.forks += 1;
     state.beaten = Math.max(state.beaten, state.stage);
     if (!skillWorks(state, skillOf(state.enemy))) return { coins, skill: null };
     if (own) own.level += 1;
@@ -1099,13 +1363,14 @@
     attack: Math.round(ENEMY_ATTACK * curve(stage, ATTACK_CURVE) * (isBoss ? BOSS_ATK_MULT : 1))
   });
 
-  /** The monster waiting at a rift. */
-  function nextEnemy(stage) {
+  /** The monster waiting at a rift. The run's seed decides which of its skills it brings. */
+  function nextEnemy(stage, seed) {
     const s = wholeStage(stage), round = Math.floor((s - 1) / ENEMY_TEMPLATES.length);
     const tpl = ENEMY_TEMPLATES[(s - 1) % ENEMY_TEMPLATES.length], prefixes = tpl.isBoss ? BOSS_PREFIXES : PREFIXES;
     const { maxHp, attack } = riftNumbers(s, !!tpl.isBoss);
+    const skills = Object.keys(SKILLS).filter((id) => SKILLS[id].kind === tpl.kind);
     return Object.assign({
-      kind: tpl.kind,
+      kind: tpl.kind, skill: skills[seed === undefined ? 0 : Math.floor(makeRng(seed * 31 + s)() * skills.length)],
       name: prefixes[Math.min(round, prefixes.length - 1)] + tpl.name,
       flavor: tpl.flavor, isBoss: !!tpl.isBoss, weak: tpl.weak, resist: tpl.resist,
       maxHp, hp: maxHp, attack, energy: 0
@@ -1138,7 +1403,9 @@
   function chargeWorth(state, actor, colors) {
     const count = (id) => chargeFrom(state, id, colors), foe = state.enemy, theirs = skillOf(foe);
     if (actor === 'enemy') return CHARGE_WORTH * Math.min(SKILL_COST - foe.energy, count(theirs));
-    return CHARGE_WORTH * state.player.skills.reduce((sum, skill) => sum + Math.min(skillCost(skill.level) - skill.energy, count(skill.id)), 0) +
+    const hero = state.player.hero;
+    const power = hero ? Math.min(POWER_COST - hero.energy, colors.filter((c) => c === PATHS[hero.path].rune).length) : 0;
+    return CHARGE_WORTH * state.player.skills.reduce((sum, skill) => sum + Math.min(skillCost(skill.level) - skill.energy, count(skill.id)), power) +
       CHARGE_WORTH / 2 * Math.min(foe.energy, count(theirs));
   }
 
@@ -1292,24 +1559,28 @@
     state.stageStart = makeStageCheckpoint(state);
   }
 
-  /** beaten: the furthest rift this player has ever beaten, which decides what is unlocked. */
-  function createRunState(seed, beaten = ALL_UNLOCKED) {
+  /** beaten: the furthest rift this player has ever beaten, which decides what is unlocked. legacy: the same, as it was before hero paths. */
+  function createRunState(seed, beaten = ALL_UNLOCKED, legacy = 0) {
+    const start = ((Number(seed) || Date.now()) >>> 0) || 1;
     const state = {
       version: 4,
       stage: 1,
+      seed: start,
       beaten,
+      legacy,
+      replay: null,
       newUnlock: null,
       gateSeen: false,
-      player: { hp: BASE_HP, maxHp: BASE_HP, atkRank: 0, hpRank: 0, timeRank: 0, xp: 0, perks: {}, skills: [], items: [], coins: 0 },
+      player: { hp: BASE_HP, maxHp: BASE_HP, atkRank: 0, hpRank: 0, timeRank: 0, xp: 0, perks: {}, skills: [], items: [], coins: 0, hero: null, forks: 0 },
       perkOffer: null,
       skillOffer: null,
       mercy: 0,
-      enemy: nextEnemy(1),
+      enemy: nextEnemy(1, start),
       logs: [],
       stats: freshStats()
     };
     if (has(state, 'shop')) state.player.items.push('potion');
-    beginStage(state, makeRng(seed));
+    beginStage(state, makeRng(start));
     return state;
   }
 
@@ -1320,7 +1591,7 @@
     state.stage += 1;
     state.newUnlock = null;
     state.skillOffer = null;
-    state.enemy = nextEnemy(state.stage);
+    state.enemy = nextEnemy(state.stage, state.seed);
     beginStage(state, rng);
   }
 
@@ -1330,6 +1601,28 @@
     state.player = start.player;
     state.enemy = start.enemy;
     beginStage(state, rng);
+  }
+
+  /** The furthest rift open to a replay: one beaten in this run. 0 if there is none. */
+  const topReplay = (state) => (state.replay ? 0 : state.phase === 'training' ? state.stage : state.phase === 'defeat' ? state.stage - 1 : 0);
+
+  /** Fight a beaten rift again for half its XP. Everything else waits as it is. */
+  function startReplay(state, stage, rng) {
+    if (!Number.isInteger(stage) || stage < 1 || stage > topReplay(state)) return false;
+    const back = JSON.parse(JSON.stringify(state));
+    state.player = JSON.parse(JSON.stringify(purse(state)));
+    Object.assign(state, { replay: { back }, stage, enemy: nextEnemy(stage, state.seed), perkOffer: null, skillOffer: null, newUnlock: null, logs: [] });
+    beginStage(state, rng);
+    return true;
+  }
+
+  /** Back to camp or the lost fight, richer by the XP alone. Returns that XP. */
+  function finishReplay(state, won) {
+    const xp = won ? Math.round(rewardForStage(state.stage) / 2) : 0, back = state.replay.back;
+    back.player.xp += xp;
+    if (back.phase === 'defeat') back.stageStart.player.xp += xp;
+    Object.assign(state, back);
+    return xp;
   }
 
   /** Put three different perks on offer, skipping any at their limit, and the ones about effects until those exist. */
@@ -1362,9 +1655,9 @@
     return true;
   }
 
-  /** Buy one training rank if the player can afford it. Mutates state.player. */
+  /** Buy one training rank if the player can afford it. */
   function buyUpgrade(state, type) {
-    const p = state.player;
+    const p = purse(state);
     if (!['atk', 'hp', 'time'].includes(type)) return { ok: false, reason: 'unknown' };
     const key = type + 'Rank';
     const cost = upgradeCost(p[key]);
@@ -1390,14 +1683,18 @@
   function isValidDuelist(d) {
     return !!d && isCount(d.hp) && Number.isFinite(d.maxHp) && d.maxHp >= 1 && d.hp <= d.maxHp &&
       isCount(d.ward) && d.ward <= 1 && isCount(d.power) && typeof d.soaked === 'boolean' && TURN_EFFECTS.every((k) => typeof d[k] === 'boolean') && [0, 1, 2].includes(d.encore) && typeof d.roused === 'boolean' &&
-      (d.burn === null || (!!d.burn && isCount(d.burn.damage) && isCount(d.burn.turns)));
+      isCount(d.aegis) && isCount(d.echo) && ['charmed', 'hexed', 'spikes', 'veil'].every((k) => typeof d[k] === 'boolean') &&
+      ['burn', 'doom', 'wall'].every((k) => d[k] === null || (!!d[k] && isCount(d[k].damage) && isCount(d[k].turns))) && (!d.wall || isCount(d.wall.blast));
   }
 
   const isSkill = (k) => !!k && Object.hasOwn(SKILLS, k.id) && Number.isInteger(k.level) && k.level >= 1 && isCount(k.energy);
   const isBag = (p) => Array.isArray(p.skills) && p.skills.length <= SKILL_SLOTS && p.skills.every(isSkill) &&
     Array.isArray(p.items) && p.items.length <= BAG_SIZE && p.items.every((id) => Object.hasOwn(ITEMS, id)) && isCount(p.coins) &&
-    !!p.used && typeof p.used.skill === 'boolean' && typeof p.used.item === 'boolean';
-  const isValidPlayer = (p) => isValidDuelist(p) && arePerks(p.perks) && isBag(p) && ['atkRank', 'hpRank', 'timeRank', 'xp'].every((k) => isCount(p[k]));
+    !!p.used && typeof p.used.skill === 'boolean' && typeof p.used.item === 'boolean' && typeof p.used.power === 'boolean';
+  const isHero = (p) => Number.isInteger(p.forks) && p.forks >= 0 && (p.hero === null || (!!p.hero && Object.hasOwn(PATHS, p.hero.path) &&
+    Array.isArray(p.hero.picks) && p.hero.picks.length <= Math.min(3, p.forks) && p.hero.picks.every((side) => side === 0 || side === 1) &&
+    isCount(p.hero.energy) && typeof p.hero.kept === 'boolean'));
+  const isValidPlayer = (p) => isValidDuelist(p) && arePerks(p.perks) && isBag(p) && isHero(p) && ['atkRank', 'hpRank', 'timeRank', 'xp'].every((k) => isCount(p[k]));
   const isValidEnemy = (e) => isValidDuelist(e) && isCount(e.attack) && isCount(e.energy) && typeof e.name === 'string' && !!e.name &&
     typeof e.flavor === 'string' && ATTACK_COLORS.includes(e.weak) && ATTACK_COLORS.includes(e.resist) &&
     ENEMY_TEMPLATES.some((tpl) => tpl.kind === e.kind);
@@ -1434,6 +1731,10 @@
   function upgradeSave(s) {
     if (!s || s.version !== 4 || !s.player || !s.stageStart || !s.stageStart.player) return s;
     if (s.beaten === undefined) s.beaten = s.phase === 'training' ? s.stage : s.stage - 1;
+    if (s.legacy === undefined) s.legacy = s.beaten;
+    if (s.seed === undefined) s.seed = 1;
+    if (s.replay === undefined) s.replay = null;
+    if (s.replay) upgradeSave(s.replay.back);
     if (s.newUnlock === undefined) s.newUnlock = null;
     if (s.gateSeen === undefined) s.gateSeen = false;
     if (s.guard === undefined) s.guard = { by: 'player', cells: [] };
@@ -1457,6 +1758,9 @@
       if (p.items === undefined) p.items = ['potion'];
       if (p.coins === undefined) p.coins = 0;
       if (p.used === undefined) p.used = { skill: false, item: false };
+      if (p.used && p.used.power === undefined) p.used.power = false;
+      if (p.hero === undefined) p.hero = null;
+      if (p.forks === undefined) p.forks = Math.max(0, Math.floor((s.phase === 'training' && p === s.player ? s.stage : s.stage - 1) / REALM_RIFTS));
       if (p.skills === undefined) {
         // The skills of the last monsters already beaten, in the order they came in then. In camp, that includes this one.
         const last = s.phase === 'training' && p === s.player ? s.stage : s.stage - 1;
@@ -1465,9 +1769,7 @@
     }
     for (const e of [s.enemy, s.stageStart.enemy]) if (e && e.energy === undefined) e.energy = 0;
     for (const d of [s.player, s.enemy, s.stageStart.player, s.stageStart.enemy]) {
-      if (d && d.encore === undefined) d.encore = 0;
-      if (d && d.roused === undefined) d.roused = false;
-      if (d) TURN_EFFECTS.forEach((k) => { if (d[k] === undefined) d[k] = false; });
+      if (d) for (const [k, v] of Object.entries(freshConditions())) if (d[k] === undefined) d[k] = v;
     }
     if (Array.isArray(s.board) && s.board.length === 81) moveToSmallBoard(s);
     return s;
@@ -1478,7 +1780,8 @@
     return !!s && typeof s === 'object' && s.version === 4 &&
       Number.isInteger(s.stage) && s.stage >= 1 && Number.isInteger(s.turn) && s.turn >= 1 &&
       ['idle', 'training', 'defeat'].includes(s.phase) &&
-      isValidBoard(s.board) && isCount(s.beaten) && typeof s.gateSeen === 'boolean' &&
+      isValidBoard(s.board) && isCount(s.beaten) && isCount(s.legacy) && isCount(s.seed) &&
+      (s.replay === null || (!!s.replay && !!s.replay.back && s.replay.back.replay === null && s.replay.back.phase !== 'idle' && isValidState(s.replay.back))) && typeof s.gateSeen === 'boolean' &&
       (s.newUnlock === null || UNLOCKS.some((u) => u.id === s.newUnlock)) &&
       Array.isArray(s.land) && s.land.length === SIZE && s.land.every((v) => v === 0 || v === 1 || v === 2) &&
       !!s.guard && ['player', 'enemy'].includes(s.guard.by) && isCellList(s.guard.cells) && isCellList(s.guard.held || []) && isCellList(s.pending) &&
@@ -1502,6 +1805,7 @@
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, eruptMin, ERUPT_MIN, ERUPT_FULL, blastCells, lockedFor,
     applyCluster, skillWorks, freshRunes, startTurn, skipTurn, stunBlocks,
+    PATHS, POWER_COST, POWER_CHARGE, powerLevel, canChangePath, choosePath, forkOpen, chooseFork, canUsePower, usePower, topReplay, startReplay, finishReplay,
     SKILLS, SKILL_SLOTS, ENEMY_CHARGE, skillOf, coinsFor, skillCost, readSkill, canUseSkill, useSkill, enemySkill, endSwap,
     ITEMS, BAG_SIZE, FLASK_MULT, POTION_SHARE, canUseItem, useItem, purse, canBuyItem, buyItem, collectLoot, swapSkill, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,
     REALMS, realmOf, heroLook, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,

@@ -140,7 +140,7 @@ test('Cone of Cold: hits, chills and freezes runes, and every choice does what i
   E.skipTurn(freeze, 'enemy'); freeze.player.hero.energy = E.POWER_COST; E.startTurn(freeze, 'player'); cast(freeze);
   assert.equal(freeze.enemy.tripped, false, 'never two turns in a row');
   const crack = (soaked) => { const x = hero('frost', [0, 0, 1]); x.enemy.soaked = soaked; return lost(x, 'enemy', () => cast(x)); };
-  assert.ok(Math.abs(crack(true) - crack(false) * 2) <= 1);
+  assert.ok(Math.abs(crack(true) - crack(false) * 3) <= 2);
 });
 
 test('Chain Lightning: jumps once for each lightning rune, and every choice does what it says', () => {
@@ -151,7 +151,7 @@ test('Chain Lightning: jumps once for each lightning rune, and every choice does
   assert.ok(dealt([0], 9)[0] > d[3]); assert.ok(dealt([1], 0)[0] > d[0] * 2);
   assert.equal(E.endSwap(dealt([0, 0], 2)[1], 'player'), true, 'one more swap');
   assert.equal(dealt([0, 1], 2)[1].enemy.stunned, true);
-  const s = dealt([0, 0, 0], 3)[1]; assert.equal(s.specials.filter((k) => k === 'bomb').length, 1); assert.equal(s.board[s.specials.indexOf('bomb')], 'lightning');
+  const s = dealt([0, 0, 0], 3)[1]; assert.equal(s.board.filter((c) => c === 'lightning').length, 0, 'the runes it jumped to are gone'); assert.equal(s.player.hero.energy, 3); assert.equal(E.findClusters(s.board).length, 0);
   const [first, echo] = dealt([0, 1, 1], 3); const again = E.startTurn(echo, 'player').echo;
   assert.ok(Math.abs(again - first / 2) <= 1); assert.equal(E.startTurn(echo, 'player').echo, 0, 'once');
 });
@@ -213,7 +213,7 @@ test('each ordinary monster draws one of two skills, the same one the camp promi
   }
   assert.equal(seen.size, 20);
   const used = new Set();
-  for (let seed = 1; seed <= 24 && used.size < 20; seed++) simulateRun(seed, 'casual', (ev) => { if (ev.type === 'skill' && ev.actor === 'enemy') used.add(ev.id); }, { rifts: 12 });
+  for (let seed = 1; seed <= 80 && used.size < 20; seed++) simulateRun(seed, 'casual', (ev) => { if (ev.type === 'skill' && ev.actor === 'enemy') used.add(ev.id); }, { rifts: 15 });
   assert.deepEqual(Object.keys(E.SKILLS).filter((id) => !used.has(id)), []);
 });
 
@@ -290,7 +290,7 @@ test('no path clears more than 20% more rifts than another', () => {
 test('three replays before a rematch help', () => {
   const won = (replays) => { let n = 0; for (let seed = 1; seed <= 60; seed++) n += simulateRun(seed, 'casual', null, { rifts: 14, replays }); return n; };
   const none = won(0), three = won(3);
-  console.log('    rematches won: ' + none + ' without, ' + three + ' with');
+  console.log('    rematches won per loss-prone run: ' + (none / 60).toFixed(2) + ' without, ' + (three / 60).toFixed(2) + ' with');
   assert.ok(three > none);
 });
 

@@ -2,6 +2,8 @@
 'use strict';
 const E = require('../js/engine.js');
 
+const REMATCHES = 10;
+
 function casualMove(s, rng, eruptAt) {
   const chilled = s.player.chilled;
   if (rng() < (chilled ? 0.2 : 0.1)) return null;
@@ -21,6 +23,10 @@ function useBag(s, style, rng, log) {
     const used = E.useSkill(s, 'player', slot, rng);
     if (used && log) log(used, s);
   });
+  if (wise || rng() < 0.5) {
+    const used = E.usePower(s, rng);
+    if (used && log) log(used, s);
+  }
   const slot = Math.floor(rng() * s.player.items.length);
   if (wise ? s.player.hp < s.player.maxHp * 0.4 : rng() < 0.2) E.useItem(s, wise ? s.player.items.indexOf('potion') : slot, rng);
 }
@@ -30,6 +36,8 @@ function useBag(s, style, rng, log) {
  * options.eruptAt: erupt as soon as this much land is held, and never before.
  * options.beaten: the furthest rift beaten before, which decides what is unlocked. Without it, everything is.
  * options.from: start at this rift, trained for it. options.rifts: stop after clearing this many.
+ * options.path: the hero path to follow. Without it, the seed picks one.
+ * options.replays: after the first loss, replay the furthest beaten rift this often, train, and return the share of rematches won (0 without a loss).
  * 'careful' plays the same way as the in-game hint; 'random' plays any legal swap.
  * 'casual' stands in for a real person on the clock: it spots four swaps at a
  * time, erupts now and then, and runs out of time on one turn in ten.
@@ -37,10 +45,16 @@ function useBag(s, style, rng, log) {
 function simulateRun(seed, style, log, options) {
   const rng = E.makeRng(seed * 7919);
   const s = E.createRunState(seed, options && options.beaten);
+  const path = (options && options.path) || Object.keys(E.PATHS)[seed % 4];
+  const followPath = () => {
+    if (!s.player.hero) E.choosePath(s, path);
+    while (E.forkOpen(s) >= 0 && E.chooseFork(s, (seed >> (2 + E.forkOpen(s))) % 2));
+  };
+  const train = () => { for (;;) { const p = E.purse(s); if (!E.buyUpgrade(s, p.atkRank <= p.hpRank ? 'atk' : 'hp').ok) return; } };
   const drain = (gen) => { for (const ev of gen) if (log) log(ev, s); };
   const play = (actor, choose) => {
-    if (E.startTurn(s, actor).tripped && s[actor].hp > 0) { E.skipTurn(s, actor); if (log) log({ type: 'skip', actor }, s); return; }
-    if (s[actor].hp <= 0) return;
+    if (E.startTurn(s, actor).tripped && s[actor].hp > 0 && s.enemy.hp > 0) { E.skipTurn(s, actor); if (log) log({ type: 'skip', actor }, s); return; }
+    if (s[actor].hp <= 0 || s.enemy.hp <= 0) return;
     let move;
     if (actor === 'enemy') {
       const used = E.enemySkill(s, rng);
@@ -65,7 +79,8 @@ function simulateRun(seed, style, log, options) {
     E.collectLoot(s);
     s.player.xp += E.rewardForStage(s.stage);
     while (E.buyItem(s, 'potion'));
-    while (E.buyUpgrade(s, s.player.atkRank <= s.player.hpRank ? 'atk' : 'hp').ok);
+    train();
+    followPath();
     E.offerPerks(s, rng);
     if (s.perkOffer) E.choosePerk(s, s.perkOffer[0]);
     E.advanceStage(s, rng);
@@ -82,15 +97,30 @@ function simulateRun(seed, style, log, options) {
   };
   const from = (options && options.from) || 1, goal = from + ((options && options.rifts) || Infinity);
   while (s.stage < from) nextRift();
-  for (let turns = 0; turns < 2000 && s.player.hp > 0 && s.stage < goal; turns++) {
-    play('player', choosePlayer);
-    if (s.player.hp <= 0) break;
-    if (s.enemy.hp > 0) play('enemy', () => E.chooseEnemyMove(s));
-    if (s.enemy.hp <= 0) { nextRift(); continue; }
-    s.turn += 1;
-    E.planIntent(s);
+  /** Play until someone falls. True if the player won. */
+  const fight = () => {
+    for (let turns = 0; turns < 2000; turns++) {
+      play('player', choosePlayer);
+      if (s.player.hp > 0 && s.enemy.hp > 0) play('enemy', () => E.chooseEnemyMove(s));
+      if (s.player.hp <= 0) return false;
+      if (s.enemy.hp <= 0) return true;
+      s.turn += 1;
+      E.planIntent(s);
+    }
+    return false;
+  };
+  followPath();
+  while (s.stage < goal && fight()) nextRift();
+  if (!options || options.replays === undefined) return s.stage - 1;
+  if (s.stage >= goal) return 0;
+  s.phase = 'defeat';
+  for (let n = 0; n < options.replays && E.startReplay(s, E.topReplay(s), rng); n++) {
+    E.finishReplay(s, fight());
+    train();
   }
-  return s.stage - 1;
+  let won = 0;
+  for (let n = 0; n < REMATCHES; n++) { E.retryStage(s, rng); won += fight(); }
+  return won / REMATCHES;
 }
 
 module.exports = { simulateRun };
