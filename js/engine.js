@@ -366,9 +366,10 @@
 
   /** The move's cells that the opponent took last turn, chains included, and still guards. */
   function guardedCells(state, actor, move) {
-    if (state.guard.by === actor || !state.guard.cells.length) return [];
+    const locked = lockedFor(state, actor);
+    if (!locked.length) return [];
     const used = [move.a, move.b].concat(move.clusters.flatMap((c) => c.cells), move.square || []);
-    return state.guard.cells.filter((i) => used.includes(i));
+    return locked.filter((i) => used.includes(i));
   }
 
   const usesAttack = (move) => !!move.square || move.clusters.some((c) => ATTACK_COLORS.includes(c.color));
@@ -419,12 +420,13 @@
 
   /** Recast the board if this duelist has no legal swap. Returns true if it did. */
   function ensurePlayable(state, actor, rng) {
-    let recast = false;
-    while (!legalMoves(state, actor).length) {
+    let recast = 0;
+    // Late in a fight, land and locks can block every board there is.
+    while (recast < 50 && !legalMoves(state, actor).length) {
       recastBoard(state, rng);
-      recast = true;
+      recast++;
     }
-    return recast;
+    return recast > 0;
   }
 
   /**
@@ -491,13 +493,13 @@
   }
 
   /** Clear cells and let the board fall, special runes included. Returns where the tracked cells ended up. */
-  function settle(state, cleared, rng, tracked) {
+  function settle(state, cleared, rng) {
     const fallen = collapseBoard(state.board, cleared, rng);
     const from = (i) => (fallen.fresh[i] ? -1 : i - fallen.drops[i] * COLS);
     const before = state.specials;
     state.board = fallen.board;
     state.specials = before.map((_, i) => (from(i) < 0 ? null : before[from(i)]));
-    return { drops: fallen.drops, tracked: before.flatMap((_, i) => (tracked.includes(from(i)) ? [i] : [])) };
+    return { drops: fallen.drops, follow: (cells) => before.flatMap((_, i) => (cells.includes(from(i)) ? [i] : [])) };
   }
 
   /** Every tile the special runes among these cells would clear, setting each other off. Excludes the cells themselves and locked land. */
@@ -587,7 +589,19 @@
     return state.land.filter((v) => v === LAND_ID[actor]).length;
   }
 
-  const lockedFor = (state, actor) => (state.guard.by === actor ? [] : state.guard.cells);
+  /** Tiles this duelist may not touch. Between the two swaps of a Knight's Charge, the opponent's are in guard.held. */
+  const lockedFor = (state, actor) => (state.guard.by !== actor ? state.guard.cells : state[actor].encore === 2 ? state.guard.held || [] : []);
+
+  /** A swap or eruption begins: what it takes will be locked. Effects that last a turn end with the turn's last one. */
+  function beginMove(state, actor) {
+    const me = state[actor];
+    if (me.encore !== 1) endEffects(me);
+    // A second swap adds to what the first one locked.
+    if (me.encore === 2) return;
+    const held = lockedFor(state, actor).slice();
+    state.guard = { by: actor, cells: [] };
+    if (me.encore === 1) state.guard.held = held;
+  }
 
   const eruptMin = (state, actor) => ERUPT_MIN - 2 * perk(state, actor, 'vent');
   const canErupt = (state, actor) => landCount(state, actor) >= eruptMin(state, actor);
@@ -607,10 +621,9 @@
     me.power = 0;
     const hit = strike(state, actor, null, eruptDamage(state, actor), [], false);
     me.power = power;
-    endEffects(me);
+    beginMove(state, actor);
     cells.forEach((i) => { state.land[i] = 0; });
     state.recent[actor] = [];
-    if (me.encore !== 2) state.guard = { by: actor, cells: [] };
     state.passes = 0;
     return Object.assign({ type: 'erupt', actor, tiles, cells }, hit);
   }
@@ -770,13 +783,9 @@
     let clusters = first.clusters, square = first.square;
     state.board = swapped(state.board, move.a, move.b);
     const locked = lockedFor(state, actor);
-    endEffects(state[actor]);
     state.specials = swapped(state.specials, move.a, move.b);
-    // A second swap in the same turn adds to what the first one locked.
-    if (state[actor].encore !== 2) {
-      state.guard = { by: actor, cells: [] };
-      state.recent[actor] = [];
-    }
+    beginMove(state, actor);
+    if (state[actor].encore !== 2) state.recent[actor] = [];
     state.passes = 0;
     let made = [];
 
@@ -800,8 +809,10 @@
       if (wave === 1) made = leaveSpecials(state, first);
       const kinds = wave === 1 ? made.map((i) => state.specials[i]) : [];
       const cleared = wave === 1 ? cells.filter((i) => !made.includes(i)) : cells;
-      const fallen = settle(state, cleared, rng, made);
-      made = fallen.tracked;
+      const held = state.guard.held, heldSpecials = held ? held.filter((i) => state.specials[i]) : [];
+      const fallen = settle(state, cleared, rng);
+      made = fallen.follow(made);
+      if (held) held.push(...fallen.follow(heldSpecials));
       yield { type: 'collapse', wave, cells: cleared, drops: fallen.drops, made: kinds };
       if (foe.hp <= 0) return;
       clusters = findClusters(state.board);
@@ -970,7 +981,11 @@
    */
   function passTurn(state, actor) {
     // The first swap of a double turn was played, so this only ends the turn.
-    if (state[actor].encore === 2) { state[actor].encore = 0; return false; }
+    if (state[actor].encore === 2) {
+      state[actor].encore = 0;
+      endEffects(state[actor]);
+      return false;
+    }
     skipTurn(state, actor);
     state.passes += 1;
     return state.passes >= 2;
@@ -1099,7 +1114,7 @@
     if (!move.erupt) {
       // A fixed refill guess: the AI must not peek at the real random runes.
       after.board = swapped(state.board, move.a, move.b);
-      after.guard.cells.push(...settle(after, evaluation.cleared, makeRng(state.turn * 97 + move.a * 89 + move.b), evaluation.made).tracked);
+      after.guard.cells.push(...settle(after, evaluation.cleared, makeRng(state.turn * 97 + move.a * 89 + move.b)).follow(evaluation.made));
     }
     const replies = actionsFor(after, opponent(actor)).map((m) => evaluateMove(after, m, opponent(actor)).score);
     return evaluation.score - Math.max(0, ...replies) * 0.6;
@@ -1350,7 +1365,7 @@
       ['idle', 'training', 'defeat'].includes(s.phase) &&
       isValidBoard(s.board) &&
       Array.isArray(s.land) && s.land.length === SIZE && s.land.every((v) => v === 0 || v === 1 || v === 2) &&
-      !!s.guard && ['player', 'enemy'].includes(s.guard.by) && isCellList(s.guard.cells) &&
+      !!s.guard && ['player', 'enemy'].includes(s.guard.by) && isCellList(s.guard.cells) && isCellList(s.guard.held || []) &&
       !!s.recent && isCellList(s.recent.player) && isCellList(s.recent.enemy) &&
       Array.isArray(s.specials) && s.specials.length === SIZE && s.specials.every((k) => k === null || k === 'row' || k === 'bomb') && isCount(s.passes) && isCount(s.mercy) &&
       (s.perkOffer === null || (Array.isArray(s.perkOffer) && s.perkOffer.length === 3 && new Set(s.perkOffer).size === 3 && s.perkOffer.every((id) => Object.hasOwn(PERKS, id)))) &&

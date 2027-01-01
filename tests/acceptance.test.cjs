@@ -667,6 +667,43 @@ test('Knight\'s Charge gives exactly one more swap, and land from both swaps sta
   assert.equal(s.passes, 0, 'running out of time on the second swap is not a pass'); assert.equal(s.guard.cells.length, locks);
 });
 
+test('Knight\'s Charge bends no rules: locks, stun, chill and the no-two-in-a-row rule hold for the whole turn', () => {
+  for (const [me, foe] of BOTH) {
+    const fresh = () => { const s = owner(run(lineUp('heal')), 'rush', me); s.board = board([[4, 0, 'heal'], [4, 1, 'heal'], [4, 2, 'fire'], [5, 2, 'heal']]); return s; };
+    const s = fresh(), bomb = at(8, 4);
+    s.guard = { by: foe, cells: [bomb, at(8, 5)] }; s.specials[bomb] = 'bomb';
+    Object.assign(s[me], { stunned: true, chilled: true });
+    E.useSkill(s, me, 0, E.makeRng(1)); play(s, me, SWAP);
+    assert.equal(E.endSwap(s, me), true);
+    assert.ok([bomb, at(8, 5)].every((i) => E.lockedFor(s, me).includes(i)), 'the opponent\'s locks last the whole turn');
+    s.board = board([[8, 3, 'water'], [8, 4, 'water'], [7, 5, 'water']]);
+    assert.equal(legal(s, me, [at(7, 5), at(8, 5)]), false);
+    assert.equal(s[me].stunned, true); assert.equal(s[me].chilled, true);
+    s.board = lineUp('fire');
+    assert.equal(legal(s, me, SWAP), false, 'still no attack runes');
+    s.board = fresh().board; play(s, me, SWAP);
+    assert.equal(E.endSwap(s, me), false);
+    assert.deepEqual([s[me].stunned, s[me].chilled, s[me].steady], [false, false, true]);
+    const t = fresh(); t[me].stunned = true;
+    E.useSkill(t, me, 0, E.makeRng(1)); play(t, me, SWAP); E.endSwap(t, me); E.passTurn(t, me);
+    assert.deepEqual([t[me].stunned, t[me].steady], [false, true], 'the same when time runs out on the second swap');
+  }
+  // A locked bomb that falls during the first swap stays locked where it lands.
+  const s = owner(run(board([[4, 0, 'heal'], [4, 1, 'heal'], [4, 2, 'fire'], [5, 2, 'heal']])), 'rush', 'enemy');
+  s.specials[at(2, 0)] = 'bomb'; s.guard = { by: 'player', cells: [at(2, 0)] };
+  E.useSkill(s, 'enemy', 0, E.makeRng(1));
+  for (const ev of E.resolveTurn(s, 'enemy', { a: SWAP[0], b: SWAP[1] }, E.makeRng(1))) void ev;
+  E.endSwap(s, 'enemy');
+  const now = s.specials.indexOf('bomb');
+  assert.ok(now > at(2, 0)); assert.ok(E.lockedFor(s, 'enemy').includes(now));
+});
+
+test('a Shuffle Scroll always finishes, even with no land left to stand on', () => {
+  const s = run(board([])); s.land.fill(2); s.player.items = ['scroll'];
+  assert.ok(E.useItem(s, 0, E.makeRng(1)));
+  assert.equal(E.legalMoves(s, 'player').length, 0);
+});
+
 test('a full monster skill waits for the monster\'s own turn, and can be drained first', () => {
   const s = owner(run(lineUp('fire')), 'ignite', 'enemy');
   play(s, 'player', SWAP);

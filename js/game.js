@@ -925,8 +925,7 @@
     renderPouch();
     dom.board.classList.toggle('is-stunned', state.phase === 'idle' && state.player.stunned);
     // Land just taken is shown locked to whoever it blocks: you now, or the monster on its turn.
-    const guards = (state.phase === 'idle' && state.guard.by === 'enemy') || (state.phase === 'enemy' && state.guard.by === 'player')
-      ? state.guard.cells : [];
+    const guards = state.phase === 'idle' ? E.lockedFor(state, 'player') : state.phase === 'enemy' ? E.lockedFor(state, 'enemy') : [];
     $$('.tile', dom.board).forEach((el, i) => {
       const color = state.board[i], owner = state.land[i], isLocked = guards.includes(i), isSel = selected === i;
       el.classList.toggle('is-selected', isSel);
@@ -2456,7 +2455,8 @@
     dom.defeatShop.addEventListener('click', onShopClick);
     dom.pouch.addEventListener('click', onPouchClick);
     dom.pouch.addEventListener('pointerover', onPouchHover);
-    dom.pouch.addEventListener('pointerleave', hideTileCard);
+    // A lifted finger also leaves the button, and must not undo its first tap.
+    dom.pouch.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideTileCard(); });
     dom.nextRiftBtn.addEventListener('click', onNextRift);
     dom.retryBtn.addEventListener('click', retryStage);
     dom.defeatNewBtn.addEventListener('click', onDefeatNewRun);
