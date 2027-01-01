@@ -1878,7 +1878,7 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
   .tile.is-selected::after, .tile.is-selected .tile-art,
   .tile.is-matched .tile-art, .tile.is-firing .tile-art,
   .special, .erupt-btn, .act, .enemy-skill :is(b, .pips), .land-bar b, body.is-danger::after,
-  .turn-bar, .chain-meter { animation: none !important; }
+  .turn-bar, .chain-meter, .unlock { animation: none !important; }
   .btn, .tile, .tile-art, .hp-fill { transition-duration: .01ms !important; }
   .callout.is-showing { animation-duration: .45s; }
 }

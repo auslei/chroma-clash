@@ -843,6 +843,8 @@
     rush: 'You already have a second swap.'
   };
 
+  const NEEDS_LAND = 'It needs land. Beat rift 5 to unlock that.';
+
   /** What one of your skill or item buttons shows and says. */
   function pouchEntry(kind, slot) {
     if (kind === 'item') {
@@ -852,8 +854,8 @@
     }
     const { id, energy, cost } = E.readSkill(state, 'player', slot), skill = E.SKILLS[id], usable = E.canUseSkill(state, 'player', slot);
     return { name: skill.name, desc: skill.desc, usable, art: P.enemy(skill.kind), tone: skill.rune, meter: pips(energy, cost),
-      why: usable ? '' : energy < cost ? energy + ' of ' + cost + ' charged. Clear ' + E.COLOR_META[skill.rune].label.toLowerCase() + ' runes to fill it.'
-        : !E.skillWorks(state, id) ? 'It needs land. Beat rift 5 to unlock that.' : state.player.used.skill ? 'One skill a turn.' : SKILL_BLOCKED[id] };
+      why: usable ? '' : !E.skillWorks(state, id) ? NEEDS_LAND : energy < cost ? energy + ' of ' + cost + ' charged. Clear ' + E.COLOR_META[skill.rune].label.toLowerCase() + ' runes to fill it.'
+        : state.player.used.skill ? 'One skill a turn.' : SKILL_BLOCKED[id] };
   }
 
   /** Your skills and items, beside the eruption button. */
@@ -2395,7 +2397,7 @@
     dom.trainingSkills.hidden = !state.player.skills.length;
     if (!known('skills')) return;
     const offer = state.skillOffer, won = E.skillOf(state.enemy);
-    const line = (own) => esc(E.SKILLS[own.id].desc) + ' Fills with ' + E.skillCost(own.level) + ' ' + E.COLOR_META[E.SKILLS[own.id].rune].label.toLowerCase() + ' runes.';
+    const line = (own) => esc(E.SKILLS[own.id].desc) + (!E.skillWorks(state, own.id) ? ' ' + NEEDS_LAND : ' Fills with ' + E.skillCost(own.level) + ' ' + E.COLOR_META[E.SKILLS[own.id].rune].label.toLowerCase() + ' runes.');
     dom.trainingSkills.innerHTML = '<h3 class="camp-heading">YOUR SKILLS</h3>' +
       (offer ? '<p class="camp-note"><b>' + esc(E.SKILLS[offer.id].name.toUpperCase()) + '</b> ' + line(offer) + ' You can carry two: tap one to trade it, or move on without it.</p>' : '') +
       '<div class="upgrade-grid upgrade-grid--pair">' + state.player.skills.map((own, slot) => {
