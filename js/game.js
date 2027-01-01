@@ -36,7 +36,8 @@
   const MAX_FIT_CELL = 52;
   const MODAL_KEYS = ['trainingModal', 'defeatModal', 'rulesModal', 'confirmModal'];
   const DEFEAT_TIPS = [
-    'Soak the monster with water, then strike with lightning for double damage.',
+    'Frost the monster with ice, then strike with lightning for double damage.',
+    'Matching 5 attack runes always lands the burn, chill or stun.',
     'The monster shows the colour it wants next. Take those runes first and its plan falls apart.',
     'Save power for a burst. The bonus is spent on your very next attack.',
     'Before a big hit, check the monster\'s weakness. Before a shielded one, bring bronze.',
@@ -635,15 +636,25 @@
   const runeIcons = (colors) => colors.map((c) => P.tile(c)).join('');
   const runeNames = (colors) => colors.map((c) => E.COLOR_META[c].label).join(', ');
 
-  /** Burn and soak. The row keeps its height when empty. */
+  /** Active effects. The row keeps its height when empty. */
   function conditionsHTML(duelist) {
     let html = '';
     if (duelist.burn) html += '<span class="cond cond--burn" title="Burning: ' + duelist.burn.damage +
       ' damage on each of the next ' + duelist.burn.turns + ' turns">BURN ' + duelist.burn.damage + '×' + duelist.burn.turns + '</span>';
-    if (duelist.soaked) html += '<span class="cond cond--soak" title="Soaked: the next lightning does double damage">WET</span>';
+    if (duelist.soaked) html += '<span class="cond cond--soak" title="Frosted: the next lightning does double damage">FROST</span>';
+    const you = duelist === state.player;
+    if (duelist.chilled) html += '<span class="cond cond--chill" title="' + (you ? 'Chilled: half the time this turn' : 'Chilled: notices only a few moves') + '">CHILL</span>';
+    if (duelist.stunned) html += '<span class="cond cond--stun" title="Stunned: no attack runes this turn">STUN</span>';
+    if (duelist.tripped) html += '<span class="cond cond--trip" title="Tripped: loses the next turn">TRIP</span>';
     return html;
   }
 
+  const EFFECT_TEXT = {
+    burn: { label: 'BURN!', color: 'fire', log: 'burning for 3 turns' },
+    chill: { label: 'CHILLED!', color: 'water', log: 'chilled' },
+    stun: { label: 'STUNNED!', color: 'lightning', log: 'stunned, no attack runes next turn' },
+    trip: { label: 'TRIPPED!', color: 'bronze', log: 'tripped, loses a turn' }
+  };
   const intentLabel = (intent) => (intent === 'erupt' ? 'Eruption' : intent === 'burst' ? 'Burst' : E.COLOR_META[intent].label);
 
   function updateIntent() {
@@ -826,6 +837,7 @@
   /** Selection, land and lock marks. */
   function syncTiles() {
     updateErupt();
+    dom.board.classList.toggle('is-stunned', state.phase === 'idle' && state.player.stunned);
     // Land just taken is shown locked to whoever it blocks: you now, or the monster on its turn.
     const guards = (state.phase === 'idle' && state.guard.by === 'enemy') || (state.phase === 'enemy' && state.guard.by === 'player')
       ? state.guard.cells : [];
@@ -845,6 +857,12 @@
     dom.turnBar.dataset.phase = phase;
     dom.turnTitle.textContent = title;
     dom.turnSub.textContent = sub;
+  }
+
+  function showYourTurn() {
+    const p = state.player;
+    setTurnPhase('idle', p.stunned ? 'STUNNED' : p.chilled && timerOn ? 'CHILLED' : 'YOUR TURN',
+      p.stunned ? 'NO ATTACK RUNES THIS TURN' : p.chilled && timerOn ? 'HALF THE TIME. HURRY!' : 'MAKE A MATCH');
   }
 
   function setChain(wave) {
@@ -899,7 +917,8 @@
     } else if (burst || E.ATTACK_COLORS.includes(ev.color)) {
       const notes = [];
       if (ev.chain) notes.push('chain, half strength');
-      if (ev.shocked) notes.push('soaked, double damage');
+      if (ev.shocked) notes.push('frosted, double damage');
+      if (ev.effect) notes.push(EFFECT_TEXT[ev.effect].log);
       if (ev.affinity) notes.push(ev.affinity === 'weak' ? 'weak spot' : 'resisted');
       if (ev.power > 0) notes.push('+' + Math.round(ev.power * 100) + '% power');
       if (ev.landTiles > 0) notes.push('+' + Math.round(ev.landTiles * E.LAND_BONUS * 100) + '% land');
@@ -1135,7 +1154,11 @@
     burstAt(to.x, to.y, palette, big ? 38 : 18, big ? 1.6 : 1);
     floatText(to.x, to.y - 22, '-' + ev.damage, burst ? 'lightning' : ev.color, big ? 'big' : '');
     if (ev.blocked > 0) floatText(to.x + (foe ? -46 : 46), to.y + 4, 'BLOCKED ' + ev.blocked, 'ward', 'sm');
-    const tag = ev.smashed ? 'WARD SMASHED' : ev.shocked ? 'SOAKED: DOUBLE DAMAGE' : ev.affinity === 'weak' ? 'WEAK SPOT' :
+    if (ev.effect) {
+      floatText(to.x, to.y + 26, EFFECT_TEXT[ev.effect].label, EFFECT_TEXT[ev.effect].color, 'sm');
+      playSfx(ev.effect);
+    }
+    const tag = ev.effect ? EFFECT_TEXT[ev.effect].label : ev.smashed ? 'WARD SMASHED' : ev.shocked ? 'FROSTED: DOUBLE DAMAGE' : ev.affinity === 'weak' ? 'WEAK SPOT' :
       ev.affinity === 'resist' ? 'RESISTED' : ev.power > 0 ? 'POWERED UP' : ev.landTiles ? 'HOME GROUND' : '';
     showCallout(burst ? 'ELEMENTAL BURST!' : E.COLOR_META[ev.color].name + ' ×' + ev.n, burst ? 'super' : ev.color,
       (foe ? state.enemy.name + ' · ' : '') + ev.damage + ' damage' + (tag ? ' · ' + tag : ''));
@@ -1218,10 +1241,10 @@
     await wait(T(700));
   }
 
-  /** Burn damage as a turn begins. */
+  /** Burn damage as a turn begins. Returns true if the duelist is tripped and loses the turn. */
   async function presentTurnStart(actor) {
-    const { burn } = E.startTurn(state, actor);
-    if (!burn) return;
+    const { burn, tripped } = E.startTurn(state, actor);
+    if (!burn) return tripped;
     const foe = actor === 'enemy', to = foe ? enemyCenter() : playerCenter();
     if (foe) hitEnemy(); else hitPlayer();
     playSfx('hit');
@@ -1230,6 +1253,7 @@
     pushLog('fire', (foe ? state.enemy.name + ' burns' : 'You burn') + ' for ' + burn + '.');
     updateHud();
     await wait(T(420));
+    return tripped;
   }
 
   async function enemyDefeatFx() {
@@ -1241,6 +1265,19 @@
     burstAt(target.x, target.y, ['#ffe04b', '#ff4165', '#2ca9ff', '#45e187', '#ffffff'], 48, 1.6);
     burstAt(target.x, target.y, ['#fff5d8', '#ffd348'], 22, 2.1);
     await wait(T(360));
+  }
+
+  /** A tripped duelist loses the turn. */
+  async function presentTrip(actor) {
+    const foe = actor === 'enemy';
+    E.skipTurn(state, actor);
+    setTurnPhase(foe ? 'enemy' : 'resolving', foe ? 'MONSTER TRIPPED' : 'TRIPPED', 'THE TURN IS LOST');
+    showCallout('TRIPPED!', foe ? 'gold' : 'fire', (foe ? state.enemy.name + ' loses its' : 'You lose your') + ' turn');
+    pushLog(foe ? 'good' : 'enemy', (foe ? state.enemy.name + ' tripped and loses its' : 'You tripped and lose your') + ' turn.');
+    playSfx('trip');
+    syncTiles();
+    updateHud();
+    await wait(T(900));
   }
 
   const newRng = () => E.makeRng((Math.random() * 4294967296) >>> 0);
@@ -1292,15 +1329,22 @@
   async function beginPlayerTurn() {
     document.body.classList.remove('is-enemy-turn');
     setEnemyTurnIndicator(null);
-    await presentTurnStart('player');
+    const tripped = await presentTurnStart('player');
     if (await fightOver()) return;
     E.planIntent(state);
     state.turn += 1;
+    if (tripped) {
+      state.phase = 'resolving';
+      updateIntent();
+      await presentTrip('player');
+      await enemyPuzzleTurn(newRng());
+      return;
+    }
     state.phase = 'idle';
     selected = null;
     dragState = null;
     lockBoard(false);
-    setTurnPhase('idle', 'YOUR TURN', 'MAKE A MATCH');
+    showYourTurn();
     setChain(0);
     updateHud();
     updateIntent();
@@ -1322,8 +1366,14 @@
     setChain(0);
     playSfx('enemyWarn');
     await wait(T(420));
-    await presentTurnStart('enemy');
+    const tripped = await presentTurnStart('enemy');
     if (await fightOver()) return;
+    if (tripped) {
+      setEnemyTurnIndicator('TRIPPED');
+      await presentTrip('enemy');
+      await beginPlayerTurn();
+      return;
+    }
 
     const move = E.chooseEnemyMove(state);
     if (!move) {
@@ -1335,7 +1385,7 @@
       return;
     }
     if (move.foiled) {
-      showCallout('PLAN DENIED!', 'gold', (state.intent === 'erupt' ? 'Too little land for ' : 'No ' + intentLabel(state.intent) + ' left for ') + state.enemy.name);
+      showCallout('PLAN DENIED!', 'gold', (state.enemy.stunned ? 'Stunned: no attacks for ' : state.enemy.chilled ? 'Chilled: missed its chance, ' : state.intent === 'erupt' ? 'Too little land for ' : 'No ' + intentLabel(state.intent) + ' left for ') + state.enemy.name);
       pushLog('good', 'You denied ' + state.enemy.name + ' its ' + intentLabel(state.intent) + '.');
       await wait(T(520));
     }
@@ -1458,16 +1508,17 @@
     const move = E.readSwap(state.board, a, b);
     const guarded = E.guardedCells(state, 'player', move);
     const matches = move.clusters.length || move.square;
-    if (!matches || guarded.length) {
+    const stunned = E.stunBlocks(state, 'player', move);
+    if (!matches || guarded.length || stunned) {
       playSfx('invalid');
       [a, b].forEach((i) => tileAt(i).classList.add('is-invalid'));
-      const title = matches ? 'LAND LOCKED' : 'YOUR TURN';
-      setTurnPhase('idle', title, matches ? 'FREE AGAIN NEXT TURN' : 'NO MATCH · TRY AGAIN');
+      const title = !matches ? 'YOUR TURN' : stunned ? 'STUNNED' : 'LAND LOCKED';
+      setTurnPhase('idle', title, !matches ? 'NO MATCH · TRY AGAIN' : stunned ? 'NO ATTACK RUNES THIS TURN' : 'FREE AGAIN NEXT TURN');
       await wait(T(440));
       [a, b].forEach((i) => tileAt(i).classList.remove('is-invalid'));
       locked = false;
       setTimeout(() => {
-        if (state && state.phase === 'idle' && !locked) setTurnPhase('idle', 'YOUR TURN', 'MAKE A MATCH');
+        if (state && state.phase === 'idle' && !locked) showYourTurn();
       }, T(1400));
       scheduleHint();
       return;
@@ -1604,7 +1655,8 @@
         '<div class="rule-step"><span>03</span><h3>CONQUER</h3><p>Runes you match become your land. Attack from it, or hold 10 tiles and erupt.</p></div>' +
       '</div>' +
       '<div class="rules-notes">' +
-        note('ELEMENTAL BURST', 'Swap so a 2×2 square holds one fire, one water, one lightning and one bronze. It deals ' + E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT + ' damage.') +
+        note('ELEMENTAL BURST', 'Swap so a 2×2 square holds one fire, one ice, one lightning and one bronze. It deals ' + E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT + ' damage.') +
+        note('ATTACK EFFECTS', 'Fire can burn for 3 turns. Ice can chill: half the time for you, missed moves for the monster. Lightning can stun: no attack runes next turn. Bronze can trip: the next turn is lost. The odds are 15% for a match of 3, 35% for 4 and certain for 5, and half that for a trip. Nobody is stunned or tripped two turns in a row.') +
         note('ERUPTION', 'With ' + E.ERUPT_MIN + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it. The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.') +
         note('SPECIAL RUNES', 'Matching 4 with a swap leaves a row rune, which clears its whole row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off and claim every tile it clears, except locked ones. Yours is locked to the monster for a turn, then it can steal it.') +
         note('SHAPES', 'Diagonals and squares only count when your own swap makes them. Falling runes need a straight line.') +

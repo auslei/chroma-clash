@@ -3,12 +3,13 @@
 const E = require('../js/engine.js');
 
 function casualMove(s, rng, eruptAt) {
-  if (rng() < 0.1) return null;
+  const chilled = s.player.chilled;
+  if (rng() < (chilled ? 0.2 : 0.1)) return null;
   const keen = rng() < 0.35;
   if (E.canErupt(s, 'player') && (eruptAt === undefined ? keen : E.landCount(s, 'player') >= eruptAt)) return { erupt: true };
   const moves = E.legalMoves(s, 'player');
   const score = (m) => E.evaluateMove(s, m, 'player').score;
-  return Array.from({ length: Math.min(4, moves.length) }, () => moves[Math.floor(rng() * moves.length)])
+  return Array.from({ length: Math.min(chilled ? 2 : 4, moves.length) }, () => moves[Math.floor(rng() * moves.length)])
     .sort((a, b) => score(b) - score(a))[0] || null;
 }
 
@@ -23,7 +24,10 @@ function simulateRun(seed, style, log, options) {
   const rng = E.makeRng(seed * 7919);
   const s = E.createRunState(seed);
   const drain = (gen) => { for (const ev of gen) if (log) log(ev, s); };
-  const play = (actor, move) => {
+  const play = (actor, choose) => {
+    if (E.startTurn(s, actor).tripped && s[actor].hp > 0) { E.skipTurn(s, actor); if (log) log({ type: 'skip', actor }, s); return; }
+    if (s[actor].hp <= 0) return;
+    const move = choose();
     if (log) log({ type: move ? 'move' : 'pass' }, s);
     if (move && move.erupt) { const hit = E.erupt(s, actor); if (log) log(hit, s); }
     else if (move) drain(E.resolveTurn(s, actor, move, rng));
@@ -35,22 +39,21 @@ function simulateRun(seed, style, log, options) {
     while (E.buyUpgrade(s, s.player.atkRank <= s.player.hpRank ? 'atk' : 'hp').ok);
     E.advanceStage(s, rng);
   };
-  for (let turns = 0; turns < 2000 && s.player.hp > 0; turns++) {
-    const moves = style === 'random' ? E.legalMoves(s, 'player') : null;
-    if (moves && E.canErupt(s, 'player')) moves.push({ erupt: true });
-    if (style === 'casual') {
-      play('player', casualMove(s, rng, options && options.eruptAt));
-    } else {
-      const wait = options && options.eruptAt !== undefined ? E.landCount(s, 'player') < options.eruptAt : null;
-      play('player', moves ? moves[Math.floor(rng() * moves.length)]
-        : wait === null ? E.choosePlayerMove(s)
-        : !wait && E.canErupt(s, 'player') ? { erupt: true } : E.choosePlayerMove(s, true));
+  const choosePlayer = () => {
+    if (style === 'casual') return casualMove(s, rng, options && options.eruptAt);
+    if (style === 'random') {
+      const moves = E.legalMoves(s, 'player');
+      if (E.canErupt(s, 'player')) moves.push({ erupt: true });
+      return moves[Math.floor(rng() * moves.length)];
     }
+    if (!options || options.eruptAt === undefined) return E.choosePlayerMove(s);
+    return E.canErupt(s, 'player') && E.landCount(s, 'player') >= options.eruptAt ? { erupt: true } : E.choosePlayerMove(s, true);
+  };
+  for (let turns = 0; turns < 2000 && s.player.hp > 0; turns++) {
+    play('player', choosePlayer);
     if (s.player.hp <= 0) break;
-    if (s.enemy.hp > 0) E.startTurn(s, 'enemy');
-    if (s.enemy.hp > 0) play('enemy', E.chooseEnemyMove(s));
+    if (s.enemy.hp > 0) play('enemy', () => E.chooseEnemyMove(s));
     if (s.enemy.hp <= 0) { nextRift(); continue; }
-    if (s.player.hp > 0) E.startTurn(s, 'player');
     s.turn += 1;
     E.planIntent(s);
   }
@@ -62,10 +65,11 @@ module.exports = { simulateRun };
 if (require.main === module) {
   const RUNS = 60;
   for (const style of process.argv[2] ? [process.argv[2]] : ['careful', 'casual', 'random']) {
-    const cleared = [], lengths = {}, seen = { wave: 0, burst: 0, capture: 0, pass: 0, erupt: 0 };
+    const cleared = [], lengths = {}, seen = { wave: 0, burst: 0, capture: 0, pass: 0, erupt: 0, skip: 0 };
     for (let seed = 1; seed <= RUNS; seed++) {
       cleared.push(simulateRun(seed, style, (ev, s) => {
         if (ev.type === 'wave' && ev.wave === 1) seen.wave++;
+        if (ev.type === 'skip') seen.skip++;
         if (ev.type === 'erupt' && ev.actor === 'player') seen.erupt++;
         if (ev.type === 'burst' || ev.type === 'pass') seen[ev.type]++;
         if (ev.type === 'land' && ev.captured.length) seen.capture++;
@@ -76,6 +80,6 @@ if (require.main === module) {
     const mean = (list) => (list.reduce((a, b) => a + b, 0) / list.length).toFixed(1);
     console.log(style + ': wins rift 1 ' + (100 * cleared.filter((n) => n > 0).length / RUNS).toFixed(0) + '%, rifts cleared mean ' + mean(cleared) + ', median ' + cleared[RUNS / 2] + ', best ' + cleared[RUNS - 1] +
       ' | turns per win ' + Object.entries(lengths).map(([k, v]) => 'R' + k + ':' + mean(v)).join(' ') +
-      ' | bursts ' + (100 * seen.burst / seen.wave).toFixed(0) + '% of turns, your eruptions per run ' + (seen.erupt / RUNS).toFixed(1) + ', captures ' + (100 * seen.capture / seen.wave).toFixed(0) + '%, no move ' + (100 * seen.pass / seen.wave).toFixed(1) + '%');
+      ' | bursts ' + (100 * seen.burst / seen.wave).toFixed(0) + '% of turns, lost turns per fight ' + (seen.skip / (RUNS + Object.values(lengths).flat().length)).toFixed(2) + ', your eruptions per run ' + (seen.erupt / RUNS).toFixed(1) + ', captures ' + (100 * seen.capture / seen.wave).toFixed(0) + '%, no move ' + (100 * seen.pass / seen.wave).toFixed(1) + '%');
   }
 }

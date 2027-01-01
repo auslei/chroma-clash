@@ -274,6 +274,15 @@
           this._osc(180, 0.42, 'sawtooth', 0.095, 48);
           this._osc(880, 0.3, 'square', 0.05, 1320, this.ctx.currentTime + 0.06);
           this._osc(660, 0.35, 'square', 0.05, 990, this.ctx.currentTime + 0.13); break;
+        case 'burn':
+          this._noise(0.4, 0.07, null, 1200, 'bandpass'); break;
+        case 'chill':
+          [91, 86, 83].forEach((n, i) => this._osc(midi(n), 0.22, 'triangle', 0.05, null, this.ctx.currentTime + i * 0.07)); break;
+        case 'stun':
+          [0, 0.06, 0.12, 0.18].forEach((d, i) => this._osc(i % 2 ? 1400 : 700, 0.05, 'square', 0.045, null, this.ctx.currentTime + d)); break;
+        case 'trip':
+          this._osc(420, 0.32, 'triangle', 0.08, 90);
+          this._noise(0.14, 0.12, this.ctx.currentTime + 0.3, 380, 'lowpass'); break;
         case 'heal':
           this._osc(523, 0.15, 'triangle', 0.06);
           this._osc(659, 0.18, 'triangle', 0.06, null, this.ctx.currentTime + 0.08);

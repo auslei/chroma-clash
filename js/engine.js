@@ -17,10 +17,11 @@
   const SCALES = [3, 4, 5, 6, 7];
 
   const COLOR_META = {
-    fire: { label: 'Fire', name: 'Ember Fang', action: 'Burns', desc: 'Also burns for 25% of the hit on each of the target\'s next two turns.' },
-    water: { label: 'Water', name: 'Tide Lash', action: 'Soaks', desc: 'Soaks the target. The next lightning does double damage.' },
-    lightning: { label: 'Lightning', name: 'Storm Bolt', action: 'Shocks', desc: 'Double damage if the target is soaked.' },
-    bronze: { label: 'Bronze', name: 'Iron Fist', action: 'Smashes', desc: 'The heaviest hit. Destroys a ward and ignores it.' },
+    fire: { label: 'Fire', name: 'Ember Fang', action: 'Burns', desc: 'May burn: damage at the start of the target\'s next three turns.' },
+    // The key stays 'water' so saved boards keep loading.
+    water: { label: 'Ice', name: 'Frost Lash', action: 'Chills', desc: 'Frosts the target, so the next lightning does double damage. May chill: half the time for you, missed moves for the monster.' },
+    lightning: { label: 'Lightning', name: 'Storm Bolt', action: 'Stuns', desc: 'Double damage if the target is frosted. May stun: no attack runes next turn.' },
+    bronze: { label: 'Bronze', name: 'Iron Fist', action: 'Trips', desc: 'The heaviest hit. Destroys a ward and ignores it. May trip: the target loses its next turn.' },
     ward: { label: 'Ward', name: 'Silver Ward', action: 'Blocks', desc: 'Blocks part of the next attack, then is spent. Only the strongest is kept.' },
     power: { label: 'Power', name: 'Star Power', action: 'Boosts', desc: 'Boosts your next attack. Only the strongest is kept.' },
     heal: { label: 'Heal', name: 'Verdant Sigil', action: 'Heals', desc: 'Restores part of your max HP.' }
@@ -31,8 +32,12 @@
   const WARD_BLOCK = { 3: 0.4, 4: 0.6, 5: 0.8, 6: 1, 7: 1 };
   const POWER_BONUS = { 3: 0.75, 4: 1.25, 5: 2, 6: 2.5, 7: 3 };
   const HEAL_SHARE = 0.15;
-  const BURN_SHARE = 0.25;
-  const BURN_TURNS = 2;
+  const BURN_SHARE = 0.4;
+  const BURN_TURNS = 3;
+  const EFFECT_OF = { fire: 'burn', water: 'chill', lightning: 'stun', bronze: 'trip' };
+  const EFFECT_CHANCE = { 3: 0.15, 4: 0.35, 5: 1, 6: 1, 7: 1 };
+  const TRIP_ODDS = 0.5; // losing a whole turn is the strongest effect, so it is rarer
+  const CHILLED_MOVES = 4; // how many moves a chilled monster notices
   const SOAK_MULT = 2;
   const BURST_MULT = 3;
   const CHAIN_MULT = 0.5;
@@ -107,7 +112,7 @@
 
   /** How long the player has to make a swap. */
   function turnSeconds(state) {
-    return BASE_SECONDS + SECONDS_STEP * state.player.timeRank;
+    return (BASE_SECONDS + SECONDS_STEP * state.player.timeRank) * (state.player.chilled ? 0.5 : 1);
   }
 
   function attackOf(state, actor) {
@@ -307,12 +312,16 @@
     return state.guard.cells.filter((i) => used.includes(i));
   }
 
+  const usesAttack = (move) => !!move.square || move.clusters.some((c) => ATTACK_COLORS.includes(c.color));
+  /** A stunned duelist cannot use attack runes. */
+  const stunBlocks = (state, actor, move) => state[actor].stunned && usesAttack(move);
+
   /** Swaps this duelist may play now. */
   function legalMoves(state, actor) {
     const out = [];
     for (const [a, b] of allSwaps(COLS, ROWS)) {
       const move = readSwap(state.board, a, b);
-      if ((move.clusters.length || move.square) && !guardedCells(state, actor, move).length) out.push(move);
+      if ((move.clusters.length || move.square) && !stunBlocks(state, actor, move) && !guardedCells(state, actor, move).length) out.push(move);
     }
     return out;
   }
@@ -533,6 +542,7 @@
     me.power = 0;
     const hit = strike(state, actor, null, eruptDamage(state, actor), [], false);
     me.power = power;
+    endEffects(me);
     cells.forEach((i) => { state.land[i] = 0; });
     state.recent[actor] = [];
     state.guard = { by: actor, cells: [] };
@@ -545,7 +555,7 @@
   // ---------------------------------------------------------------------------
   /** A duelist's fight-only conditions. They reset at the start of every rift. */
   function freshConditions() {
-    return { ward: 0, power: 0, soaked: false, burn: null };
+    return { ward: 0, power: 0, soaked: false, burn: null, chilled: false, stunned: false, tripped: false, steady: false };
   }
 
   /** Clear the field for a new fight: conditions, land, and the boss opening. */
@@ -591,8 +601,35 @@
     return { damage, blocked: full - reduced, ward: smashed ? 0 : ward, smashed, power, landTiles, affinity, shocked };
   }
 
-  /** Resolve one matched group. chain = true for groups made by falling runes. */
-  function applyCluster(state, cluster, actor, chain) {
+  const effectChance = (color, n) => (EFFECT_OF[color] ? EFFECT_CHANCE[n] * (color === 'bronze' ? TRIP_ODDS : 1) : 0);
+
+  /** Leave an attack's own effect on the target. Returns its name, or undefined if it cannot land. */
+  function inflict(target, color, damage) {
+    const effect = EFFECT_OF[color];
+    if (effect === 'burn') {
+      const burn = Math.max(1, Math.round(damage * BURN_SHARE));
+      target.burn = { damage: Math.max(burn, target.burn ? target.burn.damage : 0), turns: BURN_TURNS };
+    } else if (effect === 'chill') {
+      target.chilled = true;
+    } else {
+      // Nobody is stunned or tripped two turns in a row.
+      if (target.steady || target.stunned || target.tripped) return undefined;
+      target[effect === 'stun' ? 'stunned' : 'tripped'] = true;
+    }
+    return effect;
+  }
+
+  /** A duelist's turn is over: effects that last one turn end with it. */
+  function endEffects(me) {
+    me.steady = me.stunned || me.tripped;
+    me.chilled = me.stunned = me.tripped = false;
+  }
+
+  /**
+   * Resolve one matched group. chain = true for groups made by falling runes.
+   * Without a roll (the AI's planning) no effect lands.
+   */
+  function applyCluster(state, cluster, actor, chain, roll) {
     const color = cluster.color, n = cluster.n, me = state[actor];
     const strength = chain ? CHAIN_MULT : 1;
     const result = { type: color, color, actor, n, chain: !!chain };
@@ -603,10 +640,9 @@
       Object.assign(result, strike(state, actor, color, raw, cluster.cells, chain));
       const target = state[opponent(actor)];
       if (color === 'water') target.soaked = true;
-      if (color === 'fire' && result.damage > 0) {
-        const burn = Math.max(1, Math.round(result.damage * BURN_SHARE));
-        target.burn = { damage: Math.max(burn, target.burn ? target.burn.damage : 0), turns: BURN_TURNS };
-        result.burn = target.burn.damage;
+      if (roll && !chain && result.damage > 0 && target.hp > 0 && roll() < effectChance(color, n)) {
+        const effect = inflict(target, color, result.damage);
+        if (effect) result.effect = effect;
       }
     } else if (color === 'heal') {
       const before = me.hp;
@@ -628,14 +664,21 @@
       strike(state, actor, null, attackOf(state, actor) * BURST_MULT, cells, false));
   }
 
-  /** Burn ticks as the burning duelist's turn begins. Ignores wards. */
+  /** Burn ticks as a turn begins, ignoring wards. A tripped duelist then has to skipTurn. */
   function startTurn(state, actor) {
-    const me = state[actor];
-    if (!me.burn) return { burn: 0 };
+    const me = state[actor], tripped = me.tripped;
+    if (!me.burn) return { burn: 0, tripped };
     const burn = hurt(state, actor, me.burn.damage);
     me.burn.turns -= 1;
     if (me.burn.turns <= 0) me.burn = null;
-    return { burn };
+    return { burn, tripped };
+  }
+
+  /** Lose a turn to a trip. Unlike a pass, it does not count towards a rift storm. */
+  function skipTurn(state, actor) {
+    endEffects(state[actor]);
+    state.recent[actor] = [];
+    state.guard = { by: actor, cells: [] };
   }
 
   /**
@@ -649,6 +692,7 @@
     let clusters = first.clusters, square = first.square;
     state.board = swapped(state.board, move.a, move.b);
     const locked = lockedFor(state, actor);
+    endEffects(state[actor]);
     state.specials = swapped(state.specials, move.a, move.b);
     state.guard = { by: actor, cells: [] };
     state.recent[actor] = [];
@@ -662,7 +706,7 @@
       yield { type: 'wave', wave, cells: matched };
       for (const cluster of ordered) {
         if (foe.hp <= 0) break;
-        yield { type: 'match', wave, cells: cluster.cells, result: applyCluster(state, cluster, actor, wave > 1) };
+        yield { type: 'match', wave, cells: cluster.cells, result: applyCluster(state, cluster, actor, wave > 1, rng) };
       }
       if (square && foe.hp > 0) yield { type: 'burst', wave, cells: square, result: applyBurst(state, square, actor) };
       if (blast.length && foe.hp > 0) yield { type: 'blast', wave, actor, cells: blast, damage: blastHit(state, actor, blast.length, wave > 1) };
@@ -693,8 +737,7 @@
    * duelists have now passed in a row, which calls for a rift storm.
    */
   function passTurn(state, actor) {
-    state.recent[actor] = [];
-    state.guard = { by: actor, cells: [] };
+    skipTurn(state, actor);
     state.passes += 1;
     return state.passes >= 2;
   }
@@ -763,6 +806,7 @@
     if (move.erupt) erupt(sim, actor);
     else {
       const locked = lockedFor(sim, actor);
+      endEffects(me);
       sim.specials = swapped(sim.specials, move.a, move.b);
       sim.guard = { by: actor, cells: [] };
       sim.recent[actor] = [];
@@ -780,10 +824,17 @@
     const damage = before.foe.hp - foe.hp;
     const healed = me.hp - before.me.hp;
     const lethal = foe.hp <= 0;
-    const oldBurn = before.foe.burn ? before.foe.burn.damage * before.foe.burn.turns : 0;
-    const newBurn = foe.burn ? foe.burn.damage * foe.burn.turns : 0;
     const landGain = landCount(sim, actor) - landCount(sim, opponent(actor)) - before.land;
-    const score = damage + (newBurn - oldBurn) * 0.8 +
+    // What the effects are worth, times the odds of landing them.
+    const worth = { burn: 0, chill: 0.3 * threat, stun: 0.6 * threat, trip: 1.1 * threat };
+    const steady = before.foe.steady || before.foe.stunned || before.foe.tripped;
+    const effects = damage <= 0 || lethal ? 0 : move.clusters.reduce((sum, c) => {
+      const effect = EFFECT_OF[c.color];
+      if (!effect || (steady && (effect === 'stun' || effect === 'trip'))) return sum;
+      const burn = before.foe.burn ? 0 : atk * ELEMENT_MULT.fire * SIZE_MULT[c.n] * BURN_SHARE * BURN_TURNS * 0.8;
+      return sum + effectChance(c.color, c.n) * (effect === 'burn' ? burn : worth[effect]);
+    }, 0);
+    const score = damage + effects +
       healed * (before.me.hp < me.maxHp * 0.5 ? 1.3 : 0.5) +
       (foe.soaked - before.foe.soaked) * atk * 0.5 +
       (me.power - before.me.power) * atk * 0.9 +
@@ -814,12 +865,20 @@
 
   const intentOf = (move) => (move.erupt ? 'erupt' : move.square ? 'burst' : move.clusters.slice().sort((a, b) => b.cells.length - a.cells.length)[0].color);
 
+  /** The few moves a chilled monster notices: a fixed sample, so it cannot change its mind. */
+  function glimpse(moves, state) {
+    const rng = makeRng(state.turn * 7919 + state.enemy.hp + 1), left = moves.slice(), seen = [];
+    while (left.length && seen.length < CHILLED_MOVES) seen.push(left.splice(Math.floor(rng() * left.length), 1)[0]);
+    return seen;
+  }
+
   /**
    * Best swap or eruption at a skill tier. Scout only counts damage and healing,
    * Tactician weighs everything, Mastermind also weighs the best reply.
    */
   function chooseMove(state, actor, tier, wanted, swapsOnly) {
     let moves = swapsOnly ? legalMoves(state, actor) : actionsFor(state, actor);
+    if (actor === 'enemy' && state.enemy.chilled) moves = glimpse(moves, state);
     if (wanted) {
       const kept = moves.filter((m) => (wanted === 'erupt' ? m.erupt : wanted === 'burst' ? m.square : m.clusters.some((c) => c.color === wanted)));
       if (kept.length) moves = kept;
@@ -941,7 +1000,7 @@
 
   function isValidDuelist(d) {
     return !!d && isCount(d.hp) && Number.isFinite(d.maxHp) && d.maxHp >= 1 && d.hp <= d.maxHp &&
-      isCount(d.ward) && d.ward <= 1 && isCount(d.power) && typeof d.soaked === 'boolean' &&
+      isCount(d.ward) && d.ward <= 1 && isCount(d.power) && typeof d.soaked === 'boolean' && TURN_EFFECTS.every((k) => typeof d[k] === 'boolean') &&
       (d.burn === null || (!!d.burn && isCount(d.burn.damage) && isCount(d.burn.turns)));
   }
 
@@ -960,6 +1019,8 @@
     enemy.hp = enemy.hp > 0 ? Math.min(now.maxHp, Math.max(1, Math.round(now.maxHp * share))) : 0;
   }
 
+  const TURN_EFFECTS = ['chilled', 'stunned', 'tripped', 'steady'];
+
   /** Fill in what runs saved by earlier versions are missing. */
   function upgradeSave(s) {
     if (!s || s.version !== 4 || !s.player || !s.stageStart || !s.stageStart.player) return s;
@@ -974,6 +1035,9 @@
     }
     if (s.recent === undefined) s.recent = { player: [], enemy: [] };
     for (const p of [s.player, s.stageStart.player]) if (p.timeRank === undefined) p.timeRank = 0;
+    for (const d of [s.player, s.enemy, s.stageStart.player, s.stageStart.enemy]) {
+      if (d) TURN_EFFECTS.forEach((k) => { if (d[k] === undefined) d[k] = false; });
+    }
     return s;
   }
 
@@ -1002,7 +1066,7 @@
     makeRng, areAdjacent, findClusters, swapped, findSquare, readSwap, guardedCells, legalMoves,
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, ERUPT_MIN, ERUPT_FULL,
-    applyCluster, applyBurst, startTurn, resolveTurn, passTurn, riftStorm,
+    applyCluster, applyBurst, startTurn, skipTurn, stunBlocks, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,
     makeEnemy, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,
     createRunState, advanceStage, retryStage, buyUpgrade, upgradeSave, isValidBoard, isValidState
   };

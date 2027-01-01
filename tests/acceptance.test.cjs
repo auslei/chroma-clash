@@ -187,6 +187,7 @@ for (const [me, foe] of BOTH) {
       chains++;
       const taken = s.land.flatMap((v, i) => (v ? [i] : []));
       waves.forEach((w) => w.cells.forEach((i) => assert.ok(taken.includes(i))));
+      s[foe].stunned = false; // a lucky stun would block attack runes as well
       // Exactly the land taken this turn is locked, and any rune on it, old or new.
       assert.deepEqual(Array.from(new Set(s.guard.cells)).sort((x, y) => x - y), taken);
       for (const m of E.legalMoves(s, foe)) {

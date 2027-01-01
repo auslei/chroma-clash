@@ -125,7 +125,7 @@ test('only the strongest ward and power are kept, and a full ward blocks everyth
   E.applyCluster(s, cluster('ward', 6), 'player', false);
   const weaker = E.applyCluster(s, cluster('ward', 3), 'player', false);
   assert.equal(weaker.improved, false); assert.equal(s.player.ward, 1);
-  const hit = E.applyCluster(s, cluster('fire', 5), 'enemy', false);
+  const hit = E.applyCluster(s, cluster('fire', 5), 'enemy', false, () => 0);
   assert.equal(hit.damage, 0); assert.ok(hit.blocked > 0);
   assert.equal(s.player.burn, null, 'a fully blocked fire does not burn');
   assert.equal(s.player.ward, 0);
@@ -142,8 +142,8 @@ test('burn can finish a duelist at the start of their turn, and a new fire refre
   assert.equal(E.startTurn(s, 'enemy').burn, 5);
   assert.equal(s.enemy.hp, 0); assert.equal(s.enemy.burn, null);
   s.enemy.hp = 200; s.enemy.burn = { damage: 99, turns: 1 };
-  E.applyCluster(s, cluster('fire', 3), 'player', false);
-  assert.deepEqual(s.enemy.burn, { damage: 99, turns: 2 });
+  E.applyCluster(s, cluster('fire', 3), 'player', false, () => 0);
+  assert.deepEqual(s.enemy.burn, { damage: 99, turns: 3 });
 });
 
 console.log('\nTerritory');

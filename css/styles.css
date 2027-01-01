@@ -667,6 +667,9 @@ body.shake-lg .app { animation: appShakeLg .42s steps(2, end) 1; }
 .cond .pixel-svg { width: 12px; height: 12px; }
 .cond--burn { border-color: var(--red-d); color: var(--red-l); }
 .cond--soak { border-color: var(--blue-d); color: var(--blue-l); }
+.cond--chill { border-color: #8ce5ff; color: #e6fbff; }
+.cond--stun { border-color: var(--yellow); color: var(--yellow); }
+.cond--trip { border-color: var(--bronze); color: #f0b57e; }
 
 /* Retired two-board accents kept for class-name compatibility where referenced. */
 .enemy-puzzle-panel {
@@ -869,6 +872,9 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
   z-index: 2; opacity: 1;
   background: var(--lock-icon) right 6% bottom 6% / 36% no-repeat;
 }
+
+/* Stunned: attack runes are out of reach this turn. */
+.board.is-stunned :is(.tone--fire, .tone--water, .tone--lightning, .tone--bronze) { filter: grayscale(.9) brightness(.5); }
 
 .tile-art {
   position: relative; z-index: 1;
