@@ -419,7 +419,7 @@
     }
   }
 
-  /** A new board, without special runes. Land stays. */
+  /** A new board, without special blocks. Land stays. */
   function recastBoard(state, rng) {
     state.board = makeBoard(rng);
     state.specials = new Array(SIZE).fill(null);
@@ -439,6 +439,8 @@
   /** Deal new runes when the player has no legal swap. Land and special blocks stay. Returns true if it did. */
   function freshRunes(state, rng) {
     if (legalMoves(state, 'player').length) return false;
+    // A stun that blocks the only swaps costs the turn, not the board.
+    if (state.player.stunned && legalMoves(Object.assign({}, state, { player: Object.assign({}, state.player, { stunned: false }) }), 'player').length) return false;
     const { board, specials } = state;
     ensurePlayable(state, 'player', rng);
     state.specials = specials;
@@ -511,7 +513,7 @@
     return { board: next, drops, fresh };
   }
 
-  /** Clear cells and let the board fall, special runes included. Returns where the tracked cells ended up. */
+  /** Clear cells and let the board fall, special blocks included. Returns where the tracked cells ended up. */
   function settle(state, cleared, rng) {
     const fallen = collapseBoard(state.board, cleared, rng);
     const from = (i) => (fallen.fresh[i] ? -1 : i - fallen.drops[i] * COLS);
@@ -521,7 +523,7 @@
     return { drops: fallen.drops, follow: (cells) => before.flatMap((_, i) => (cells.includes(from(i)) ? [i] : [])) };
   }
 
-  /** Every tile the special runes among these cells would clear, setting each other off. Excludes the cells themselves and locked land. */
+  /** Every tile the special blocks among these cells would clear, setting each other off. Excludes the cells themselves and locked land. */
   function blastCells(specials, cells, locked) {
     const hit = new Set(cells.concat(locked)), queue = cells.slice();
     for (let k = 0; k < queue.length; k++) {
@@ -840,7 +842,7 @@
       const held = state.guard.held, heldSpecials = held ? held.filter((i) => state.specials[i]) : [];
       const fallen = settle(state, cleared, rng);
       made = fallen.follow(made);
-      // A lock on a special rune falls with it. Its old tile stays locked only as land just taken.
+      // A lock on a special block falls with it. Its old tile stays locked only as land just taken.
       if (held) {
         const taken = state.recent[opponent(actor)];
         state.guard.held = held.filter((i) => !heldSpecials.includes(i) || taken.includes(i)).concat(fallen.follow(heldSpecials));
@@ -890,10 +892,14 @@
   }
 
   /** Cleared runes charge their owner's skills. The player's also take charge off the monster's. */
+  const LAND_SKILLS = ['ooze', 'quake', 'step'];
+  /** Skills wait for their unlock, and those about land for land as well. */
+  const skillWorks = (state, id) => has(state, 'skills') && (has(state, 'land') || !LAND_SKILLS.includes(id));
+  /** How much charge these runes give a skill. */
+  const chargeFrom = (state, id, colors) => (skillWorks(state, id) ? colors.filter((c) => c === SKILLS[id].rune).length : 0);
+
   function gainEnergy(state, actor, colors) {
-    if (!has(state, 'skills')) return;
-    const count = (id) => colors.filter((c) => c === SKILLS[id].rune).length;
-    const foe = state.enemy;
+    const count = (id) => chargeFrom(state, id, colors), foe = state.enemy;
     if (actor === 'enemy') { foe.energy = Math.min(SKILL_COST, foe.energy + count(skillOf(foe))); return; }
     state.player.skills.forEach((skill) => { skill.energy = Math.min(skillCost(skill.level), skill.energy + count(skill.id)); });
     foe.energy = Math.max(0, foe.energy - count(skillOf(foe)));
@@ -902,12 +908,11 @@
   /** The rival's land, except what is locked. */
   const openLand = (state, actor) => state.land.flatMap((v, i) => (v === LAND_ID[opponent(actor)] && !lockedFor(state, actor).includes(i) ? [i] : []));
 
-  const LAND_SKILLS = ['ooze', 'quake', 'step'];
   /** Full, and there is something for it to do. */
   function canUseSkill(state, actor, slot) {
     const skill = readSkill(state, actor, slot), foe = state[opponent(actor)];
     if (!skill || skill.energy < skill.cost || (actor === 'player' && state.player.used.skill)) return false;
-    if (!has(state, 'land') && LAND_SKILLS.includes(skill.id)) return false;
+    if (!skillWorks(state, skill.id)) return false;
     if (skill.id === 'drain') return foe.ward > 0 || foe.power > 0;
     if (skill.id === 'snap') return !foe.chilled;
     if (skill.id === 'harden') return state[actor].ward < HARDEN_WARD;
@@ -1038,7 +1043,7 @@
     state.skillOffer = null;
     state.newUnlock = state.beaten < state.stage ? (UNLOCKS.find((u) => u.rift === state.stage) || { id: null }).id : null;
     state.beaten = Math.max(state.beaten, state.stage);
-    if (!has(state, 'skills')) return { coins, skill: null };
+    if (!skillWorks(state, skillOf(state.enemy))) return { coins, skill: null };
     if (own) own.level += 1;
     else if (p.skills.length < SKILL_SLOTS) p.skills.push({ id, level: 1, energy: 0 });
     else state.skillOffer = { id, level: 1, energy: 0 };
@@ -1131,7 +1136,7 @@
 
   /** What a move's runes do for the skills in play, as a share of an attack. */
   function chargeWorth(state, actor, colors) {
-    const count = (id) => colors.filter((c) => c === SKILLS[id].rune).length, foe = state.enemy, theirs = skillOf(foe);
+    const count = (id) => chargeFrom(state, id, colors), foe = state.enemy, theirs = skillOf(foe);
     if (actor === 'enemy') return CHARGE_WORTH * Math.min(SKILL_COST - foe.energy, count(theirs));
     return CHARGE_WORTH * state.player.skills.reduce((sum, skill) => sum + Math.min(skillCost(skill.level) - skill.energy, count(skill.id)), 0) +
       CHARGE_WORTH / 2 * Math.min(foe.energy, count(theirs));
@@ -1157,7 +1162,7 @@
       const board = swapped(state.board, move.a, move.b);
       if (blast.length) blastHit(sim, actor, blast.map((i) => board[i]), false);
       claimLand(sim, cells, actor);
-      charge = !has(state, 'skills') ? 0 : chargeWorth(state, actor, cells.map((i) => board[i])) * atk;
+      charge = chargeWorth(state, actor, cells.map((i) => board[i])) * atk;
       cells.forEach((i) => { sim.specials[i] = null; });
       made = leaveSpecials(sim, move, actor);
       cleared = cells.filter((i) => !made.includes(i));
@@ -1496,7 +1501,7 @@
     makeRng, areAdjacent, findClusters, swapped, readSwap, readMove, hasFoothold, PERKS, offerPerks, offerMercy, choosePerk, landBonus, guardedCells, legalMoves,
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, eruptMin, ERUPT_MIN, ERUPT_FULL, blastCells, lockedFor,
-    applyCluster, freshRunes, startTurn, skipTurn, stunBlocks,
+    applyCluster, skillWorks, freshRunes, startTurn, skipTurn, stunBlocks,
     SKILLS, SKILL_SLOTS, ENEMY_CHARGE, skillOf, coinsFor, skillCost, readSkill, canUseSkill, useSkill, enemySkill, endSwap,
     ITEMS, BAG_SIZE, FLASK_MULT, POTION_SHARE, canUseItem, useItem, purse, canBuyItem, buyItem, collectLoot, swapSkill, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,
     REALMS, realmOf, heroLook, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,

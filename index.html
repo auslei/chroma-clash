@@ -50,6 +50,7 @@
           <div class="title-actions-row">
             <button type="button" id="title-tutorial" class="btn btn-ghost">TUTORIAL</button>
             <button type="button" id="title-rules" class="btn btn-ghost">HOW TO PLAY</button>
+            <button type="button" id="title-collection" class="btn btn-ghost">COLLECTION</button>
             <button type="button" id="title-sound" class="btn btn-ghost" aria-pressed="true">SOUND ON</button>
             <button type="button" id="title-new" class="btn btn-ghost" hidden>NEW RUN</button>
           </div>
@@ -66,9 +67,9 @@
     </div>
 
     <footer class="title-footer" aria-label="Game features">
-      <span>ONE 9 × 9 SHARED BOARD</span>
+      <span>ONE SHARED 7 × 7 BOARD</span>
       <span>7 RUNES, 4 ELEMENTS</span>
-      <span>CAPTURE TERRITORY</span>
+      <span>NO LAST RIFT</span>
     </footer>
     <p class="title-hint">MOUSE · TOUCH · KEYBOARD</p>
   </section>
@@ -120,7 +121,7 @@
             <div>
               <div class="eyebrow-row">
                 <span class="eyebrow" id="enemy-eyebrow">RIFT 01 · WILD</span>
-                <span class="ai-chip" id="ai-chip" data-tier="1">AI I · SCOUT</span>
+                <span class="ai-chip" id="ai-chip" data-needs="insight" data-tier="1">AI I · SCOUT</span>
               </div>
               <h2 id="enemy-name">GLOOM SLIME</h2>
             </div>
@@ -144,7 +145,7 @@
             </div>
           </div>
 
-          <div class="intent-row">
+          <div class="intent-row" data-needs="insight">
             <span class="intent" id="enemy-intent" aria-live="polite"></span>
             <span class="affinity" id="enemy-affinity"></span>
             <span class="enemy-skill" id="enemy-skill"></span>
@@ -161,7 +162,7 @@
             </div>
           </div>
 
-          <div class="stat-strip enemy-stat-strip">
+          <div class="stat-strip enemy-stat-strip" data-needs="lines">
             <div class="stat">
               <span class="stat-label">ATK</span>
               <strong id="enemy-stat-attack">10</strong>
@@ -175,10 +176,10 @@
               <strong id="enemy-stat-ward">—</strong>
             </div>
           </div>
-          <div class="conditions" id="enemy-conditions"></div>
+          <div class="conditions" id="enemy-conditions" data-needs="lines"></div>
         </article>
 
-        <article class="panel log-panel" aria-label="Battle log">
+        <article class="panel log-panel" data-needs="lines" aria-label="Battle log">
           <div class="log-heading">
             <span class="eyebrow">RIFT LOG</span>
             <span class="log-live"><i aria-hidden="true"></i> LIVE</span>
@@ -200,18 +201,18 @@
         </div>
 
         <div class="board-frame" id="board-frame">
-          <div class="land-bar" id="land-bar" role="img" aria-label="Territory: you 0, monster 0">
+          <div class="land-bar" id="land-bar" data-needs="land" role="img" aria-label="Territory: you 0, monster 0">
             <b id="land-you">YOU 0</b>
             <span class="land-track"><i class="land-fill land-fill--you" id="land-fill-you"></i><i class="land-fill land-fill--foe" id="land-fill-foe"></i></span>
             <b id="land-foe">0 FOE</b>
           </div>
-          <div class="board" id="board" role="group" aria-label="9 by 9 rune board. Select two adjacent runes to swap them."></div>
+          <div class="board" id="board" role="group" aria-label="7 by 7 rune board. Select two adjacent runes to swap them."></div>
         </div>
 
         <div class="action-row">
-        <button type="button" class="erupt-btn" id="erupt-btn" disabled>
+        <button type="button" class="erupt-btn" id="erupt-btn" data-needs="land" disabled>
           <i class="erupt-fill" id="erupt-fill" aria-hidden="true"></i>
-          <span id="erupt-label">ERUPT · 0 / 10 LAND</span>
+          <span id="erupt-label">ERUPT · 0 / 8 LAND</span>
         </button>
         <div class="pouch" id="pouch" role="group" aria-label="Your skills and items"></div>
         </div>
@@ -239,7 +240,7 @@
             </div>
           </div>
 
-          <div class="stat-strip player-stat-strip">
+          <div class="stat-strip player-stat-strip" data-needs="lines">
             <div class="stat">
               <span class="stat-label">BASE ATK</span>
               <strong id="stat-attack">15</strong>
@@ -257,20 +258,20 @@
               <strong id="stat-ward">—</strong>
             </div>
           </div>
-          <div class="conditions" id="player-conditions"></div>
+          <div class="conditions" id="player-conditions" data-needs="lines"></div>
           <ul class="perk-list" id="player-perks" aria-label="Your perks" hidden></ul>
         </article>
 
-        <article class="panel codex-panel" id="codex-panel">
+        <article class="panel codex-panel" id="codex-panel" data-needs="lines">
           <div class="codex-head">
             <span class="eyebrow">RUNE CODEX</span>
             <span class="codex-tip">MATCH 3 · 4 · 5</span>
           </div>
           <div class="codex-rows" id="codex-rows"></div>
           <div class="codex-rules">
-            <p><b>ELEMENTAL BURST</b> One of each attack rune in a 2×2 deals <span id="codex-burst">45</span>.</p>
-            <p><b>SPECIAL RUNES</b> Match 4 for a row rune, 5 for a bomb. Either of you can set it off.</p>
-            <p><b>LAND</b> Land you take is locked to your opponent for one turn. Matching on your own land adds 15% attack per rune. Enclose up to 8 tiles to capture them. Hold 10 to erupt.</p>
+            <p data-needs="lines"><b>BLOCKS</b> Match 4 to leave a row or column block. Match it again to clear its whole line. Only you can use it.</p>
+            <p data-needs="bomb"><b>BOMB</b> Match 5 to leave a bomb. It clears the tiles around it.</p>
+            <p data-needs="land"><b>LAND</b> Tiles you match are locked to the monster for a turn. Matching on your own land adds 15% attack per rune. Enclose up to 8 tiles to capture them. Hold 8 to erupt.</p>
           </div>
         </article>
       </section>
@@ -292,6 +293,8 @@
       <h2 id="training-title">CLAIM YOUR SPOILS</h2>
       <p class="training-sub" id="training-sub">The rift falls silent. Your spoils: <strong>+100 XP</strong>.</p>
 
+      <div class="unlock" id="training-unlock" hidden></div>
+
       <div class="training-top">
         <div class="xp-bank">
           <span>XP TO SPEND</span>
@@ -306,8 +309,8 @@
 
       <div class="realm-map" id="realm-map"></div>
       <div class="perk-choice" id="training-perks"></div>
-      <div class="perk-choice" id="training-skills"></div>
-      <div class="perk-choice" id="training-shop"></div>
+      <div class="perk-choice" id="training-skills" data-needs="skills"></div>
+      <div class="perk-choice" id="training-shop" data-needs="shop"></div>
       <h3 class="camp-heading">TRAIN WITH XP</h3>
       <div class="upgrade-grid">
         <button type="button" class="upgrade-card upgrade-card--atk" id="upgrade-atk" data-upgrade="atk">
@@ -332,7 +335,7 @@
           <span class="upgrade-cost" id="upgrade-hp-cost"><b>45</b> XP</span>
         </button>
 
-        <button type="button" class="upgrade-card upgrade-card--time" id="upgrade-time" data-upgrade="time">
+        <button type="button" class="upgrade-card upgrade-card--time" id="upgrade-time" data-upgrade="time" data-needs="insight">
           <span class="upgrade-icon" id="upgrade-time-icon" aria-hidden="true"></span>
           <span class="upgrade-info">
             <span class="upgrade-kicker">SLOW THE SANDS</span>
@@ -353,8 +356,8 @@
           <span>HP <b id="next-enemy-hp">150</b></span>
           <span>ATK <b id="next-enemy-atk">15</b></span>
           <span class="danger-chip" id="next-growth-chip">+40% BOTH</span>
-          <span class="ai-preview-chip" id="next-ai-chip">AI II · TACTICIAN</span>
-          <span class="ai-preview-chip" id="next-skill-chip">SKILL: IGNITE</span>
+          <span class="ai-preview-chip" id="next-ai-chip" data-needs="insight">AI II · TACTICIAN</span>
+          <span class="ai-preview-chip" id="next-skill-chip" data-needs="skills">SKILL: IGNITE</span>
         </div>
         <p class="next-boss-note" id="next-boss-note" hidden></p>
         <span class="next-enemy-sprite" id="next-enemy-sprite" aria-hidden="true"></span>
@@ -365,6 +368,7 @@
       <button type="button" class="btn btn-primary btn-wide" id="next-rift-btn" data-autofocus>
         FACE THE NEXT RIFT <span aria-hidden="true">▶</span>
       </button>
+      <button type="button" class="btn btn-ghost btn-wide" id="collection-btn">COLLECTION</button>
     </section>
 
     <!-- Defeat -->
@@ -381,7 +385,7 @@
       </div>
 
       <div class="perk-choice" id="defeat-perks"></div>
-      <div class="perk-choice" id="defeat-shop"></div>
+      <div class="perk-choice" id="defeat-shop" data-needs="shop"></div>
 
       <p class="defeat-tip"><b>WAYFARER'S TIP</b> <span id="defeat-tip-text">Frost with ice, then strike with lightning.</span></p>
 
@@ -397,10 +401,31 @@
       <span class="eyebrow" id="rules-eyebrow">FIELD GUIDE</span>
       <h2 id="rules-title">HOW TO PLAY</h2>
       <div id="rules-body"></div>
-      <button type="button" class="btn btn-ghost btn-wide" id="timer-toggle" aria-pressed="true">TURN TIMER: ON</button>
+      <button type="button" class="btn btn-ghost btn-wide" id="timer-toggle" data-needs="insight" aria-pressed="true">TURN TIMER: ON</button>
       <div class="rules-cta-wrap">
         <button type="button" class="btn btn-primary btn-wide" id="rules-cta" data-autofocus>BACK TO BATTLE</button>
       </div>
+    </section>
+
+    <!-- What has been found, and what is to come -->
+    <section class="modal-card rules-card" id="collection-modal" role="dialog" aria-modal="true" aria-labelledby="collection-title" hidden>
+      <button type="button" class="modal-x" id="collection-close" aria-label="Close collection">×</button>
+      <span class="eyebrow">WHAT THE RIFTS HAVE TAUGHT YOU</span>
+      <h2 id="collection-title">COLLECTION</h2>
+      <div id="collection-body"></div>
+      <div class="rules-cta-wrap">
+        <button type="button" class="btn btn-primary btn-wide" id="collection-cta" data-autofocus>BACK</button>
+      </div>
+    </section>
+
+    <!-- The last realm's boss is beaten: once a run -->
+    <section class="modal-card gate-card" id="gate-modal" role="dialog" aria-modal="true" aria-labelledby="gate-title" hidden>
+      <span class="eyebrow">RIFT 12 CLEARED</span>
+      <h2 id="gate-title">YOU CLOSED THE VOID GATE</h2>
+      <div class="gate-hero" id="gate-hero" aria-hidden="true"></div>
+      <p class="training-sub"><strong>All four realms are free.</strong> You wear the gold of the Wayfarers now.</p>
+      <p class="training-sub">But the rifts never end. They open again, tougher. How deep can you go?</p>
+      <button type="button" class="btn btn-primary btn-wide" id="gate-btn" data-autofocus>CARRY ON <span aria-hidden="true">▶</span></button>
     </section>
 
     <!-- Confirm -->

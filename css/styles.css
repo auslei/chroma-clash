@@ -61,7 +61,7 @@
   --foe: #ee5fa7;
 
   --header-h: 64px;
-  --cell: clamp(36px, calc((100dvh - 282px) / 9), 62px);
+  --cell: clamp(36px, calc((100dvh - 282px) / 7), 76px);
   --gap: 4px;
   --ecell: clamp(26px, calc((100dvh - 590px) / 7), 32px);
   --egap: clamp(3px, 0.32vw, 4px);
@@ -263,6 +263,33 @@ body.is-roused .portal-ring::before { animation-duration: 5s; }
 .realm-map i:last-child { width: 10px; height: 10px; }
 .realm-map i.is-done { background: var(--realm); }
 .realm-map i.is-next { border-color: #fff; box-shadow: 0 0 0 2px var(--yellow); }
+
+/* What is not unlocked yet stays off the page. game.js sets the no- classes. */
+body.no-lines [data-needs="lines"], body.no-bomb [data-needs="bomb"], body.no-skills [data-needs="skills"], body.no-insight [data-needs="insight"],
+body.no-shop [data-needs="shop"], body.no-land [data-needs="land"] { display: none !important; }
+#enemy-skill[hidden], .next-enemy-chips [hidden] { display: none; }
+.unlock { display: flex; align-items: center; gap: 14px; margin: 0 0 13px; padding: 12px 14px; background: linear-gradient(90deg, #3a2a08, #171030); border: 2px solid var(--yellow); box-shadow: 0 0 18px rgba(255, 211, 72, .28); animation: unlockIn .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+.unlock[hidden] { display: none; }
+@keyframes unlockIn { from { transform: scale(.92); opacity: 0; } }
+.unlock h3 { margin: 0 0 5px; color: var(--yellow); font-family: var(--font-display); font-size: 11px; font-weight: 400; line-height: 1.5; }
+.unlock p { margin: 0; color: #fff; font-size: 15px; font-weight: 700; line-height: 1.3; }
+.unlock-art { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; min-height: 44px; color: var(--dim); font-family: var(--font-display); font-size: 16px; }
+.unlock-art > svg { width: 40px; height: 40px; }
+.block-art, .land-art { position: relative; display: grid; place-items: center; width: 42px; height: 42px; background: #15102f; }
+.block-art svg, .land-art svg { width: 30px; height: 30px; }
+.land-art { background: rgba(55, 211, 198, .35); box-shadow: inset 0 0 0 2px var(--you); }
+.finds { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; text-align: left; }
+.find { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #0d0a21; border: 2px solid var(--yellow-d); }
+.find.is-far { border-color: var(--edge-soft); }
+.find b { color: #fff; font-family: var(--font-display); font-size: 8px; font-weight: 400; line-height: 1.6; }
+.find.is-far b { color: var(--muted); }
+.find p { margin: 2px 0 0; color: var(--muted); font-size: 13px; font-weight: 700; line-height: 1.25; }
+.gate-card { text-align: center; }
+.gate-hero { width: 150px; height: 184px; margin: 8px auto 14px; filter: drop-shadow(0 0 26px rgba(255, 211, 72, .65)); }
+.gate-hero svg { width: 100%; height: 100%; }
+#collection-btn { margin-top: 8px; }
+@media (min-width: 941px) { body.no-insight #training-modal .upgrade-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .finds { grid-template-columns: 1fr; } }
 
 /* Attack shapes. Their paths are animated from game.js. */
 .shot { position: fixed; z-index: 1; left: 0; top: 0; pointer-events: none; will-change: transform; }
@@ -950,8 +977,8 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 .board {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(9, var(--cell));
-  grid-template-rows: repeat(9, var(--cell));
+  grid-template-columns: repeat(7, var(--cell));
+  grid-template-rows: repeat(7, var(--cell));
   gap: var(--gap);
   width: max-content;
   padding: 9px;
@@ -1098,10 +1125,11 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 .land-bar.is-foe-primed b:last-child { color: #ffd348; animation: blink 1s steps(2, end) infinite; }
 
 /* Special runes: arrows clear a row, a ring clears the tiles around it. */
-.special { position: absolute; z-index: 2; inset: 0; pointer-events: none; filter: drop-shadow(0 0 4px #ffb84d); animation: specialPulse 1.2s steps(2, end) infinite; }
+.special { position: absolute; z-index: 2; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 3px #ffd348, inset 0 0 0 4px #120b26; filter: drop-shadow(0 0 4px #ffb84d); animation: specialPulse 1.2s steps(2, end) infinite; }
 @keyframes specialPulse { 50% { opacity: .72; } }
-.special--row { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' shape-rendering='crispEdges'%3E%3Cpath fill='%23120b26' d='M0 7h1V6h1V5h1V4h1V3h2v12H4v-1H3v-1H2v-1H1v-1H0zM18 7h-1V6h-1V5h-1V4h-1V3h-2v12h2v-1h1v-1h1v-1h1v-1h1z'/%3E%3Cpath fill='%23fff' d='M1 8h1V7h1V6h1V5h1v8H4v-1H3v-1H2v-1H1zM17 8h-1V7h-1V6h-1V5h-1v8h1v-1h1v-1h1v-1h1z'/%3E%3C/svg%3E") center / 100% no-repeat; }
-.special--bomb { inset: 3px; border: 3px dashed #fff; box-shadow: 0 0 0 1px #120b26, inset 0 0 0 1px #120b26, inset 0 0 9px #ff8a3d; }
+.special--row, .special--col { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' shape-rendering='crispEdges'%3E%3Cpath fill='%23120b26' d='M0 7h1V6h1V5h1V4h1V3h2v12H4v-1H3v-1H2v-1H1v-1H0zM18 7h-1V6h-1V5h-1V4h-1V3h-2v12h2v-1h1v-1h1v-1h1v-1h1z'/%3E%3Cpath fill='%23fff' d='M1 8h1V7h1V6h1V5h1v8H4v-1H3v-1H2v-1H1zM17 8h-1V7h-1V6h-1V5h-1v8h1v-1h1v-1h1v-1h1z'/%3E%3C/svg%3E") center / 100% no-repeat; }
+.special--col { transform: rotate(90deg); }
+.special--bomb { outline: 3px dashed #fff; outline-offset: -9px; box-shadow: inset 0 0 0 3px #ffd348, inset 0 0 0 4px #120b26, inset 0 0 14px 4px #ff8a3d; }
 .tile.is-guarded .special { opacity: .6; animation: none; }
 
 /* --------------------------------------------------------------------------
@@ -1533,7 +1561,7 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 @media (max-width: 1180px) and (min-width: 941px) {
   .codex-rules p:nth-child(2) { display: none; }
   :root {
-    --cell: clamp(32px, min(calc((100dvh - 282px) / 9), calc((100vw - 560px) / 9)), 58px);
+    --cell: clamp(32px, min(calc((100dvh - 282px) / 7), calc((100vw - 560px) / 7)), 72px);
     --gap: 3px;
     --ecell: clamp(24px, calc((100dvh - 590px) / 7), 27px);
     --egap: 3px;
@@ -1587,7 +1615,7 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 @media (max-width: 940px) {
   :root {
     --header-h: 52px;
-    --cell: var(--cell-fit, min(52px, calc((100vw - 56px) / 9)));
+    --cell: var(--cell-fit, min(60px, calc((100vw - 56px) / 7)));
     --gap: 2px;
   }
   body.is-title { overflow-y: auto; }
@@ -1685,7 +1713,6 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
   .conditions { gap: 3px; }
   .cond { gap: 2px; padding: 2px 3px; font-size: 5px; }
   .cond .pixel-svg { width: 11px; height: 11px; }
-  .special--bomb { inset: 1px; border-width: 2px; }
 
   .codex-panel { padding: 11px 12px 12px; }
   .codex-tip { display: none; }

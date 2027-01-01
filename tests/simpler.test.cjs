@@ -271,4 +271,25 @@ test('careful play clears at least twice as many rifts as random play', () => {
   assert.ok(careful >= 2 * random);
 });
 
+test('skills about land wait for land: nobody charges, wins or uses them before it', () => {
+  const s = fight([[4, 0, 'heal'], [4, 1, 'heal'], [4, 2, 'fire'], [5, 2, 'heal']], 3);
+  s.player.skills = [{ id: 'ooze', level: 1, energy: 0 }];
+  assert.equal(E.skillWorks(s, 'ooze'), false); assert.equal(E.skillWorks(s, 'bramble'), true);
+  play(s, 'player', at(4, 2), at(5, 2)); assert.equal(s.player.skills[0].energy, 0);
+  const foes = fight([[4, 0, 'heal'], [4, 1, 'heal'], [4, 2, 'fire'], [5, 2, 'heal']], 3);
+  play(foes, 'enemy', at(4, 2), at(5, 2)); assert.equal(foes.enemy.energy, 0);
+  s.phase = 'training'; s.player.skills = [];
+  assert.equal(E.collectLoot(s).skill, null, 'the slime keeps its Ooze'); assert.deepEqual(s.player.skills, []);
+  const early = fight([], 1); early.player.skills = [{ id: 'ignite', level: 1, energy: 6 }];
+  assert.equal(E.canUseSkill(early, 'player', 0), false, 'a skill saved by the live version waits for its unlock');
+  assert.equal(early.player.skills.length, 1);
+});
+
+test('a stun that blocks the only swaps does not replace the board', () => {
+  const s = fight(FIRE([[4, 0], [4, 1], [5, 2]])), before = s.board.join();
+  s.player.stunned = true;
+  assert.equal(E.legalMoves(s, 'player').length, 0);
+  assert.equal(E.freshRunes(s, E.makeRng(1)), false); assert.equal(s.board.join(), before); assert.equal(s.player.stunned, true);
+});
+
 console.log('\nAll ' + passed + ' simpler-game tests passed.');
