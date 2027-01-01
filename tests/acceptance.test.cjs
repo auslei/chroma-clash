@@ -394,6 +394,111 @@ test('the monster announces an eruption, and losing the land stops it', () => {
   assert.ok(!pick.erupt && pick.foiled);
 });
 
+for (const [me, foe, owner] of BOTH) {
+  test(me + ': a match needs at least one tile outside enemy land', () => {
+    const s = run(lineUp('fire'));
+    for (const c of [0, 1, 2]) s.land[at(4, c)] = 3 - owner;
+    assert.equal(legal(s, me, SWAP), false);
+    assert.equal(legal(s, foe, SWAP), true, 'its owner may');
+    for (const free of [0, owner]) {
+      s.land[at(4, 1)] = free;
+      assert.equal(legal(s, me, SWAP), true);
+    }
+  });
+}
+
+/** A fight against a sturdy monster, with these perks. */
+const withPerks = (b, perks) => { const s = run(b); s.player.perks = perks; return s; };
+
+test('a win offers three different perks, and picking one keeps it', () => {
+  const s = E.createRunState(3);
+  assert.equal(s.perkOffer, null);
+  assert.equal(E.choosePerk(s, 'ember'), false, 'nothing on offer yet');
+  s.phase = 'training'; E.offerPerks(s, E.makeRng(1));
+  assert.equal(new Set(s.perkOffer).size, 3);
+  const pick = s.perkOffer[0];
+  assert.equal(E.choosePerk(s, Object.keys(E.PERKS).find((id) => !s.perkOffer.includes(id))), false);
+  assert.equal(E.choosePerk(s, pick), true);
+  assert.equal(s.player.perks[pick], 1); assert.equal(s.perkOffer, null);
+  E.advanceStage(s, E.makeRng(2));
+  assert.equal(s.player.perks[pick], 1);
+  s.perkOffer = [pick]; E.choosePerk(s, pick);
+  assert.equal(s.player.perks[pick], 2);
+  assert.equal(E.isValidState(JSON.parse(JSON.stringify(s))), true);
+  // Perks at their limit stop appearing, and there are always three to pick from.
+  for (const id in E.PERKS) s.player.perks[id] = E.PERKS[id].max || 50;
+  for (let seed = 1; seed <= 20; seed++) {
+    E.offerPerks(s, E.makeRng(seed));
+    assert.equal(new Set(s.perkOffer).size, 3); assert.ok(s.perkOffer.every((id) => !E.PERKS[id].max));
+  }
+});
+
+test('a loss offers a perk once per monster, and the retry keeps it', () => {
+  const s = E.createRunState(3);
+  s.player.hp = 0; s.phase = 'defeat';
+  assert.equal(E.offerMercy(s, E.makeRng(1)), true);
+  const pick = s.perkOffer[1];
+  E.choosePerk(s, pick); E.retryStage(s, E.makeRng(1));
+  assert.equal(s.player.perks[pick], 1); assert.equal(s.player.hp, s.player.maxHp);
+  s.player.hp = 0; s.phase = 'defeat';
+  assert.equal(E.offerMercy(s, E.makeRng(2)), false); assert.equal(s.perkOffer, null);
+  E.retryStage(s, E.makeRng(3)); E.advanceStage(s, E.makeRng(3));
+  s.phase = 'defeat';
+  assert.equal(E.offerMercy(s, E.makeRng(4)), true, 'a new monster, a new chance');
+});
+
+test('every perk does what it says, more when repeated, and never helps the monster', () => {
+  const grows = (value) => { const v = [0, 1, 2].map(value); assert.ok(v[0] < v[1] && v[1] < v[2], String(v)); };
+  const hitAs = (actor, color, perks, roll) => {
+    const s = withPerks(board([]), perks);
+    return [s, E.applyCluster(s, { color, n: 3, cells: [] }, actor, false, roll)];
+  };
+  grows((r) => hitAs('player', 'fire', { ember: r }, ALWAYS)[0].enemy.burn.turns);
+  assert.equal(hitAs('enemy', 'fire', { ember: 2 }, ALWAYS)[0].player.burn.turns, 3);
+  // A roll of 0.2 misses the plain 15%, and lands with one rank.
+  assert.equal(hitAs('player', 'water', {}, () => 0.2)[1].effect, undefined);
+  assert.equal(hitAs('player', 'water', { hex: 1 }, () => 0.2)[1].effect, 'chill');
+  assert.equal(hitAs('enemy', 'water', { hex: 1 }, () => 0.2)[1].effect, undefined);
+  for (const [rank, land] of [[0, 10], [1, 8], [2, 6]]) {
+    const s = withPerks(board([]), { vent: rank });
+    own(s, 'player', tiles(land)); assert.equal(E.canErupt(s, 'player'), true);
+    s.land.fill(0); own(s, 'player', tiles(land - 1)); assert.equal(E.canErupt(s, 'player'), false);
+    s.land.fill(0); own(s, 'enemy', tiles(9)); assert.equal(E.canErupt(s, 'enemy'), false);
+  }
+  const blast = (actor, r) => {
+    const s = withPerks(lineUp('fire'), { blast: r }); s.specials[at(4, 0)] = 'row';
+    return play(s, actor, SWAP).find((e) => e.type === 'blast').damage;
+  };
+  grows((r) => blast('player', r)); assert.equal(blast('enemy', 2), blast('enemy', 0));
+  const home = (actor, r) => {
+    const s = withPerks(lineUp('fire'), { roots: r }); own(s, actor, [at(4, 0), at(4, 1), at(4, 2)]);
+    return match(play(s, actor, SWAP)).damage;
+  };
+  grows((r) => home('player', r)); assert.equal(home('enemy', 2), home('enemy', 0));
+  grows((r) => E.startTurn(withPerks(board([]), { spring: r }), 'player').healed);
+  assert.equal(E.startTurn(withPerks(board([]), { spring: 2 }), 'enemy').healed, 0);
+  grows((r) => {
+    const s = E.createRunState(1); s.player.perks = { guard: r };
+    E.advanceStage(s, E.makeRng(1)); assert.equal(s.enemy.ward, 0);
+    return s.player.ward;
+  });
+});
+
+test('a run saved before perks carries on, against the gentler monsters', () => {
+  const s = E.createRunState(4);
+  E.advanceStage(s, E.makeRng(1)); E.advanceStage(s, E.makeRng(2));
+  const want = s.enemy.maxHp;
+  for (const p of [s.player, s.stageStart.player]) { delete p.perks; p.xp = 31; }
+  delete s.perkOffer; delete s.mercy;
+  s.enemy.maxHp = s.enemy.hp = 666;
+  E.upgradeSave(s);
+  assert.equal(E.isValidState(s), true); assert.equal(s.player.xp, 31); assert.equal(s.enemy.maxHp, want);
+  // Saved in camp: the perk for that win is still on offer.
+  delete s.player.perks; delete s.perkOffer; s.phase = 'training';
+  E.upgradeSave(s);
+  assert.equal(s.perkOffer.length, 3); assert.equal(E.isValidState(s), true);
+});
+
 test('a run saved on the live version carries on', () => {
   const s = JSON.parse(JSON.stringify(E.createRunState(4)));
   delete s.specials; delete s.recent; s.player.xp = 31;

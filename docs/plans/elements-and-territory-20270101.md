@@ -21,6 +21,8 @@ Status: first half live. Step 1 of the second half (eruption, new shapes, specia
 - **Eruption.** With 10 or more tiles, spend the turn to blow up your land for damage that grows with every tile. You keep what you took on your last turn. Power is not spent; wards block it. The monster can do it too, and announces it first.
 - **Attack effects.** Each attack rune can leave its own effect. The chance depends on match size, so skill drives it: 15% for 3, 35% for 4, always for 5 or more. Trip has half those odds. Chains never cause effects, and nobody can be stunned or tripped two turns in a row.
   - Fire burns for 3 turns. Ice (the blue rune, `water` in the code) chills: the player gets half the time, and a monster notices only a few moves. Lightning stuns: no attack runes for a turn. Bronze trips: the turn is lost.
+- **Foothold** (added after playtest 3). A swap's match needs at least one tile outside the opponent's land. Both duelists follow it. Chains are exempt, because nobody chooses them. Simulated: it barely changes how far runs get.
+- **Perks.** Seven of them. Each win offers three different ones, free, on top of camp training. Repeats get stronger. Losing offers a perk too, once per monster, and it is kept for the retry.
 - **Low health** is 30% or less. Music and screen both change.
 - **Tutorial** is a scripted practice fight that uses the real rules, has no clock and cannot be lost.
 - Saves from before this change end, because the board is a different shape. The best-rift record is kept.
@@ -42,7 +44,7 @@ Second half, step 1b (approved 2027-01-01):
 4b. [x] Attack effects, 20-second turns, new music, low-health look, playable tutorial.
 
 Second half, step 2 (adjusted after the playtest):
-5. [ ] Perks: pick 1 of 3 after every win; repeats get stronger. XP still buys attack, health and time.
+5. [ ] Perks, the foothold rule and gentler monsters (approved 2027-01-01). Pick 1 of 3 after every win; repeats get stronger. XP still buys attack, health and time.
 6. [ ] Items: weapon, armour, charm. Bosses always drop one.
 7. [ ] One charged skill, filled by matches.
 8. [ ] Paths: normal fight, or a harder one with better loot.
@@ -80,6 +82,15 @@ Second half, step 2 (adjusted after the playtest):
 - [x] The tutorial teaches six steps, cannot be lost, can be skipped and replayed, and never touches a saved run.
 - [x] Saved runs carry on, and careful play still clears at least 3× as many rifts as random play.
 
+## Acceptance criteria, second half step 2: perks
+- [ ] A swap whose match lies wholly on the opponent's land is refused, with a clear message. One tile outside is enough. The same holds for the monster.
+- [ ] Every win offers three different perks. The pick is shown on screen, saved, and stronger when repeated.
+- [ ] Each perk does what its card says, for the player only.
+- [ ] A loss offers a perk once per monster, and the retry keeps it.
+- [ ] Saved runs carry on, and meet the gentler monsters.
+- [ ] Careful play still clears at least 3× as many rifts as random play.
+- [ ] Checked by hand: the camp, loss and fight screens are readable on a phone.
+
 ## Deviations
 - **Longer fights.** At the old health values fights lasted about 3 turns, too short for land to matter. Player health went from 100 to 200 and the first monster from 100 to 240, with 30% growth per rift. Fights now last about 7 to 9 turns.
 - **Smaller training steps** (+10 attack, +70 health) to match.
@@ -97,3 +108,7 @@ Second half, step 2 (adjusted after the playtest):
 - Locks belong to land, not colour: everything taken in a turn locks, chains included, and nothing else does.
 - Step 1b: a monster with no legal swap now passes instead of erupting unannounced. The sound of the new music still needs a listener's judgement.
 - A locked rune now sits out of a match. Before, one locked rune touching a match (often by a diagonal) refused the whole swap, even when the free runes matched by themselves. The chain-lock acceptance test was updated to this rule.
+
+## Playtest 3 (2027-01-01)
+- Matching purely inside enemy land felt wrong: the foothold rule.
+- Training felt as if it had gone. Flat training steps fell behind 40% monster growth, and a lost fight gave nothing. Hence 30% growth again, perks, and a perk after a loss.
