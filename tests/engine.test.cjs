@@ -263,4 +263,25 @@ test('a real save loads, and old or damaged ones are refused', () => {
   assert.equal(E.isValidState(null), false);
 });
 
+test('a save from before guards and the timer is filled in and keeps its progress', () => {
+  const s = JSON.parse(JSON.stringify(fresh()));
+  delete s.guard; delete s.passes; delete s.player.timeRank; delete s.stageStart.player.timeRank;
+  s.player.xp = 77;
+  assert.equal(E.isValidState(s), false);
+  assert.equal(E.isValidState(E.upgradeSave(s)), true);
+  assert.equal(E.turnSeconds(s), 5); assert.equal(s.player.xp, 77);
+  s.guard.cells = [99];
+  assert.equal(E.isValidState(E.upgradeSave(s)), false, 'damaged guards are still refused');
+  assert.equal(E.upgradeSave(null), null);
+});
+
+test('captured tiles are guarded too, and a pass lifts the rival guard', () => {
+  const s = fresh();
+  s.land[1] = 1;
+  E.claimLand(s, [9], 'player');
+  assert.deepEqual(s.guard.cells.slice().sort(), [0, 9]);
+  E.passTurn(s, 'enemy');
+  assert.deepEqual(s.guard, { by: 'enemy', cells: [] });
+});
+
 console.log('\nAll ' + passed + ' engine tests passed.');

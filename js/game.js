@@ -10,6 +10,7 @@
   const SAVE_KEY = 'chroma-clash-save-v1';
   const BEST_KEY = 'chroma-clash-best-v1';
   const SOUND_KEY = 'chroma-clash-sound-v1';
+  const TIMER_KEY = 'chroma-clash-timer-v1';
   const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -40,6 +41,7 @@
     'Save power for a burst. The bonus is spent on your very next attack.',
     'Before a big hit, check the monster\'s weakness. Before a shielded one, bring bronze.',
     'Fight on your own land: every rune matched there adds 15% to the attack.',
+    'Land you have just taken is off limits to the monster for a turn. Take the tiles it needs.',
     'After a burst all your attacks are locked. Plan a heal, a ward or a power match to follow it.'
   ];
 
@@ -61,6 +63,8 @@
   let toastTimer = null;
   let fx = null;
   let fitTimer = null;
+  let timerOn = true;
+  let clock = null;
 
   const ui = { focusIndex: 0 };
   const dom = {};
@@ -88,6 +92,7 @@
       'stat-attack', 'stat-xp', 'stat-charge', 'stat-ward', 'codex-rows', 'fx-layer', 'callout', 'flash-layer',
       'modal-layer', 'title-note', 'enemy-intent', 'enemy-affinity', 'enemy-conditions', 'player-conditions',
       'land-bar', 'land-you', 'land-foe', 'land-fill-you', 'land-fill-foe', 'codex-burst',
+      'turn-clock', 'turn-clock-bar', 'timer-toggle', 'upgrade-time', 'upgrade-time-icon', 'upgrade-time-desc', 'upgrade-time-rank', 'upgrade-time-cost',
       'training-modal', 'training-eyebrow', 'training-sub', 'training-xp',
       'training-atk', 'training-hp', 'training-fallen', 'upgrade-atk', 'upgrade-hp',
       'upgrade-atk-icon', 'upgrade-hp-icon', 'upgrade-atk-desc', 'upgrade-hp-desc',
@@ -122,7 +127,7 @@
     const raw = lsGet(SAVE_KEY);
     if (!raw) return null;
     try {
-      const parsed = JSON.parse(raw);
+      const parsed = E.upgradeSave(JSON.parse(raw));
       if (!E.isValidState(parsed)) {
         if (parsed && parsed.version < 4) {
           oldRunEnded = true;
@@ -449,6 +454,7 @@
     dom.playerSprite.innerHTML = P.hero();
     dom.upgradeAtkIcon.innerHTML = P.tile('bronze');
     dom.upgradeHpIcon.innerHTML = P.tile('heal');
+    dom.upgradeTimeIcon.innerHTML = P.tile('lightning');
     dom.defeatArt.innerHTML = P.hero();
   }
 
@@ -510,6 +516,7 @@
   }
 
   function startNewRunFlow() {
+    stopClock();
     stopHintTimer();
     hideAllModals();
     hideTitle();
@@ -534,8 +541,7 @@
     state.phase = 'idle';
     pushLog('system', state.enemy.name + ' bars your way. Match three or more runes to begin.');
     renderAll();
-    saveState();
-    scheduleHint();
+    openTurn();
     playSfx('click');
   }
 
@@ -559,8 +565,7 @@
       state.phase = 'idle';
       locked = false;
       renderAll();
-      saveState();
-      scheduleHint();
+      openTurn();
     }
   }
 
@@ -814,12 +819,16 @@
   /** Selection, land and lock marks. Locks only show while it is your move. */
   function syncTiles() {
     const shown = state.phase === 'idle' ? state.player.locked : [];
+    // Guarded land is shown to whoever it blocks: you now, or the monster on its turn.
+    const guards = (state.phase === 'idle' && state.guard.by === 'enemy') || (state.phase === 'enemy' && state.guard.by === 'player')
+      ? state.guard.cells : [];
     $$('.tile', dom.board).forEach((el, i) => {
-      const color = state.board[i], owner = state.land[i], isLocked = shown.includes(color), isSel = selected === i;
+      const color = state.board[i], owner = state.land[i], isGuarded = guards.includes(i), isLocked = isGuarded || shown.includes(color), isSel = selected === i;
       el.classList.toggle('is-selected', isSel);
       el.classList.toggle('is-yours', owner === 1);
       el.classList.toggle('is-foes', owner === 2);
       el.classList.toggle('is-color-locked', isLocked);
+      el.classList.toggle('is-guarded', isGuarded);
       el.setAttribute('aria-pressed', isSel ? 'true' : 'false');
       el.setAttribute('aria-label', E.COLOR_META[color].label + ' rune, row ' + (Math.floor(i / COLS) + 1) + ', column ' + (i % COLS + 1) +
         (owner === 1 ? ', your land' : owner === 2 ? ', monster land' : '') + (isLocked ? ', locked this turn' : ''));
@@ -910,18 +919,83 @@
     hintCells.forEach((i) => { const el = tileAt(i); if (el) el.classList.remove('is-hint'); });
     hintCells = [];
   }
+  function showHint(move) {
+    if (!move || REDUCED || selected !== null) return;
+    hintCells = [move.a, move.b];
+    hintCells.forEach((i) => tileAt(i).classList.add('is-hint'));
+  }
+
+  /** Without the clock, suggest a good swap after a pause. With it, see runClock. */
   function scheduleHint() {
-    stopHintTimer();
-    clearHintClasses();
-    if (REDUCED) return;
+    clearHintTimer();
+    if (timerOn) return;
     hintTimer = setTimeout(() => {
       hintTimer = null;
-      if (locked || !state || state.phase !== 'idle' || selected !== null) return;
-      const move = E.choosePlayerMove(state);
-      if (!move) return;
-      hintCells = [move.a, move.b];
-      hintCells.forEach((i) => { const el = tileAt(i); if (el) el.classList.add('is-hint'); });
+      if (!locked && state && state.phase === 'idle') showHint(E.choosePlayerMove(state));
     }, 6200);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Turn clock
+  // ---------------------------------------------------------------------------
+  const CLOCK_WARNING = 2000;
+
+  function stopClock() {
+    if (clock) cancelAnimationFrame(clock.frame);
+    clock = null;
+    dom.turnClock.hidden = dom.turnClockBar.hidden = true;
+    dom.turnBar.classList.remove('is-urgent');
+  }
+
+  function startClock() {
+    stopClock();
+    if (!timerOn) return;
+    const total = E.turnSeconds(state) * 1000;
+    clock = { total, left: total, last: performance.now(), frame: 0 };
+    dom.turnClock.hidden = dom.turnClockBar.hidden = false;
+    runClock(clock.last);
+  }
+
+  /** Counts down between frames, so it stands still in a hidden tab or behind a menu. */
+  function runClock(now) {
+    const before = clock.left;
+    if (!activeModal && !titleMode) clock.left = Math.max(0, before - clamp(now - clock.last, 0, 100));
+    clock.last = now;
+    dom.turnClock.textContent = (clock.left / 1000).toFixed(2);
+    dom.turnClockBar.style.transform = 'scaleX(' + (clock.left / clock.total) + ')';
+    const passed = (ms) => before > ms && clock.left <= ms;
+    if (passed(CLOCK_WARNING)) {
+      dom.turnBar.classList.add('is-urgent');
+      // Any possible swap, not the best one: a lifeline rather than an answer.
+      const moves = E.legalMoves(state, 'player');
+      showHint(moves[Math.floor(Math.random() * moves.length)]);
+    }
+    if (passed(CLOCK_WARNING) || passed(CLOCK_WARNING / 2)) playSfx('select');
+    // A refused swap may still be bouncing back; let it finish first.
+    if (clock.left <= 0 && !locked) { passPlayerTurn('TIME\'S UP!'); return; }
+    clock.frame = requestAnimationFrame(runClock);
+  }
+
+  function setTimerOn(on) {
+    timerOn = on;
+    lsSet(TIMER_KEY, on ? '1' : '0');
+    updateTimerToggle();
+    if (state && state.phase === 'idle' && !titleMode && !rulesOnboarding) { startClock(); scheduleHint(); }
+  }
+
+  function updateTimerToggle() {
+    dom.timerToggle.textContent = 'TURN TIMER: ' + (timerOn ? 'ON' : 'OFF');
+    dom.timerToggle.setAttribute('aria-pressed', timerOn ? 'true' : 'false');
+  }
+
+  /** The player may act now. With nothing to play, the turn passes at once. */
+  function openTurn() {
+    saveState();
+    if (!E.legalMoves(state, 'player').length) { passPlayerTurn('NO MOVES'); return; }
+    locked = false;
+    retrigger(dom.turnBar, 'is-fresh', 700);
+    startClock();
+    scheduleHint();
   }
 
   function handleTap(idx) {
@@ -1116,23 +1190,55 @@
 
   const newRng = () => E.makeRng((Math.random() * 4294967296) >>> 0);
 
-  /** Recast the board when the duelist about to move has nothing legal to play. */
-  async function recastIfStuck(actor, rng) {
-    if (!E.ensurePlayable(state, actor, rng)) return;
-    showCallout('RIFT SHUFFLE', 'combo', 'No moves left · the board is recast');
-    pushLog('system', 'No moves left. The rune board is recast. Land stays where it is.');
+  /** The player ran out of time or moves. */
+  async function passPlayerTurn(reason) {
+    locked = true;
+    stopClock();
+    clearHintTimer();
+    selected = null;
+    dragState = null;
+    state.phase = 'resolving';
+    syncTiles();
+    setTurnPhase('resolving', reason, 'YOUR TURN PASSES');
+    playSfx('invalid');
+    showCallout(reason, 'fire', 'Your turn passes');
+    pushLog('system', (reason === 'NO MOVES' ? 'You have no moves.' : 'You ran out of time.') + ' Your turn passes.');
+    await wait(T(700));
+    const rng = newRng();
+    if (E.passTurn(state, 'player')) await playStorm(rng);
+    if (await fightOver()) return;
+    await enemyPuzzleTurn(rng);
+  }
+
+  /** Both duelists passed: a random attack each, then a fresh board. */
+  async function playStorm(rng) {
+    showCallout('RIFT STORM', 'super', 'Nobody moved · the rift strikes you both');
+    pushLog('system', 'Nobody moved. The rift strikes you both and the board is recast. Land stays.');
+    playSfx('enemyWarn');
+    await wait(T(700));
+    const cells = [Math.floor(N / 2)];
+    for (const hit of E.riftStorm(state, rng)) {
+      logEffect(hit);
+      await presentAttack(cells, hit);
+    }
     renderBoard({ drops: new Array(N).fill(ROWS) });
     playSfx('shuffle');
     await wait(T(700));
   }
 
-  /** Hand the turn back to the player: burn, a playable board, then the monster's next plan. */
-  async function beginPlayerTurn(rng) {
+  /** Show the result if someone has fallen. */
+  async function fightOver() {
+    if (state.enemy.hp <= 0) { await handleVictory(); return true; }
+    if (state.player.hp <= 0) { await handleDefeat(); return true; }
+    return false;
+  }
+
+  /** Hand the turn back to the player: burn, then the monster's next plan. */
+  async function beginPlayerTurn() {
     document.body.classList.remove('is-enemy-turn');
     setEnemyTurnIndicator(null);
     await presentTurnStart('player');
-    if (state.player.hp <= 0) { await handleDefeat(); return; }
-    await recastIfStuck('player', rng);
+    if (await fightOver()) return;
     E.planIntent(state);
     state.turn += 1;
     state.phase = 'idle';
@@ -1144,9 +1250,7 @@
     updateHud();
     updateIntent();
     syncTiles();
-    saveState();
-    locked = false;
-    scheduleHint();
+    openTurn();
   }
 
   /**
@@ -1155,6 +1259,7 @@
    */
   async function enemyPuzzleTurn(rng) {
     state.phase = 'enemy';
+    syncTiles();
     document.body.classList.add('is-enemy-turn');
     lockBoard(true);
     setEnemyTurnIndicator('READING THE GRID');
@@ -1163,10 +1268,17 @@
     playSfx('enemyWarn');
     await wait(T(420));
     await presentTurnStart('enemy');
-    if (state.enemy.hp <= 0) { await handleVictory(); return; }
-    await recastIfStuck('enemy', rng);
+    if (await fightOver()) return;
 
     const move = E.chooseEnemyMove(state);
+    if (!move) {
+      showCallout('NO MOVES', 'gold', state.enemy.name + ' passes');
+      pushLog('system', state.enemy.name + ' has no moves and passes.');
+      await wait(T(700));
+      if (E.passTurn(state, 'enemy')) await playStorm(rng);
+      if (!(await fightOver())) await beginPlayerTurn();
+      return;
+    }
     if (move.foiled) {
       showCallout('PLAN DENIED!', 'gold', 'No ' + intentLabel(state.intent) + ' left for ' + state.enemy.name);
       pushLog('good', 'You denied ' + state.enemy.name + ' its ' + intentLabel(state.intent) + '.');
@@ -1178,8 +1290,7 @@
     await wait(T(380));
     await playSwap('enemy', move, rng);
 
-    if (state.player.hp <= 0) { await handleDefeat(); return; }
-    await beginPlayerTurn(rng);
+    if (!(await fightOver())) await beginPlayerTurn();
   }
 
   /** Animate one swap and everything it sets off, for either duelist. */
@@ -1276,11 +1387,13 @@
 
     const move = E.readSwap(state.board, a, b);
     const blocked = E.blockedColors(state, 'player', move);
-    if (!(move.clusters.length || move.square) || blocked.length) {
+    const guarded = E.guardedCells(state, 'player', move);
+    const matches = move.clusters.length || move.square;
+    if (!matches || blocked.length || guarded.length) {
       playSfx('invalid');
       [a, b].forEach((i) => tileAt(i).classList.add('is-invalid'));
-      setTurnPhase('idle', blocked.length ? runeNames(blocked).toUpperCase() + ' LOCKED' : 'YOUR TURN',
-        blocked.length ? 'FREE AGAIN NEXT TURN' : 'NO MATCH · TRY AGAIN');
+      const title = !matches ? 'YOUR TURN' : blocked.length ? runeNames(blocked).toUpperCase() + ' LOCKED' : 'GUARDED LAND';
+      setTurnPhase('idle', title, matches ? 'FREE AGAIN NEXT TURN' : 'NO MATCH · TRY AGAIN');
       await wait(T(440));
       [a, b].forEach((i) => tileAt(i).classList.remove('is-invalid'));
       locked = false;
@@ -1291,12 +1404,12 @@
       return;
     }
 
+    stopClock();
     state.phase = 'resolving';
     setTurnPhase('resolving', 'RESOLVING YOUR RUNES', 'CHAIN THE LIGHT');
     const rng = newRng();
     await playSwap('player', move, rng);
-    if (state.enemy.hp <= 0) await handleVictory();
-    else await enemyPuzzleTurn(rng);
+    if (!(await fightOver())) await enemyPuzzleTurn(rng);
   }
 
   function hideAllModals() {
@@ -1370,6 +1483,7 @@
     dom.rulesCta.textContent = onboarding ? 'BEGIN THE BATTLE' : (titleMode && !state ? 'CLOSE GUIDE' : 'BACK TO BATTLE');
     dom.rulesClose.hidden = !!onboarding;
     dom.rulesBody.innerHTML = buildRulesHTML();
+    updateTimerToggle();
     openModal('rulesModal');
   }
 
@@ -1408,7 +1522,8 @@
       '<div class="rules-notes">' +
         note('ELEMENTAL BURST', 'Swap so a 2×2 square holds one fire, one water, one lightning and one bronze. It deals ' + E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT + ' damage, then locks all four.') +
         note('COLOUR LOCK', 'Locked runes are dimmed. Runes that fall into a match by themselves ignore locks and do not cause them.') +
-        note('LAND', 'Each rune matched on your own land adds 15% to an attack. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them. Captures deal damage through wards.') +
+        note('LAND', 'Tiles you have just taken are guarded: your opponent cannot move or match runes on them next turn. Each rune matched on your own land adds 15% to an attack. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them. Captures deal damage through wards.') +
+        note('TIME', 'You have ' + (state ? E.turnSeconds(state) : 5) + ' seconds to swap, and camp can add more. Out of time or out of moves passes your turn. If you both pass in a row, each of you takes a random attack and the board is recast.') +
         note('CHAINS', 'Falling runes that line up work at half strength and never spend your power.') +
       '</div>' +
       '<div class="rules-effect" aria-label="Rune effects by match length">' + effects + '</div>' +
@@ -1438,6 +1553,8 @@
     setupUpgradeCard(dom.upgradeAtk, 'atk', p.atkRank, atkCost, dom.upgradeAtkDesc, dom.upgradeAtkRank, dom.upgradeAtkCost);
     setupUpgradeCard(dom.upgradeHp, 'hp', p.hpRank, hpCost, dom.upgradeHpDesc, dom.upgradeHpRank, dom.upgradeHpCost);
 
+    setupUpgradeCard(dom.upgradeTime, 'time', p.timeRank, E.upgradeCost(p.timeRank), dom.upgradeTimeDesc, dom.upgradeTimeRank, dom.upgradeTimeCost);
+
     dom.nextEnemyName.textContent = next.name.toUpperCase();
     dom.nextEnemyHp.textContent = String(next.maxHp);
     dom.nextEnemyAtk.textContent = String(next.attack);
@@ -1466,6 +1583,10 @@
     if (type === 'atk') {
       descEl.textContent = 'Base attack: ' + E.attackForRank(p.atkRank) + ' → ' + nextAtk;
       button.setAttribute('aria-label', 'Train attack for ' + cost + ' XP. Base attack ' + E.attackForRank(p.atkRank) + ' to ' + nextAtk + '. ' + (can ? 'Available.' : 'Not enough XP.'));
+    } else if (type === 'time') {
+      const seconds = E.turnSeconds(state);
+      descEl.textContent = 'Turn time: ' + seconds + 's → ' + (seconds + 1) + 's';
+      button.setAttribute('aria-label', 'Train focus for ' + cost + ' XP. Turn time ' + seconds + ' to ' + (seconds + 1) + ' seconds. ' + (can ? 'Available.' : 'Not enough XP.'));
     } else {
       descEl.textContent = 'Max HP: ' + p.maxHp + ' → ' + nextHp;
       button.setAttribute('aria-label', 'Train vitality for ' + cost + ' XP. Max HP ' + p.maxHp + ' to ' + nextHp + '. ' + (can ? 'Available.' : 'Not enough XP.'));
@@ -1496,11 +1617,11 @@
     saveState();
     showToast(type === 'atk'
       ? 'Attack forged · base ATK is now ' + E.attackForRank(state.player.atkRank) + '.'
+      : type === 'time' ? 'Focus deepened · you now have ' + E.turnSeconds(state) + ' seconds a turn.'
       : 'Vitality raised · max HP is now ' + state.player.maxHp + '.');
     if (document.activeElement === button && button.disabled) {
-      const other = type === 'atk' ? dom.upgradeHp : dom.upgradeAtk;
-      if (!other.disabled) other.focus({ preventScroll: true });
-      else dom.nextRiftBtn.focus({ preventScroll: true });
+      const next = [dom.upgradeAtk, dom.upgradeHp, dom.upgradeTime].find((el) => !el.disabled) || dom.nextRiftBtn;
+      next.focus({ preventScroll: true });
     }
   }
 
@@ -1530,8 +1651,7 @@
     locked = false;
     dom.enemyPortrait.classList.remove('is-defeated', 'is-hit', 'is-attacking');
     renderAll();
-    saveState();
-    scheduleHint();
+    openTurn();
     playSfx('clear');
   }
 
@@ -1568,8 +1688,7 @@
     closeModal(false);
     dom.enemyPortrait.classList.remove('is-defeated', 'is-hit', 'is-attacking');
     renderAll();
-    saveState();
-    scheduleHint();
+    openTurn();
     playSfx('click');
     startAudio();
   }
@@ -1686,6 +1805,8 @@
 
     dom.upgradeAtk.addEventListener('click', onUpgradeClick);
     dom.upgradeHp.addEventListener('click', onUpgradeClick);
+    dom.upgradeTime.addEventListener('click', onUpgradeClick);
+    dom.timerToggle.addEventListener('click', function () { playSfx('click'); setTimerOn(!timerOn); });
     dom.nextRiftBtn.addEventListener('click', onNextRift);
     dom.retryBtn.addEventListener('click', retryStage);
     dom.defeatNewBtn.addEventListener('click', onDefeatNewRun);
@@ -1727,6 +1848,7 @@
     buildTitleStars();
     sound = new CS.SoundEngine(lsGet(SOUND_KEY) !== '0');
     updateSoundLabels();
+    timerOn = lsGet(TIMER_KEY) !== '0';
     bestStage = loadBest();
     const saved = loadSavedState();
     if (saved) {

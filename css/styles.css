@@ -756,6 +756,16 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
 .turn-dot { flex: none; width: 9px; height: 9px; background: var(--green); box-shadow: 0 0 9px var(--green); animation: blink 1.3s steps(2, end) infinite; }
 .turn-main strong { color: #fff6e9; font-family: var(--font-display); font-weight: 400; font-size: 10px; line-height: 1.55; white-space: nowrap; }
 .turn-sub { overflow: hidden; color: var(--dim); font-size: 12px; font-weight: 700; line-height: 1.3; letter-spacing: .06em; text-overflow: ellipsis; white-space: nowrap; }
+.turn-bar { position: relative; }
+.turn-clock { flex: none; margin-left: auto; min-width: 5.2em; text-align: right; color: #fff6e9; font-family: var(--font-display); font-weight: 400; font-size: 13px; line-height: 1.4; }
+.turn-clock-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--green); transform-origin: 0 50%; }
+.turn-clock[hidden], .turn-clock-bar[hidden] { display: none; }
+.turn-bar.is-fresh { animation: turnFresh .35s steps(2, end) 2; }
+.turn-bar.is-urgent { border-color: var(--red); animation: turnUrgent .5s steps(2, end) infinite; }
+.turn-bar.is-urgent .turn-clock { color: var(--red-l); }
+.turn-bar.is-urgent .turn-clock-bar { background: var(--red); }
+@keyframes turnFresh { 50% { background: #1d5a45; border-color: var(--green); } }
+@keyframes turnUrgent { 50% { background: #5a1630; } }
 .chain-meter { flex: none; padding: 5px 7px; background: #2b1f0d; border: 1px solid var(--yellow-d); color: var(--yellow); font-family: var(--font-display); font-size: 8px; line-height: 1.5; white-space: nowrap; animation: chainPop .28s steps(2, end) infinite alternate; }
 .turn-bar[data-phase="resolving"] { border-color: #a58132; background: linear-gradient(180deg, #221b37, #121026); }
 .turn-bar[data-phase="resolving"] .turn-dot { background: var(--yellow); box-shadow: 0 0 10px var(--yellow); }
@@ -853,6 +863,9 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
 .tile.is-captured { z-index: 4; animation: landTaken .24s steps(2, end) 3; }
 @keyframes landTaken { 50% { filter: brightness(2.2); } }
 
+/* Land the other side has just taken: off limits this turn. */
+.tile.is-guarded { box-shadow: inset 0 0 0 2px var(--foe); }
+.tile.is-guarded.is-yours { box-shadow: inset 0 0 0 2px var(--you); }
 .tile.is-color-locked .tile-art { opacity: .42; filter: grayscale(.45); }
 .tile.is-color-locked::before {
   z-index: 2; opacity: 1;
@@ -1107,7 +1120,7 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
 .xp-bank strong { color: var(--yellow); font-family: var(--font-display); font-weight: 400; font-size: 22px; line-height: 1.4; text-shadow: 2px 2px 0 #7c4a17; }
 .training-current { flex: 1.35; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px 12px; padding: 7px 10px; background: #0d0a21; border: 1px solid var(--edge-soft); color: var(--dim); font-size: 11px; font-weight: 700; letter-spacing: .03em; }
 .training-current b { color: #fff; font-family: var(--font-display); font-weight: 400; font-size: 10px; letter-spacing: 0; }
-.upgrade-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.upgrade-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .upgrade-card {
   --tile-color: var(--red); --tile-glow: rgba(255, 65, 101, .17);
   position: relative; overflow: hidden;
@@ -1120,6 +1133,7 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
   cursor: pointer;
   transition: transform .09s ease-out, border-color .12s, filter .12s, box-shadow .09s;
 }
+.upgrade-card--time { --tile-color: var(--yellow); --tile-glow: rgba(255, 211, 72, .16); }
 .upgrade-card--hp { --tile-color: var(--green); --tile-glow: rgba(69, 225, 135, .16); }
 .upgrade-card::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 9% 22%, var(--tile-glow), transparent 58%); pointer-events: none; }
 .upgrade-card:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--yellow); filter: brightness(1.1); box-shadow: 0 6px 0 #060410, 0 0 18px var(--tile-glow); }
@@ -1418,6 +1432,7 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
   .turn-sub { font-size: 10px; letter-spacing: .03em; }
   .turn-dot { width: 7px; height: 7px; }
   .chain-meter { padding: 4px 5px; font-size: 6px; }
+  .turn-clock { font-size: 11px; }
   .board-frame { padding: 4px; }
   .board { padding: 3px; }
   .tile { border-width: 1px; box-shadow: none; }
@@ -1444,8 +1459,8 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
   .xp-bank { flex: none; padding: 6px 10px; }
   .training-current { flex: none; justify-content: flex-start; gap: 5px 10px; padding: 7px 9px; }
   .upgrade-grid { grid-template-columns: 1fr; gap: 9px; }
-  .upgrade-card { min-height: 106px; padding: 12px 10px 10px; gap: 10px; }
-  .upgrade-icon { width: 46px; height: 46px; }
+  .upgrade-card { min-height: 84px; padding: 8px 10px; gap: 10px; }
+  .upgrade-icon { width: 42px; height: 42px; }
   .upgrade-info { padding-right: 40px; }
   .upgrade-info strong { font-size: 10px; }
   .upgrade-desc { font-size: 12px; }
@@ -1563,7 +1578,7 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
   .title-star, .rune-chip, .tile.is-hint, .title-screen::before,
   .tile.is-selected::after, .tile.is-selected .tile-art,
   .tile.is-matched .tile-art, .tile.is-firing .tile-art,
-  .chain-meter { animation: none !important; }
+  .turn-bar, .chain-meter { animation: none !important; }
   .btn, .tile, .tile-art, .hp-fill { transition-duration: .01ms !important; }
   .callout.is-showing { animation-duration: .45s; }
 }

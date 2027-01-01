@@ -46,9 +46,9 @@ Second half (adjusted after the playtest):
 - [x] The monster's announced colour is the one it plays whenever that is still possible.
 - [x] A careful simulated player clears at least 3× as many rifts as a random one.
 - [x] Checked by hand: fits 390×844 without scrolling; land, locks and intent are readable.
-- [ ] Newly taken land is off limits to the opponent for exactly one turn.
-- [ ] A turn lasts 5 seconds, training adds more, and running out passes the turn.
-- [ ] Two passes in a row hit both duelists and refresh the board. One pass does not.
+- [x] Newly taken land is off limits to the opponent for exactly one turn.
+- [x] A turn lasts 5 seconds, training adds more, and running out passes the turn.
+- [x] Two passes in a row hit both duelists and refresh the board. One pass does not.
 
 ## Deviations
 - **Longer fights.** At the old health values fights lasted about 3 turns, too short for land to matter. Player health went from 100 to 200 and the first monster from 100 to 240, with 30% growth per rift. Fights now last about 7 to 9 turns.

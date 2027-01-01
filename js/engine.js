@@ -47,6 +47,8 @@
   const ATTACK_STEP = 10;
   const BASE_HP = 200;
   const HP_STEP = 70;
+  const BASE_SECONDS = 5;
+  const SECONDS_STEP = 1;
   const ENEMY_HP = 240;
   const ENEMY_ATTACK = 9;
   const XP_BASE = 100;
@@ -94,6 +96,11 @@
 
   function rewardForStage(stage) {
     return Math.round(XP_BASE * Math.pow(XP_GROWTH, Math.max(0, Number(stage) - 1)));
+  }
+
+  /** How long the player has to make a swap. */
+  function turnSeconds(state) {
+    return BASE_SECONDS + SECONDS_STEP * state.player.timeRank;
   }
 
   function attackOf(state, actor) {
@@ -270,6 +277,13 @@
     return moveColors(move).filter((c) => state[actor].locked.includes(c));
   }
 
+  /** The move's cells that the opponent took last turn and still guards. */
+  function guardedCells(state, actor, move) {
+    if (state.guard.by === actor || !state.guard.cells.length) return [];
+    const used = [move.a, move.b].concat(move.clusters.flatMap((c) => c.cells), move.square || []);
+    return state.guard.cells.filter((i) => used.includes(i));
+  }
+
   /**
    * Swaps this duelist may play now. If a swap would set off a burst while an
    * attack colour is locked, the whole swap is off the table, as for any match.
@@ -278,7 +292,8 @@
     const out = [];
     for (const [a, b] of allSwaps(COLS, ROWS)) {
       const move = readSwap(state.board, a, b);
-      if ((move.clusters.length || move.square) && !blockedColors(state, actor, move).length) out.push(move);
+      if ((move.clusters.length || move.square) &&
+          !blockedColors(state, actor, move).length && !guardedCells(state, actor, move).length) out.push(move);
     }
     return out;
   }
@@ -415,12 +430,17 @@
     return out;
   }
 
-  /** Claim matched tiles, then capture anything now enclosed. Ignores wards. */
+  /**
+   * Claim matched tiles, then capture anything now enclosed. Ignores wards.
+   * Tiles that change hands are guarded through the opponent's next turn.
+   */
   function claimLand(state, cells, actor) {
     const owner = LAND_ID[actor];
+    const taken = cells.filter((i) => state.land[i] !== owner);
     cells.forEach((i) => { state.land[i] = owner; });
     const captured = enclosedCells(state.land, owner);
     captured.forEach((i) => { state.land[i] = owner; });
+    state.guard.cells.push(...taken, ...captured);
     const raw = captured.length ? Math.max(1, Math.round(attackOf(state, actor) * CAPTURE_DAMAGE * captured.length)) : 0;
     return { actor, captured, damage: hurt(state, opponent(actor), raw) };
   }
@@ -442,6 +462,8 @@
     Object.assign(state.player, freshConditions());
     Object.assign(state.enemy, freshConditions());
     state.land = new Array(SIZE).fill(0);
+    state.guard = { by: 'player', cells: [] };
+    state.passes = 0;
     state.intent = null;
     if (state.enemy.isBoss) {
       state.enemy.ward = BOSS_START_WARD;
@@ -535,6 +557,8 @@
     let clusters = first.clusters, square = first.square;
     state.board = swapped(state.board, move.a, move.b);
     state[actor].locked = moveColors(first);
+    state.guard = { by: actor, cells: [] };
+    state.passes = 0;
 
     for (let wave = 1; (clusters.length || square) && wave <= 24; wave++) {
       const ordered = orderClusters(clusters);
@@ -553,6 +577,31 @@
       clusters = findClusters(state.board);
       square = null;
     }
+  }
+
+  /**
+   * Skip a turn, because time ran out or nothing could be played. It still uses
+   * up this duelist's locks and the opponent's guard. Returns true when both
+   * duelists have now passed in a row, which calls for a rift storm.
+   */
+  function passTurn(state, actor) {
+    state[actor].locked = [];
+    state.guard = { by: actor, cells: [] };
+    state.passes += 1;
+    return state.passes >= 2;
+  }
+
+  /** Both duelists are stuck: each takes a random attack, then the board is recast. */
+  function riftStorm(state, rng) {
+    const hits = [];
+    for (const actor of ['player', 'enemy']) {
+      if (state[actor].hp <= 0) break;
+      const color = ATTACK_COLORS[Math.floor(rng() * ATTACK_COLORS.length)];
+      hits.push(applyCluster(state, { color, n: 3, cells: [] }, actor, false));
+    }
+    state.board = makeBoard(rng);
+    state.passes = 0;
+    return hits;
   }
 
   // ---------------------------------------------------------------------------
@@ -587,7 +636,7 @@
       stage: state.stage, turn: state.turn,
       player: Object.assign({}, state.player),
       enemy: Object.assign({}, state.enemy),
-      board: state.board, land: state.land.slice(),
+      board: state.board, land: state.land.slice(), guard: state.guard,
       stats: freshStats()
     };
   }
@@ -595,6 +644,7 @@
   /** Worth of a move's own matches, roughly in points of damage. Chains are luck, so they are left out. */
   function evaluateMove(state, move, actor) {
     const sim = cloneCombat(state);
+    sim.guard = { by: actor, cells: [] };
     const me = sim[actor], foe = sim[opponent(actor)];
     const atk = attackOf(sim, actor), threat = attackOf(sim, opponent(actor)) * 1.3 * (1 + foe.power);
     const before = { me: Object.assign({}, me), foe: Object.assign({}, foe), land: landCount(sim, actor) - landCount(sim, opponent(actor)) };
@@ -709,7 +759,7 @@
     const state = {
       version: 4,
       stage: 1,
-      player: { hp: BASE_HP, maxHp: BASE_HP, atkRank: 0, hpRank: 0, xp: 0 },
+      player: { hp: BASE_HP, maxHp: BASE_HP, atkRank: 0, hpRank: 0, timeRank: 0, xp: 0 },
       enemy: makeEnemy(1, ENEMY_HP, ENEMY_ATTACK),
       logs: [],
       stats: freshStats()
@@ -735,7 +785,7 @@
   /** Buy one training rank if the player can afford it. Mutates state.player. */
   function buyUpgrade(state, type) {
     const p = state.player;
-    if (type !== 'atk' && type !== 'hp') return { ok: false, reason: 'unknown' };
+    if (!['atk', 'hp', 'time'].includes(type)) return { ok: false, reason: 'unknown' };
     const key = type + 'Rank';
     const cost = upgradeCost(p[key]);
     if (p.xp < cost) return { ok: false, reason: 'xp', cost };
@@ -762,10 +812,19 @@
       (d.burn === null || (!!d.burn && isCount(d.burn.damage) && isCount(d.burn.turns)));
   }
 
-  const isValidPlayer = (p) => isValidDuelist(p) && ['atkRank', 'hpRank', 'xp'].every((k) => isCount(p[k]));
+  const isValidPlayer = (p) => isValidDuelist(p) && ['atkRank', 'hpRank', 'timeRank', 'xp'].every((k) => isCount(p[k]));
   const isValidEnemy = (e) => isValidDuelist(e) && isCount(e.attack) && typeof e.name === 'string' && !!e.name &&
     typeof e.flavor === 'string' && ATTACK_COLORS.includes(e.weak) && ATTACK_COLORS.includes(e.resist) &&
     ENEMY_TEMPLATES.some((tpl) => tpl.kind === e.kind);
+
+  /** Fill in what runs saved before guards and the turn timer are missing. */
+  function upgradeSave(s) {
+    if (!s || s.version !== 4 || !s.player || !s.stageStart || !s.stageStart.player) return s;
+    if (s.guard === undefined) s.guard = { by: 'player', cells: [] };
+    if (s.passes === undefined) s.passes = 0;
+    for (const p of [s.player, s.stageStart.player]) if (p.timeRank === undefined) p.timeRank = 0;
+    return s;
+  }
 
   /** Saves come from browser storage, so check everything the game relies on. */
   function isValidState(s) {
@@ -774,6 +833,8 @@
       ['idle', 'training', 'defeat'].includes(s.phase) &&
       isValidBoard(s.board) &&
       Array.isArray(s.land) && s.land.length === SIZE && s.land.every((v) => v === 0 || v === 1 || v === 2) &&
+      !!s.guard && ['player', 'enemy'].includes(s.guard.by) && Array.isArray(s.guard.cells) &&
+      s.guard.cells.every((i) => Number.isInteger(i) && i >= 0 && i < SIZE) && isCount(s.passes) &&
       (s.intent === null || s.intent === 'burst' || COLORS.includes(s.intent)) &&
       isValidPlayer(s.player) && isValidEnemy(s.enemy) &&
       !!s.stats && STAT_KEYS.every((k) => isCount(s.stats[k])) && isCount(s.lastReward) && Array.isArray(s.logs) &&
@@ -785,12 +846,12 @@
     COLS, ROWS, SIZE, COLORS, ATTACK_COLORS, ORDER, SCALES, COLOR_META,
     SIZE_MULT, ELEMENT_MULT, WARD_BLOCK, POWER_BONUS, HEAL_SHARE, BURST_MULT, LAND_BONUS, CAPTURE_LIMIT,
     BOSS_HP_MULT, BOSS_ATK_MULT, BOSS_START_WARD, BOSS_START_POWER, ENEMY_GROWTH,
-    attackForRank, maxHpForRank, upgradeCost, rewardForStage, attackOf,
-    makeRng, areAdjacent, findClusters, swapped, findSquare, readSwap, moveColors, blockedColors, legalMoves,
+    attackForRank, maxHpForRank, upgradeCost, rewardForStage, attackOf, turnSeconds,
+    makeRng, areAdjacent, findClusters, swapped, findSquare, readSwap, moveColors, blockedColors, guardedCells, legalMoves,
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount,
-    applyCluster, applyBurst, startTurn, resolveTurn,
+    applyCluster, applyBurst, startTurn, resolveTurn, passTurn, riftStorm,
     makeEnemy, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,
-    createRunState, advanceStage, retryStage, buyUpgrade, isValidBoard, isValidState
+    createRunState, advanceStage, retryStage, buyUpgrade, upgradeSave, isValidBoard, isValidState
   };
 });

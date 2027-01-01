@@ -183,6 +183,8 @@
             <span class="turn-sub" id="turn-sub">MAKE A MATCH</span>
           </div>
           <div class="chain-meter" id="chain-meter" hidden>CHAIN <b>×2</b></div>
+          <b class="turn-clock" id="turn-clock" role="timer" aria-label="Time left this turn" hidden>5.00</b>
+          <i class="turn-clock-bar" id="turn-clock-bar" aria-hidden="true" hidden></i>
         </div>
 
         <div class="board-frame" id="board-frame">
@@ -252,7 +254,7 @@
           <div class="codex-rules">
             <p><b>ELEMENTAL BURST</b> One of each attack rune in a 2×2 deals <span id="codex-burst">45</span>, then locks all four.</p>
             <p><b>COLOUR LOCK</b> The colours you match are locked for your next turn.</p>
-            <p><b>LAND</b> +15% attack per rune matched on your own land. Enclose up to 8 tiles to capture them for damage.</p>
+            <p><b>LAND</b> New land is off limits to your opponent for one turn. Matching on your own land adds 15% attack per rune. Enclose up to 8 tiles to capture them for damage.</p>
           </div>
         </article>
       </section>
@@ -308,6 +310,17 @@
           </span>
           <span class="upgrade-cost" id="upgrade-hp-cost"><b>45</b> XP</span>
         </button>
+
+        <button type="button" class="upgrade-card upgrade-card--time" id="upgrade-time" data-upgrade="time">
+          <span class="upgrade-icon" id="upgrade-time-icon" aria-hidden="true"></span>
+          <span class="upgrade-info">
+            <span class="upgrade-kicker">SLOW THE SANDS</span>
+            <strong>FOCUS <ins>+1s</ins></strong>
+            <span class="upgrade-desc" id="upgrade-time-desc">Turn time: 5s → 6s</span>
+            <span class="upgrade-rank" id="upgrade-time-rank">RANK 0 → 1</span>
+          </span>
+          <span class="upgrade-cost" id="upgrade-time-cost"><b>45</b> XP</span>
+        </button>
       </div>
 
       <div class="next-rift" id="next-rift">
@@ -359,6 +372,7 @@
       <span class="eyebrow" id="rules-eyebrow">FIELD GUIDE</span>
       <h2 id="rules-title">HOW TO PLAY</h2>
       <div id="rules-body"></div>
+      <button type="button" class="btn btn-ghost btn-wide" id="timer-toggle" aria-pressed="true">TURN TIMER: ON</button>
       <div class="rules-cta-wrap">
         <button type="button" class="btn btn-primary btn-wide" id="rules-cta" data-autofocus>BACK TO BATTLE</button>
       </div>
