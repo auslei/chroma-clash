@@ -828,7 +828,7 @@
    * and simulations simply run it through. The caller checks legality first.
    */
   function* resolveTurn(state, actor, move, rng) {
-    const foe = state[opponent(actor)];
+    const foe = state[opponent(actor)], calm = !foe.roused;
     const first = readMove(state, actor, move.a, move.b);
     let clusters = first.clusters, square = first.square;
     state.board = swapped(state.board, move.a, move.b);
@@ -858,6 +858,8 @@
       }
       if (foe.hp > 0) yield Object.assign({ type: 'land', wave, cells }, claimLand(state, cells, actor));
       gainEnergy(state, actor, cells.map((i) => state.board[i]));
+      // The move that turns a boss does not also take charge off it.
+      if (calm && foe.roused) foe.energy = SKILL_COST;
       // Specials in the cleared tiles are used up before new ones are left behind.
       cells.forEach((i) => { state.specials[i] = null; });
       if (wave === 1) made = leaveSpecials(state, first);
@@ -950,13 +952,17 @@
     else { me.skills[slot].energy = 0; me.used.skill = true; }
     const draw = (pool, n) => { while (pool.length && cells.length < n) cells.push(pick(pool)); };
     const unlocked = () => state.board.flatMap((_, i) => (locked.includes(i) ? [] : [i]));
-    /** Recolour runes. It sets up matches but never makes one by itself. */
+    /** Recolour runes. It sets up matches but never makes one by itself, and never takes the player's last move. */
     const paint = (color, n) => {
+      const free = actor === 'enemy' || !legalMoves(state, actor).length;
       const pool = unlocked().filter((i) => state.board[i] !== color);
       while (pool.length && cells.length < n) {
-        const i = pick(pool), next = state.board.slice();
+        const i = pick(pool), before = state.board, next = before.slice();
         next[i] = color;
-        if (!findClusters(next).length) { state.board = next; cells.push(i); }
+        if (findClusters(next).length) continue;
+        state.board = next;
+        if (free || legalMoves(state, actor).length) cells.push(i);
+        else state.board = before;
       }
     };
     let amount = 0;
@@ -1126,8 +1132,20 @@
     return { tier, name: AI_TIER_NAMES[tier] };
   }
 
-  function nextEnemy(enemy, stage) {
-    return makeEnemy(stage, Math.round(enemy.maxHp * ENEMY_GROWTH), Math.round(enemy.attack * ENEMY_GROWTH));
+  /** A rift's monster health and attack: growth every rift, and each boss's boost carries on. */
+  function riftNumbers(stage, every = REALM_RIFTS, hpMult = BOSS_HP_MULT, atkMult = BOSS_ATK_MULT) {
+    const now = { maxHp: ENEMY_HP, attack: ENEMY_ATTACK };
+    for (let s = 1; s <= stage; s++) {
+      const grow = s > 1 ? ENEMY_GROWTH : 1, boss = s % every === 0;
+      now.maxHp = Math.round(Math.round(now.maxHp * grow) * (boss ? hpMult : 1));
+      now.attack = Math.round(Math.round(now.attack * grow) * (boss ? atkMult : 1));
+    }
+    return now;
+  }
+
+  function nextEnemy(stage) {
+    const now = riftNumbers(stage);
+    return Object.assign(makeEnemy(stage), now, { hp: now.maxHp });
   }
 
   function cloneCombat(state) {
@@ -1326,7 +1344,7 @@
   function advanceStage(state, rng) {
     state.stage += 1;
     state.skillOffer = null;
-    state.enemy = nextEnemy(state.enemy, state.stage);
+    state.enemy = nextEnemy(state.stage);
     beginStage(state, rng);
   }
 
@@ -1406,8 +1424,9 @@
 
   /** Put a saved monster on the current numbers for its rift, keeping its share of health. */
   function rebalanceEnemy(enemy, stage) {
-    let now = makeEnemy(1, ENEMY_HP, ENEMY_ATTACK);
-    for (let s = 2; s <= stage; s++) now = nextEnemy(now, s);
+    // A monster that no longer belongs to this rift is from the first release's order: a boss every fourth rift, with bigger boosts.
+    const old = ENEMY_TEMPLATES[(stage - 1) % ENEMY_TEMPLATES.length].kind !== enemy.kind;
+    const now = old ? riftNumbers(stage, 4, 1.35, 1.25) : riftNumbers(stage);
     const share = enemy.hp / enemy.maxHp;
     if (enemy.maxHp === now.maxHp && enemy.attack === now.attack) return;
     enemy.maxHp = now.maxHp;

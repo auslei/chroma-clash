@@ -1845,7 +1845,7 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .enemy-sprite, .enemy-portrait.is-attacking .enemy-sprite, body.is-roused .bg-scene, .turn-dot, .log-live i, .ribbon-dot,
+  .enemy-sprite, .rune-spark, .enemy-portrait.is-attacking .enemy-sprite, body.is-roused .bg-scene, .turn-dot, .log-live i, .ribbon-dot,
   .portal-ring::before, .title-portal::before, .title-glow,
   .title-star, .rune-chip, .tile.is-hint, .title-screen::before,
   .tile.is-selected::after, .tile.is-selected .tile-art,

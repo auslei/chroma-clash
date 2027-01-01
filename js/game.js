@@ -815,6 +815,16 @@
     dom.enemySkill.innerHTML = P.tile(skill.rune) + '<b>' + esc(skill.name.toUpperCase()) + (ready ? ' READY' : '') + '</b>' + pips(energy, cost);
   }
 
+  /** Why a full skill cannot be used right now. */
+  const SKILL_BLOCKED = {
+    drain: 'The monster has no ward or power to steal.',
+    snap: 'The monster is already chilled.',
+    harden: 'Your ward is already this strong.',
+    quake: 'The monster has no open land to break.',
+    step: 'The monster has no open land to take.',
+    rush: 'You already have a second swap.'
+  };
+
   /** What one of your skill or item buttons shows and says. */
   function pouchEntry(kind, slot) {
     if (kind === 'item') {
@@ -825,7 +835,7 @@
     const { id, energy, cost } = E.readSkill(state, 'player', slot), skill = E.SKILLS[id], usable = E.canUseSkill(state, 'player', slot);
     return { name: skill.name, desc: skill.desc, usable, art: P.enemy(skill.kind), tone: skill.rune, meter: pips(energy, cost),
       why: usable ? '' : energy < cost ? energy + ' of ' + cost + ' charged. Clear ' + E.COLOR_META[skill.rune].label.toLowerCase() + ' runes to fill it.'
-        : state.player.used.skill ? 'One skill a turn.' : id === 'drain' ? 'The monster has no ward or power to steal.' : 'Already in use.' };
+        : state.player.used.skill ? 'One skill a turn.' : SKILL_BLOCKED[id] };
   }
 
   /** Your skills and items, beside the eruption button. */
@@ -2240,7 +2250,7 @@
     if (!state) return;
     const p = state.player;
     const nextStage = state.stage + 1;
-    const next = E.nextEnemy(state.enemy, nextStage);
+    const next = E.nextEnemy(nextStage);
     dom.trainingEyebrow.textContent = 'RIFT ' + pad(state.stage) + ' CLEARED';
     dom.trainingSub.innerHTML = 'The rift falls silent. Your spoils: <strong>+' + Number(state.lastReward || 0) + ' XP</strong> and <strong>+' + E.coinsFor(state.enemy) + ' coins</strong>.';
     const freed = state.enemy.isBoss ? E.realmOf(state.stage).name : '';

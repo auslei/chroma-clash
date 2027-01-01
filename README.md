@@ -42,7 +42,7 @@ A first visit offers a six-step practice fight with no clock. Play it again any 
 
 ## How a duel works
 
-![A duel in progress, with land and the monster's plan](assets/screenshots/gameplay.png)
+![A duel in Frostdeep, with land, locks and the monster's plan](assets/screenshots/gameplay.png)
 
 1. **Your turn.** Swap two neighbouring runes to line up three or more in a row, column or diagonal, or to make a 2×2 square of one colour. Falling runes can set off chains.
 2. **The monster's turn.** It swaps on the same board with the same rules.

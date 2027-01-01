@@ -41,7 +41,7 @@ test('12 rifts, 12 monsters, four realms, a boss every third rift, then round ag
   let e = E.makeEnemy(1);
   const first = e, kinds = [];
   for (let stage = 1; stage <= 13; stage++) {
-    if (stage > 1) e = E.nextEnemy(e, stage);
+    if (stage > 1) e = E.nextEnemy(stage);
     kinds.push(e.kind);
     assert.equal(e.isBoss, stage % 3 === 0, 'rift ' + stage);
     assert.equal(E.realmOf(stage).index, Math.floor((stage - 1) / 3) % 4);

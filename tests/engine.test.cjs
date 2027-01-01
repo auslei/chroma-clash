@@ -234,7 +234,43 @@ test('a fresh board from a scroll drops a planted bomb and its lock, but keeps B
   }
 });
 
+test('the move that turns a boss leaves its skill full, even when it clears the skill\'s colour', () => {
+  const s = fresh(), calm = ['heal', 'ward', 'power'];
+  s.enemy = E.makeEnemy(3, 10000, 5); s.enemy.hp = s.enemy.maxHp / 2 + 1;
+  s.board = Array.from({ length: 81 }, (_, i) => calm[(Math.floor(i / 9) + (i % 9)) % 3]);
+  for (const i of [36, 37, 47]) s.board[i] = 'bronze';
+  for (const ev of E.resolveTurn(s, 'player', { a: 38, b: 47 }, E.makeRng(1))) void ev;
+  assert.equal(s.enemy.roused, true); assert.equal(s.enemy.energy, 6);
+  assert.equal(E.enemySkill(s, E.makeRng(1)).id, 'bramble');
+});
+
+test('Blizzard and Ignite never take a stunned player\'s last move', () => {
+  for (const id of ['blizzard', 'ignite']) {
+    for (let seed = 1; seed <= 1000; seed++) {
+      const s = E.createRunState(seed);
+      s.player.stunned = true; s.player.skills = [{ id, level: 1, energy: 6 }];
+      if (!E.legalMoves(s, 'player').length) continue;
+      E.useSkill(s, 'player', 0, E.makeRng(seed));
+      assert.ok(E.legalMoves(s, 'player').length, id + ' ' + seed);
+    }
+  }
+});
+
 console.log('\nRuns & saves');
+
+test('a fight saved in the old monster order keeps its numbers', () => {
+  for (const [stage, kind, isBoss, maxHp, attack] of [[3, 'shroom', false, 372, 5], [4, 'knight', true, 653, 9]]) {
+    const s = fresh(); s.stage = s.stageStart.stage = stage;
+    for (const e of [s.enemy, s.stageStart.enemy]) Object.assign(e, { kind, isBoss, maxHp, hp: maxHp, attack });
+    E.upgradeSave(s);
+    assert.deepEqual([s.enemy.maxHp, s.enemy.attack, s.stageStart.enemy.maxHp], [maxHp, attack, maxHp]);
+    E.advanceStage(s, E.makeRng(1));
+    const next = [s.enemy.maxHp, s.enemy.attack]; E.upgradeSave(s);
+    assert.deepEqual([s.enemy.maxHp, s.enemy.attack], next, 'the next monster does not change on reload');
+  }
+  const s = fresh(), now = (e) => [e.maxHp, e.attack];
+  for (let i = 0; i < 12; i++) { E.advanceStage(s, E.makeRng(i)); const before = now(s.enemy); E.upgradeSave(s); assert.deepEqual(now(s.enemy), before, 'rift ' + s.stage); }
+});
 
 test('training spends XP, and refuses when there is not enough', () => {
   const s = fresh();

@@ -50,19 +50,19 @@ Section 1 goes first. Sections 2 and 5 do not depend on each other. Sections 3 a
 
 ## Acceptance criteria
 Automated:
-- [ ] Rifts 1 to 12 give 12 different monsters in the order above, with bosses at 3, 6, 9 and 12. Rift 13 starts again at Gloomwood with a tougher Gloom Slime.
-- [ ] Each of the 8 new skills does what the table says, for the player and for the monster.
-- [ ] Beating a monster wins its skill.
-- [ ] A boss fills its skill once when it first drops to half health, never twice in a fight. Other monsters never do.
-- [ ] A run saved by today's version loads and can be played on, with its skills, perks, items and coins.
-- [ ] Every monster has normal and hurt art, and every realm has its own fight tune.
-- [ ] Simulated without retries, a casual player clears 4.5 to 6.5 rifts on average (5.4 today), and careful play clears at least 3 times as many as random play.
+- [x] Rifts 1 to 12 give 12 different monsters in the order above, with bosses at 3, 6, 9 and 12. Rift 13 starts again at Gloomwood with a tougher Gloom Slime.
+- [x] Each of the 8 new skills does what the table says, for the player and for the monster.
+- [x] Beating a monster wins its skill.
+- [x] A boss fills its skill once when it first drops to half health, never twice in a fight. Other monsters never do.
+- [x] A run saved by today's version loads and can be played on, with its skills, perks, items and coins.
+- [x] Every monster has normal and hurt art, and every realm has its own fight tune.
+- [x] Simulated without retries, a casual player clears 4.5 to 6.5 rifts on average (5.4 today), and careful play clears at least 3 times as many as random play.
 
 Checked by hand in the browser:
-- [ ] The four realms are easy to tell apart on desktop and on a 390px phone, text stays readable, and nothing scrolls.
-- [ ] The four attack types look different from each other, and bigger after training.
-- [ ] The hero looks different after each realm boss, and camp shows the realm map.
-- [ ] With reduced motion on, particles and large movements stay off.
+- [x] The four realms are easy to tell apart on desktop and on a 390px phone, text stays readable, and nothing scrolls.
+- [x] The four attack types look different from each other, and bigger after training.
+- [x] The hero looks different after each realm boss, and camp shows the realm map.
+- [x] With reduced motion on, particles and large movements stay off.
 - [ ] The Human likes the sound of the music.
 
 ## Rejected
@@ -75,3 +75,5 @@ Checked by hand in the browser:
 - **Boss boosts** went from 35% health and 25% attack to 25% and 18%, because there is a boss every third rift.
 - **Old tests changed with the monster order:** the loot test names the new skills, the boss test looks at rift 3, and the test that every monster uses its skill plays casual fights at each rift, because no run reliably reaches rift 12.
 - Monsters had an attack movement in the stylesheet that was never switched on. It is now, with three more.
+- **Saves from the first release** keep the monster they were fighting, with its old numbers. The new order starts at the next rift.
+- **Ignite and Blizzard** no longer recolour a rune if that would take the player's last move.
