@@ -328,6 +328,11 @@ test('the monster never erupts without announcing it', () => {
       s.intent = wanted;
       assert.ok(!E.chooseEnemyMove(s).erupt);
     }
+    // Stunned with every other rune locked, it has to pass.
+    s.enemy.stunned = true;
+    s.guard = { by: 'player', cells: s.board.map((_, i) => i) };
+    assert.equal(E.canErupt(s, 'enemy'), true);
+    assert.equal(E.chooseEnemyMove(s), null);
   }
 });
 

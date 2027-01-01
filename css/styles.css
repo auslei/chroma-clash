@@ -688,7 +688,8 @@ body.is-danger::after {
 }
 body.is-danger .board-frame { border-color: var(--red); }
 @keyframes dangerPulse { from { opacity: .35; } to { opacity: 1; } }
-.enemy-portrait.is-battered .enemy-sprite { rotate: -6deg; animation-duration: 4.2s; }
+.enemy-portrait.is-battered .enemy-sprite { rotate: -6deg; }
+.enemy-portrait.is-battered:not(.is-hit, .is-attacking, .is-thinking, .is-defeated) .enemy-sprite { animation-duration: 4.2s; }
 .enemy-portrait.is-battered .enemy-sprite svg { filter: brightness(.82) saturate(.8); }
 
 .intent-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 7px; min-height: 26px; }
@@ -1633,6 +1634,7 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 @media (max-width: 940px) {
   .coach { gap: 10px; padding: 6px 10px; }
   .coach p { font-size: 13px; line-height: 1.25; }
+  body.is-tutorial :is(.intent-row, .conditions, .stat-strip) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

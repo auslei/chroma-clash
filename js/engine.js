@@ -905,9 +905,8 @@
 
   /** The monster's swap: its announced colour if it can, otherwise its best option. */
   function chooseEnemyMove(state) {
-    // An eruption is always announced first, so it is never a surprise fallback.
-    const swapsOnly = state.intent !== 'erupt' && legalMoves(state, 'enemy').length > 0;
-    const move = chooseMove(state, 'enemy', enemyTier(state), state.intent, swapsOnly);
+    // An eruption is always announced first, so it is never a surprise fallback: with no swap left, the monster passes.
+    const move = chooseMove(state, 'enemy', enemyTier(state), state.intent, state.intent !== 'erupt');
     if (move) move.foiled = !!state.intent && !(state.intent === 'erupt' ? move.erupt : state.intent === 'burst' ? move.square
       : move.clusters.some((c) => c.color === state.intent));
     return move;

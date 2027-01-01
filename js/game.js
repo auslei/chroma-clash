@@ -609,10 +609,10 @@
     dom.enemyHpText.classList.toggle('is-long', hpText.length > 11);
     dom.enemyHpTrack.setAttribute('aria-valuenow', String(Math.max(0, Math.round(hp))));
     dom.enemyHpTrack.setAttribute('aria-valuemax', String(Math.round(max)));
-    const low = pct <= LOW_HP && hp > 0;
+    const hurt = pct <= LOW_HP, low = hurt && hp > 0;
     dom.enemyHpTrack.classList.toggle('is-low', low);
-    dom.enemyPortrait.classList.toggle('is-battered', low);
-    setArt(dom.enemySprite, e.kind + low, () => P.enemy(e.kind, low));
+    dom.enemyPortrait.classList.toggle('is-battered', hurt);
+    setArt(dom.enemySprite, e.kind + hurt, () => P.enemy(e.kind, hurt));
   }
 
   function updatePlayerHud(hpOverride) {
@@ -626,9 +626,9 @@
     dom.playerHpText.classList.toggle('is-long', hpText.length > 11);
     dom.playerHpTrack.setAttribute('aria-valuenow', String(Math.round(hp)));
     dom.playerHpTrack.setAttribute('aria-valuemax', String(Math.round(p.maxHp)));
-    const low = pct <= LOW_HP && hp > 0;
+    const hurt = pct <= LOW_HP, low = hurt && hp > 0;
     dom.playerHpTrack.classList.toggle('is-low', low);
-    setArt(dom.playerSprite, 'hero' + low, () => P.hero(low));
+    setArt(dom.playerSprite, 'hero' + hurt, () => P.hero(hurt));
     // Camp is a safe place, so the alarm is for fights only.
     const danger = low && state.phase !== 'training' && !titleMode;
     document.body.classList.toggle('is-danger', danger);
@@ -1091,7 +1091,7 @@
     const idx = Number(target.getAttribute('data-index'));
     if (!Number.isFinite(idx)) return;
     ui.focusIndex = idx;
-    clearHintTimer();
+    if (!tutorial) clearHintTimer(); // a lesson keeps its runes glowing
     dragState = { idx, x: e.clientX, y: e.clientY, pointerId: e.pointerId, moved: false };
     try { dom.board.setPointerCapture(e.pointerId); } catch (err) { /* pointer capture is optional */ }
     handleTap(idx);
@@ -1132,7 +1132,7 @@
     const idx = Number(target.getAttribute('data-index'));
     if (!Number.isFinite(idx)) return;
     ui.focusIndex = idx;
-    clearHintTimer();
+    if (!tutorial) clearHintTimer(); // a lesson keeps its runes glowing
     handleTap(idx);
   }
 
@@ -1151,7 +1151,7 @@
     }
     if (next >= 0 && next !== idx) {
       e.preventDefault();
-      clearHintTimer();
+      if (!tutorial) clearHintTimer();
       ui.focusIndex = next;
       const el = tileAt(next);
       if (el) el.focus({ preventScroll: true });
@@ -1544,6 +1544,7 @@
       if (!offScript) setTurnPhase('idle', title, !matches ? 'NO MATCH · TRY AGAIN' : stunned ? 'NO ATTACK RUNES THIS TURN' : 'FREE AGAIN NEXT TURN');
       await wait(T(440));
       [a, b].forEach((i) => tileAt(i).classList.remove('is-invalid'));
+      if (tutorial && tutorial.quit) { leaveTutorial(); return; }
       locked = false;
       setTimeout(() => {
         if (state && state.phase === 'idle' && !locked) showYourTurn();
