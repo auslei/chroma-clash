@@ -1259,9 +1259,9 @@
   /** The monster commits to a colour, a burst or an eruption before the player moves. */
   function planIntent(state) {
     const move = chooseMove(state, 'enemy', enemyTier(state));
-    // A full Ignite is about to light fires to play with.
-    const ignites = skillOf(state.enemy) === 'ignite' && canUseSkill(state, 'enemy', 0);
-    state.intent = ignites ? 'fire' : move ? intentOf(move) : null;
+    // A full Ignite or Blizzard is about to lay out runes to play with.
+    const paints = canUseSkill(state, 'enemy', 0) && { ignite: 'fire', blizzard: 'water' }[skillOf(state.enemy)];
+    state.intent = paints || (move ? intentOf(move) : null);
     return state.intent;
   }
 
@@ -1487,7 +1487,7 @@
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, eruptMin, ERUPT_MIN, ERUPT_FULL, blastCells, lockedFor,
     applyCluster, applyBurst, startTurn, skipTurn, stunBlocks, surge, SURGE_TURN,
-    SKILLS, SKILL_SLOTS, skillOf, coinsFor, skillCost, readSkill, canUseSkill, useSkill, enemySkill, endSwap,
+    SKILLS, SKILL_SLOTS, ENEMY_CHARGE, skillOf, coinsFor, skillCost, readSkill, canUseSkill, useSkill, enemySkill, endSwap,
     ITEMS, BAG_SIZE, FLASK_MULT, POTION_SHARE, canUseItem, useItem, purse, canBuyItem, buyItem, collectLoot, swapSkill, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,
     REALMS, realmOf, heroLook, makeEnemy, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,
     createRunState, advanceStage, retryStage, buyUpgrade, upgradeSave, isValidBoard, isValidState

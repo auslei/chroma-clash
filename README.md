@@ -81,20 +81,30 @@ The chance of an attack's effect grows with the match: 15% for 3, 35% for 4, cer
 - **Rift surge.** From turn 7 both duelists hit 25% harder every turn, so fights stay short.
 - **Chains** work at half strength and never spend your power. Falling runes need a straight line: diagonals and squares only count when a swap makes them. So luck matters less than planning.
 
-## Monsters
+## Realms and monsters
 
-| Rift | Monster | Weak to | Tough against | Skill | Filled by |
-| --- | --- | --- | --- | --- | --- |
-| 1 | Gloom Slime | Fire | Bronze | **Ooze**: claims 6 random tiles as land | Heal |
-| 2 | Cinder Bat | Ice | Fire | **Ignite**: turns 4 random runes into fire | Fire |
-| 3 | Hexcap | Bronze | Ice | **Drain**: steals the other side's ward and power | Power |
-| 4 | Rift Knight (**boss**) | Lightning | Fire | **Knight's Charge**: a second swap this turn | Ward |
+A run passes through four realms. Each has its own scenery, music, two monsters and a boss. Beat a realm's boss and your hero earns a new look.
 
-A skill takes 6 runes to fill and starts empty every fight. A monster uses a full skill at the start of its next turn. You carry two skills and can trade one for a newly won one in camp. Beating the same kind again makes its skill fill one rune faster, down to 3.
+| Rift | Realm | Monster | Weak to | Tough against | Skill | Filled by |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Gloomwood | Gloom Slime | Fire | Bronze | **Ooze**: claims 6 random tiles as land | Heal |
+| 2 | Gloomwood | Hexcap | Bronze | Ice | **Drain**: steals the other side's ward and power | Power |
+| 3 | Gloomwood | Thornlord (**boss**) | Fire | Lightning | **Bramble**: locks 6 random tiles to the other side for a turn | Bronze |
+| 4 | Frostdeep | Frost Wisp | Bronze | Ice | **Cold Snap**: chills the other side for a turn | Ice |
+| 5 | Frostdeep | Crystal Crab | Lightning | Bronze | **Harden**: raises a 40% ward | Ward |
+| 6 | Frostdeep | Rime Wyrm (**boss**) | Fire | Ice | **Blizzard**: turns 6 random runes into ice and frosts the other side | Ice |
+| 7 | Emberforge | Cinder Bat | Ice | Fire | **Ignite**: turns 4 random runes into fire | Fire |
+| 8 | Emberforge | Slag Golem | Ice | Lightning | **Quake**: breaks up to 6 tiles of the other side's land | Bronze |
+| 9 | Emberforge | Forge Titan (**boss**) | Lightning | Fire | **Meltdown**: plants a bomb rune the other side cannot use for a turn | Fire |
+| 10 | Void Gate | Void Eye | Bronze | Lightning | **Siphon**: hits for 1.5 times attack, through a ward, and heals as much | Heal |
+| 11 | Void Gate | Echo Shade | Fire | Bronze | **Shadowstep**: takes up to 4 tiles of the other side's land | Lightning |
+| 12 | Void Gate | Rift Knight (**boss**) | Lightning | Fire | **Knight's Charge**: a second swap this turn | Ward |
 
-They rotate forever and grow 30% in health and attack each rift. A boss adds 35% health and 25% attack on top, and opens with a 30% ward and +50% power.
+A skill takes 6 runes to fill and starts empty every fight. A monster's also gains 2 on each of its turns, and it uses a full skill at the start of its next turn. Clear runes of that colour to take charge off it. You carry two skills and can trade one for a newly won one in camp. Beating the same kind again makes its skill fill one rune faster, down to 3.
 
-Their play sharpens too. **Scout** (Rift 1) only looks at damage and healing. **Tactician** (Rifts 2–3) weighs everything, including land. **Mastermind** (Rift 4 on, and every boss) also considers your best reply.
+After rift 12 the realms repeat. Monsters grow 30% in health and attack each rift. A boss adds 25% health and 18% attack on top, and opens with a 30% ward and +50% power. When it first drops to half health it turns: its skill fills at once.
+
+Their play sharpens too. **Scout** (Rift 1) only looks at damage and healing. **Tactician** (Rift 2) weighs everything, including land. **Mastermind** (every boss, and Rift 4 on) also considers your best reply.
 
 ## Camp and saves
 
@@ -156,10 +166,11 @@ chroma-clash/
 
 ```bash
 npm test                  # rules, saves, AI and acceptance tests
+node tests/acceptance.test.cjs 1/4   # one of four parts, to run them side by side
 node tests/simulate.cjs   # balance: careful, casual and random play
 ```
 
-In simulation, careful play clears about 4 rifts per run without retries, a casual player about 2 and random play fewer than 1. A casual player's fights last about 7 to 9 turns.
+In simulation without retries, careful play clears about 9 rifts per run, a casual player about 6 and random play about 3. A casual player's fights last about 6 to 9 turns.
 
 ## Credits & licenses
 

@@ -102,7 +102,7 @@
       'modal-layer', 'title-note', 'enemy-intent', 'enemy-affinity', 'enemy-conditions', 'player-conditions',
       'land-bar', 'land-you', 'land-foe', 'land-fill-you', 'land-fill-foe', 'codex-burst', 'erupt-btn', 'erupt-fill', 'erupt-label',
       'turn-clock', 'turn-clock-bar', 'timer-toggle', 'upgrade-time', 'upgrade-time-icon', 'upgrade-time-desc', 'upgrade-time-rank', 'upgrade-time-cost',
-      'pouch', 'enemy-skill', 'training-skills', 'training-shop', 'defeat-shop', 'next-skill-chip',
+      'pouch', 'enemy-skill', 'realm-map', 'training-skills', 'training-shop', 'defeat-shop', 'next-skill-chip',
       'player-perks', 'training-perks', 'defeat-perks',
       'training-modal', 'training-eyebrow', 'training-sub', 'training-xp',
       'training-atk', 'training-hp', 'training-fallen', 'upgrade-atk', 'upgrade-hp',
@@ -219,6 +219,14 @@
   // ---------------------------------------------------------------------------
   // FX: a starfield canvas, a particle canvas, and crisp DOM effects
   // ---------------------------------------------------------------------------
+  // rise and drift are in screens per second.
+  const WEATHER = {
+    gloom: { colors: ['#94f58e', '#d8ff9a', '#ff8adb'], rise: 0.022, drift: 0.006, sway: 0.03, size: 2 },
+    frost: { colors: ['#ffffff', '#c9f6ff', '#8fe3ff'], rise: -0.07, drift: 0.02, sway: 0.02, size: 2 },
+    ember: { colors: ['#ff7a2f', '#ffd05a', '#ff4165'], rise: 0.11, drift: 0.012, sway: 0.012, size: 1 },
+    void: { colors: ['#e05fd0', '#37e8d8', '#a57bff'], rise: 0.008, drift: -0.03, sway: 0.01, size: 3 }
+  };
+
   class FxSystem {
     constructor(fxCanvas, starCanvas) {
       this.fxCanvas = fxCanvas;
@@ -227,6 +235,7 @@
       this.starCtx = starCanvas.getContext('2d');
       this.particles = [];
       this.stars = [];
+      this.realm = null;
       this.w = window.innerWidth;
       this.h = window.innerHeight;
       this.last = 0;
@@ -300,7 +309,7 @@
       ctx.clearRect(0, 0, this.w, this.h);
       for (const st of this.stars) {
         const x = Math.round(st.x * this.w);
-        const y = Math.round(st.y * this.h);
+        const y = Math.round(st.y * this.h * 0.7);
         const a = REDUCED ? 0.42 : 0.32 + 0.42 * (0.5 + 0.5 * Math.sin(now / 1000 * st.tw + st.phase));
         ctx.globalAlpha = a;
         ctx.fillStyle = st.color;
@@ -311,7 +320,23 @@
           ctx.fillRect(x + 1, y - 2, 1, 7);
         }
       }
+      if (this.realm && !REDUCED) this.drawWeather(ctx, now / 1000);
       ctx.globalAlpha = 1;
+    }
+
+    /** What drifts through each realm. The stars' own numbers place the specks, so nothing is stored per frame. */
+    drawWeather(ctx, time) {
+      const { colors, rise, drift, sway, size } = WEATHER[this.realm];
+      const wrap = (v) => ((v % 1) + 1) % 1;
+      this.stars.forEach((st, i) => {
+        if (i * 14 > this.w) return;
+        const pace = 0.5 + st.tw / 2, y = wrap(st.y * 7 - time * rise * pace);
+        const x = wrap(st.x * 5 + time * drift * pace + Math.sin(time * pace + st.phase) * sway);
+        const s = size + 1 + st.s;
+        ctx.globalAlpha = 0.75 * Math.sin(y * Math.PI) * (0.65 + 0.35 * Math.sin(time * st.tw * 2 + st.phase));
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.fillRect(Math.round(x * this.w), Math.round(y * this.h), s, s);
+      });
     }
 
     drawParticles(dt) {
@@ -405,6 +430,80 @@
     setTimeout(kill, 700);
   }
 
+  /** Fly one element along [x, y, scale, turn] stops, then remove it. */
+  function fly(el, stops, ms, delay, easing) {
+    dom.fxLayer.appendChild(el);
+    const frames = stops.map(([x, y, scale, turn]) => ({ transform: 'translate(' + x + 'px, ' + y + 'px) rotate(' + (turn || 0) + 'rad) scale(' + scale + ')' }));
+    const run = el.animate(frames, { duration: ms, delay: delay || 0, easing: easing || 'ease-in', fill: 'both' });
+    run.onfinish = run.oncancel = () => el.remove();
+  }
+
+  function shot(kind) {
+    const el = document.createElement('div');
+    el.className = 'shot shot--' + kind;
+    return el;
+  }
+
+  /**
+   * One attack in the shape of its element. size runs from 0 to 3: more and bigger shots.
+   * Returns how long it takes to land, in ms.
+   */
+  function launchAttack(color, from, to, size) {
+    if (REDUCED) { beamFx(from, to, COLOR_PARTICLE[color][0]); return T(105); }
+    const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1, scale = 0.8 + size * 0.25;
+    const side = (off) => ({ x: -dy / len * off, y: dx / len * off });
+    if (color === 'fire') {
+      // Fireballs on a curve, one more for each size.
+      for (let i = 0; i <= size; i++) {
+        const bend = side((i % 2 ? -1 : 1) * (50 + 30 * i));
+        fly(shot('fire'), [[from.x, from.y, 0.3], [from.x + dx / 2 + bend.x, from.y + dy / 2 + bend.y, scale], [to.x, to.y, scale * 1.15]], 280, i * 45);
+      }
+      return 280;
+    }
+    if (color === 'water') {
+      // A fan of shards that closes on the target.
+      const count = 3 + size * 2, turn = Math.atan2(dy, dx);
+      for (let i = 0; i < count; i++) {
+        const k = i - (count - 1) / 2, start = side(k * 26), end = side(k * 7);
+        fly(shot('ice'), [[from.x + start.x / 3, from.y + start.y / 3, 0.2, turn], [from.x + start.x, from.y + start.y, scale, turn], [to.x + end.x, to.y + end.y, scale, turn]], 300, Math.abs(k) * 22);
+      }
+      return 290;
+    }
+    if (color === 'lightning') {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      el.setAttribute('class', 'bolt');
+      for (let i = 0; i <= size; i++) {
+        const points = Array.from({ length: 10 }, (_, k) => {
+          const off = side(k === 0 || k === 9 ? 0 : (k % 2 ? 1 : -1) * (10 + Math.random() * (18 + i * 16)));
+          return Math.round(from.x + dx * k / 9 + off.x) + ',' + Math.round(from.y + dy * k / 9 + off.y);
+        }).join(' ');
+        for (const [stroke, width] of [['#ffae2e', 9], ['#ffffff', 3]]) {
+          const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+          line.setAttribute('points', points);
+          line.setAttribute('stroke', stroke);
+          line.setAttribute('stroke-width', String((i ? 0.5 : 1) * width * scale));
+          el.appendChild(line);
+        }
+      }
+      dom.fxLayer.appendChild(el);
+      const run = el.animate([{ opacity: 1 }, { opacity: 0.25 }, { opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }, { opacity: 0 }], { duration: 420, fill: 'both' });
+      run.onfinish = run.oncancel = () => el.remove();
+      return 110;
+    }
+    // Bronze: a hammer swings up over the target and comes down on it.
+    const hammer = shot('hammer');
+    hammer.innerHTML = P.tile('bronze');
+    fly(hammer, [[from.x, from.y, 0.4, 0], [to.x + 30, to.y - 120, scale * 1.2, 0.7], [to.x + 24, to.y - 110, scale * 1.2, 0.9], [to.x, to.y, scale * 1.35, -0.5]], 340);
+    setTimeout(() => { for (let i = 0; i <= size; i++) setTimeout(ringPulse, i * 70, to.x, to.y, COLOR_PARTICLE.bronze[i % 2]); }, 340);
+    return 330;
+  }
+
+  /** Attacks grow with training for you, and with the realms for a monster. A match of 5 adds one more step. */
+  function attackSize(actor, n) {
+    const grown = actor === 'enemy' ? E.heroLook(state.stage) : Math.floor(state.player.atkRank / 3);
+    return Math.min(2, grown) + (n >= 5 ? 1 : 0);
+  }
+
   function showCallout(title, tone, sub) {
     if (!dom.callout) return;
     dom.callout.innerHTML = '<strong>' + esc(title) + '</strong>' + (sub ? '<small>' + esc(sub) + '</small>' : '');
@@ -465,7 +564,6 @@
     dom.upgradeAtkIcon.innerHTML = P.tile('bronze');
     dom.upgradeHpIcon.innerHTML = P.tile('heal');
     dom.upgradeTimeIcon.innerHTML = P.tile('lightning');
-    dom.defeatArt.innerHTML = P.hero();
   }
 
   function buildTitleStars() {
@@ -493,7 +591,9 @@
     clearHintTimer();
     clearHintClasses();
     document.body.classList.add('is-title');
-    document.body.classList.remove('modal-open', 'is-danger');
+    document.body.classList.remove('modal-open', 'is-danger', 'is-roused');
+    delete document.body.dataset.realm;
+    if (fx) fx.realm = null;
     if (sound) sound.setScene('title', false);
     dom.titleScreen.hidden = false;
     dom.app.inert = true;
@@ -501,6 +601,7 @@
     hideAllModals();
     updateBestDisplays();
     dom.titleEnemy.innerHTML = P.enemy(state && state.enemy ? state.enemy.kind : 'knight');
+    dom.titleHero.innerHTML = P.hero(false, state ? myLook() : 0);
     dom.titlePrimaryLabel.textContent = state ? 'CONTINUE RIFT ' + pad(state.stage) : 'ENTER THE RIFT';
     dom.titleNew.hidden = !state;
     dom.titleNote.hidden = !oldRunEnded;
@@ -554,6 +655,7 @@
     state.phase = 'idle';
     pushLog('system', state.enemy.name + ' bars your way. Match three or more runes to begin.');
     renderAll();
+    announceRealm();
     openTurn();
     playSfx('click');
   }
@@ -593,6 +695,27 @@
   }
 
   const LOW_HP = 30;
+  /** How each kind of monster moves when it attacks. The rest lunge. */
+  const MOVES = { shroom: 'cast', wisp: 'cast', eye: 'cast', bat: 'swoop', wyrm: 'swoop', shade: 'swoop', thorn: 'slam', golem: 'slam', titan: 'slam' };
+
+  /** Beating a boss upgrades the hero at once, so camp already shows it. */
+  const myLook = () => E.heroLook(state.stage + (state.phase === 'training' ? 1 : 0));
+
+  /** Dress the whole page for this rift's realm. Camp still belongs to the rift just cleared. */
+  function renderScene() {
+    const realm = E.realmOf(state.stage);
+    document.body.dataset.realm = realm.id;
+    document.body.classList.toggle('is-roused', state.enemy.roused && state.enemy.hp > 0);
+    dom.enemyPortrait.dataset.move = MOVES[state.enemy.kind] || 'lunge';
+    if (fx) fx.realm = realm.id;
+  }
+
+  /** A banner at the first rift of each realm. */
+  function announceRealm() {
+    if (E.realmOf(state.stage).index === E.realmOf(state.stage - 1).index && state.stage > 1) return;
+    const realm = E.realmOf(state.stage);
+    showCallout(realm.name.toUpperCase(), 'gold', 'Realm ' + (realm.index + 1) + ' of ' + E.REALMS.length);
+  }
 
   /** Swap a portrait only when it changes, so its animation does not restart. */
   function setArt(el, key, draw) {
@@ -632,11 +755,13 @@
     dom.playerHpTrack.setAttribute('aria-valuemax', String(Math.round(p.maxHp)));
     const hurt = pct <= LOW_HP, low = hurt && hp > 0;
     dom.playerHpTrack.classList.toggle('is-low', low);
-    setArt(dom.playerSprite, 'hero' + hurt, () => P.hero(hurt));
+    const look = myLook();
+    setArt(dom.playerSprite, 'hero' + hurt + look, () => P.hero(hurt, look));
+    setArt(dom.defeatArt, 'hero' + look, () => P.hero(true, look));
     // Camp is a safe place, so the alarm is for fights only.
     const danger = low && state.phase !== 'training' && !titleMode;
     document.body.classList.toggle('is-danger', danger);
-    if (sound && !titleMode) sound.setScene(state.enemy.isBoss ? 'boss' : 'battle', danger);
+    if (sound && !titleMode) sound.setScene(E.realmOf(state.stage).id + (state.enemy.isBoss ? '-boss' : ''), danger, document.body.classList.contains('is-roused') && state.enemy.hp > 0);
     dom.statAttack.textContent = String(Math.round(E.attackOf(state, 'player')));
     dom.statXp.textContent = String(p.xp);
     dom.statAttack.classList.toggle('is-long', dom.statAttack.textContent.length > 5);
@@ -683,7 +808,7 @@
   /** The monster's skill and how close it is. */
   function renderEnemySkill() {
     const { id, energy, cost } = E.readSkill(state, 'enemy'), skill = E.SKILLS[id], ready = energy >= cost;
-    const text = skill.name + ', ' + energy + ' of ' + cost + ' charged. ' + skill.desc + ' It charges on ' + runeNames([skill.rune]) + ' runes. Clear them yourself to take charge off it.';
+    const text = skill.name + ', ' + energy + ' of ' + cost + ' charged. ' + skill.desc + ' It charges on ' + runeNames([skill.rune]) + ' runes, and by ' + E.ENEMY_CHARGE + ' on each of its turns. Clear them yourself to take charge off it.';
     dom.enemySkill.className = 'enemy-skill tone--' + skill.rune + (ready ? ' is-ready' : '');
     dom.enemySkill.title = text;
     dom.enemySkill.setAttribute('aria-label', text);
@@ -965,6 +1090,7 @@
   function renderAll() {
     if (!state) return;
     document.body.classList.remove('is-enemy-turn');
+    if (!titleMode) renderScene();
     setEnemyTurnIndicator(null);
     lockBoard(false);
     updateHeader();
@@ -1321,9 +1447,9 @@
     const palette = burst ? ['#ff4165', '#2ca9ff', '#ffd348', '#d98746', '#ffffff'] : COLOR_PARTICLE[ev.color];
     const big = burst || ev.shocked || ev.n >= 5;
     playSfx(burst ? 'super' : COLOR_SOUND[ev.color]);
-    if (burst) E.ATTACK_COLORS.forEach((c, i) => beamFx(tileCenter(cells[i]), to, COLOR_PARTICLE[c][0]));
-    else beamFx(from, to, palette[0]);
-    await wait(T(105));
+    if (foe) retrigger(dom.enemyPortrait, 'is-attacking', 500);
+    const size = attackSize(ev.actor, burst ? 5 : ev.n);
+    await wait(burst ? Math.max(...E.ATTACK_COLORS.map((c, i) => launchAttack(c, tileCenter(cells[i % cells.length]), to, size))) : launchAttack(ev.color, from, to, size));
     if (foe) hitPlayer(); else hitEnemy();
     playSfx('hit');
     shake(big ? 'lg' : 'sm');
@@ -1477,13 +1603,27 @@
   async function presentSkill(ev) {
     const foe = ev.actor === 'enemy', skill = E.SKILLS[ev.id], who = foe ? state.enemy.name : 'You';
     const self = foe ? enemyCenter() : playerCenter(), palette = COLOR_PARTICLE[skill.rune];
-    const text = { ooze: ev.cells.length + ' tiles taken', ignite: ev.cells.length + ' runes turn to fire', drain: 'Ward and power stolen', rush: 'Two swaps this turn' }[ev.id];
+    const n = ev.cells.length, tiles = n + (n === 1 ? ' tile' : ' tiles');
+    const text = {
+      ooze: tiles + ' taken', ignite: n + ' runes turn to fire', drain: 'Ward and power stolen', rush: 'Two swaps this turn',
+      bramble: tiles + ' locked to ' + (foe ? 'you' : 'the monster'), snap: foe ? 'You are chilled: half the time' : 'The monster is chilled',
+      harden: 'Ward ' + Math.round(state[ev.actor].ward * 100) + '%', blizzard: n + ' runes turn to ice', quake: tiles + ' of land broken',
+      meltdown: 'A bomb rune is planted', siphon: ev.amount + ' health drained', step: tiles + ' of land stolen'
+    }[ev.id];
     showCallout(skill.name.toUpperCase() + '!', foe ? 'fire' : 'gold', who + ' · ' + text);
     pushLog(foe ? 'enemy' : 'good', who + (foe ? ' uses ' : ' use ') + skill.name + ': ' + text.toLowerCase() + '.');
     playSfx(foe ? 'enemyWarn' : 'super');
     shake('sm');
     burstAt(self.x, self.y, palette, 24, 1.2);
-    if (ev.id === 'drain') beamFx(foe ? playerCenter() : enemyCenter(), self, palette[0]);
+    if (foe) retrigger(dom.enemyPortrait, 'is-attacking', 500);
+    const rival = foe ? playerCenter() : enemyCenter();
+    if (['drain', 'siphon'].includes(ev.id)) beamFx(rival, self, palette[0]);
+    if (ev.id === 'snap' || ev.id === 'blizzard') launchAttack('water', self, rival, 1);
+    if (ev.id === 'harden') { if (foe) enemyWardFlash(); else wardFlash(); }
+    if (ev.id === 'siphon') {
+      if (foe) hitPlayer(); else hitEnemy();
+      floatText(rival.x, rival.y - 22, '-' + ev.amount, 'heal', 'big');
+    }
     ev.cells.forEach((i) => beamFx(self, tileCenter(i), palette[0]));
     await wait(T(260));
     renderBoard();
@@ -1598,6 +1738,16 @@
   async function fightOver() {
     if (state.enemy.hp <= 0) { await handleVictory(); return true; }
     if (state.player.hp <= 0) { await handleDefeat(); return true; }
+    if (state.enemy.roused && !document.body.classList.contains('is-roused')) {
+      document.body.classList.add('is-roused');
+      updateHud();
+      const skill = E.SKILLS[E.skillOf(state.enemy)].name;
+      showCallout(state.enemy.name.toUpperCase() + ' TURNS!', 'super', skill + ' is charged');
+      pushLog('enemy', state.enemy.name + ' is down to half health and turns furious. ' + skill + ' is charged.');
+      playSfx('enemyWarn');
+      shake('lg');
+      await wait(T(900));
+    }
     return false;
   }
 
@@ -1675,6 +1825,7 @@
     if (skill) {
       setEnemyTurnIndicator(E.SKILLS[skill.id].name.toUpperCase());
       await presentSkill(skill);
+      if (await fightOver()) return;
     }
     do {
       if (!(await enemyMove(rng))) return;
@@ -2064,7 +2215,7 @@
         note('ERUPTION', 'With ' + (state ? E.eruptMin(state, 'player') : E.ERUPT_MIN) + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it. The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.') +
         note('SPECIAL RUNES', 'Matching 4 with a swap leaves a row rune, which clears its whole row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off: every rune it clears does its own job at double strength, and its tile becomes yours. Locked tiles are spared. Yours is locked to the monster for a turn, then it can steal it.') +
         note('SKILLS', 'Beat a monster to win its skill. Clear runes of the skill\'s colour to fill it, then use it without losing your turn, one a turn. You carry two. Beating the same kind again makes its skill fill faster. ' + Object.values(E.SKILLS).map((k) => k.name + ' (' + E.COLOR_META[k.rune].label.toLowerCase() + '): ' + k.desc).join(' ')) +
-        note('MONSTER SKILLS', 'The monster fills its skill the same way and uses it at the start of its next turn. Every rune of that colour you clear takes one charge off it, even when it is full.') +
+        note('MONSTER SKILLS', 'The monster fills its skill the same way, plus ' + E.ENEMY_CHARGE + ' on each of its turns, and uses it at the start of its next turn. Every rune of that colour you clear takes one charge off it, even when it is full.') +
         note('ITEMS', 'Each win pays ' + E.coinsFor({}) + ' coins, a boss double. Spend them in camp or after a loss. Your bag holds ' + E.BAG_SIZE + ', and you can use one item a turn without losing it. A retry gives back what you used.') +
         note('RIFT SURGE', 'From turn ' + E.SURGE_TURN + ' both of you hit 25% harder every turn.') +
         note('ENEMY LAND', 'A match needs at least one tile outside your opponent\'s land. Falling runes are exempt.') +
@@ -2077,7 +2228,8 @@
       '<div class="rules-effect" aria-label="Rune effects by match length">' + effects + '</div>' +
       '<div class="rules-notes">' +
         note('SAME RULES FOR BOTH', 'The monster plays on the same board with the same runes and land.') +
-        note('MONSTERS', 'Each one is weak to one element (+50%) and tough against another (half damage). Every fourth rift is a boss with more health and attack.') +
+        note('MONSTERS', 'Each one is weak to one element (+50%) and tough against another (half damage). Every third rift is a boss with more health and attack. At half health it turns: its skill fills at once.') +
+        note('REALMS', E.REALMS.map((r) => r.name).join(', ') + '. Each has two monsters and a boss. Each realm boss you beat earns you a new look. After the last realm they start again, tougher.') +
       '</div>';
   }
 
@@ -2091,6 +2243,9 @@
     const next = E.nextEnemy(state.enemy, nextStage);
     dom.trainingEyebrow.textContent = 'RIFT ' + pad(state.stage) + ' CLEARED';
     dom.trainingSub.innerHTML = 'The rift falls silent. Your spoils: <strong>+' + Number(state.lastReward || 0) + ' XP</strong> and <strong>+' + E.coinsFor(state.enemy) + ' coins</strong>.';
+    const freed = state.enemy.isBoss ? E.realmOf(state.stage).name : '';
+    if (freed) dom.trainingSub.innerHTML = '<b>' + freed + ' is free.</b> ' + dom.trainingSub.innerHTML;
+    renderRealmMap(nextStage);
     dom.trainingXp.textContent = String(p.xp);
     dom.trainingAtk.textContent = String(E.attackForRank(p.atkRank));
     dom.trainingHp.textContent = String(p.maxHp);
@@ -2121,6 +2276,18 @@
     renderSkills();
     renderShop(dom.trainingShop);
     dom.nextRiftBtn.innerHTML = state.perkOffer ? 'PICK A PERK FIRST' : 'FACE RIFT ' + pad(nextStage) + ' <span aria-hidden="true">▶</span>';
+  }
+
+  const REALM_COLORS = { gloom: '#5fc46b', frost: '#8fe3ff', ember: '#ff8a3d', void: '#e05fd0' };
+
+  /** The twelve rifts of this round, three to a realm. */
+  function renderRealmMap(nextStage) {
+    const size = E.REALMS.length * 3, first = nextStage - ((nextStage - 1) % size), here = E.realmOf(nextStage).index;
+    dom.realmMap.innerHTML = P.hero(false, myLook()) + '<ol aria-label="Realms">' + E.REALMS.map((realm, r) => {
+      const rifts = [0, 1, 2].map((k) => first + r * 3 + k), done = rifts.filter((n) => n < nextStage).length;
+      return '<li class="' + (r === here ? 'is-here' : r > here ? 'is-far' : '') + '" style="--realm:' + REALM_COLORS[realm.id] + '" aria-label="' + realm.name + ': ' + done + ' of 3 rifts cleared">' +
+        realm.name.toUpperCase() + '<span>' + rifts.map((n) => '<i class="' + (n < nextStage ? 'is-done' : n === nextStage ? 'is-next' : '') + '"></i>').join('') + '</span></li>';
+    }).join('') + '</ol>';
   }
 
   /** Three perk cards, or nothing once one is picked. The way on stays shut until then. */
@@ -2281,6 +2448,7 @@
     locked = false;
     dom.enemyPortrait.classList.remove('is-defeated', 'is-hit', 'is-attacking');
     renderAll();
+    announceRealm();
     openTurn();
     playSfx('clear');
   }

@@ -50,6 +50,13 @@
   --bronze: #d98746;
   --silver: #c9d4e6;
   --lock-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 10' shape-rendering='crispEdges'%3E%3Cpath fill='%2306040f' d='M1 0h7v3h1v7H0V3h1z'/%3E%3Cpath fill='%23fff5df' d='M2 1h5v3H6V2H3v2H2zM1 4h7v5H1z'/%3E%3Cpath fill='%2306040f' d='M4 5h1v3H4z'/%3E%3C/svg%3E");
+  /* The scene. Each realm overrides these; runes and land keep their colours everywhere. */
+  --wall-hi: #221a46; --wall-lo: #140f2c;
+  --frame-hi: #211a49; --frame-lo: #120e2c; --frame-edge: #5a4a9a;
+  --tile-hi: #201a42; --tile-mid: #15102f; --tile-lo: #0e0b22; --tile-edge: #2b244e;
+  --glow-a: rgba(83, 49, 168, .32); --glow-b: rgba(255, 65, 101, .13); --glow-c: rgba(44, 169, 255, .12);
+  --ridge-back: #100b24; --ridge-front: #0a0719; --grid-line: rgba(125, 96, 255, .16);
+
   --you: #37d3c6;
   --foe: #ee5fa7;
 
@@ -108,21 +115,21 @@ button:focus-visible,
    Ambient backdrop
    -------------------------------------------------------------------------- */
 #star-canvas {
-  position: fixed; inset: 0; z-index: 0;
+  position: fixed; inset: 0; z-index: 1;
   width: 100%; height: 100%;
   pointer-events: none;
 }
 .bg-scene {
-  position: fixed; inset: 0; z-index: 1;
+  position: fixed; inset: 0; z-index: 0;
   overflow: hidden; pointer-events: none;
 }
 .bg-scene::before {
   content: '';
   position: absolute; inset: 0;
   background:
-    radial-gradient(ellipse 54% 45% at 50% 15%, rgba(83, 49, 168, .32), transparent 70%),
-    radial-gradient(ellipse 45% 55% at 90% 86%, rgba(255, 65, 101, .13), transparent 70%),
-    radial-gradient(ellipse 40% 45% at 4% 74%, rgba(44, 169, 255, .12), transparent 70%);
+    radial-gradient(ellipse 54% 45% at 50% 15%, var(--glow-a), transparent 70%),
+    radial-gradient(ellipse 45% 55% at 90% 86%, var(--glow-b), transparent 70%),
+    radial-gradient(ellipse 40% 45% at 4% 74%, var(--glow-c), transparent 70%);
 }
 .bg-moon {
   position: absolute; top: 92px; right: 6vw;
@@ -145,20 +152,20 @@ button:focus-visible,
 }
 .bg-mountains--back {
   height: 250px;
-  background: #100b24;
+  background: var(--ridge-back);
   clip-path: polygon(0 100%, 0 66%, 8% 52%, 15% 62%, 24% 36%, 33% 64%, 42% 48%, 53% 72%, 63% 44%, 72% 68%, 82% 46%, 91% 64%, 100% 50%, 100% 100%);
   opacity: .75;
 }
 .bg-mountains--front {
   height: 170px;
-  background: #0a0719;
+  background: var(--ridge-front);
   clip-path: polygon(0 100%, 0 72%, 7% 58%, 16% 74%, 26% 48%, 35% 78%, 46% 56%, 56% 82%, 66% 58%, 78% 80%, 89% 54%, 100% 76%, 100% 100%);
 }
 .bg-grid {
   position: absolute; left: -20%; right: -20%; bottom: -26vh; height: 58vh;
   background-image:
-    linear-gradient(rgba(125, 96, 255, .16) 2px, transparent 2px),
-    linear-gradient(90deg, rgba(125, 96, 255, .16) 2px, transparent 2px);
+    linear-gradient(var(--grid-line) 2px, transparent 2px),
+    linear-gradient(90deg, var(--grid-line) 2px, transparent 2px);
   background-size: 72px 44px;
   transform: perspective(280px) rotateX(57deg);
   transform-origin: bottom center;
@@ -172,6 +179,99 @@ button:focus-visible,
   background: repeating-linear-gradient(to bottom, rgba(3, 2, 10, 0) 0, rgba(3, 2, 10, 0) 2px, rgba(3, 2, 10, .22) 3px, rgba(3, 2, 10, 0) 4px);
   opacity: .28;
 }
+
+/* --------------------------------------------------------------------------
+   Realms
+   -------------------------------------------------------------------------- */
+body[data-realm="gloom"] {
+  --bg: #06120f; --edge: #2f5b4b; --edge-hi: #468a6c; --edge-soft: #20443a; --muted: #a9cdb9; --dim: #6f9a85;
+  --wall-hi: #173a31; --wall-lo: #0c201c; --frame-hi: #1d4a38; --frame-lo: #0d241d; --frame-edge: #5b9a5a;
+  --tile-hi: #1b3630; --tile-mid: #122520; --tile-lo: #0c1a17; --tile-edge: #264a40;
+  --glow-a: rgba(58, 148, 92, .36); --glow-b: rgba(207, 76, 189, .16); --glow-c: rgba(148, 245, 142, .12);
+  --ridge-back: #0e2a21; --ridge-front: #071813; --grid-line: rgba(92, 190, 120, .1);
+}
+body[data-realm="frost"] {
+  --bg: #06111f; --edge: #31608c; --edge-hi: #5596c8; --edge-soft: #234a70; --muted: #b3d3ec; --dim: #7ba3c4;
+  --wall-hi: #1a3c60; --wall-lo: #0d2138; --frame-hi: #24587f; --frame-lo: #0f2a46; --frame-edge: #8fd8f5;
+  --tile-hi: #1c3654; --tile-mid: #13263d; --tile-lo: #0d1b2e; --tile-edge: #2b517a;
+  --glow-a: rgba(90, 180, 240, .38); --glow-b: rgba(160, 235, 255, .16); --glow-c: rgba(120, 130, 255, .2);
+  --ridge-back: #2d5c86; --ridge-front: #16365a; --grid-line: rgba(150, 225, 255, .14);
+}
+body[data-realm="ember"] {
+  --bg: #170807; --edge: #77402c; --edge-hi: #b4633a; --edge-soft: #552c22; --muted: #e2bda9; --dim: #ad8069;
+  --wall-hi: #43201a; --wall-lo: #240f0e; --frame-hi: #5c2a1c; --frame-lo: #2b110e; --frame-edge: #e0803a;
+  --tile-hi: #38201d; --tile-mid: #271513; --tile-lo: #1b0e0d; --tile-edge: #55302a;
+  --glow-a: rgba(190, 62, 28, .34); --glow-b: rgba(255, 138, 48, .3); --glow-c: rgba(255, 80, 40, .24);
+  --ridge-back: #351410; --ridge-front: #1a0908; --grid-line: rgba(255, 130, 60, .2);
+}
+body[data-realm="void"] {
+  --bg: #050208; --edge: #5a2f80; --edge-hi: #9a4fd0; --edge-soft: #40215e; --muted: #d2b5ea; --dim: #9a76b8;
+  --wall-hi: #2a1040; --wall-lo: #12061f; --frame-hi: #3a1458; --frame-lo: #150626; --frame-edge: #e05fd0;
+  --tile-hi: #26123a; --tile-mid: #180a28; --tile-lo: #0f061b; --tile-edge: #3f2260;
+  --glow-a: rgba(190, 50, 200, .28); --glow-b: rgba(55, 232, 216, .18); --glow-c: rgba(120, 40, 220, .34);
+  --ridge-back: #2a1046; --ridge-front: #150727; --grid-line: rgba(224, 95, 208, .24);
+}
+
+/* What hangs from the top of the screen: nothing on the title. */
+.bg-canopy { position: absolute; left: 0; right: 0; top: 64px; height: 130px; display: none; }
+[data-realm] .bg-canopy { display: block; }
+
+/* Gloomwood: a leafy roof and rows of firs. */
+[data-realm="gloom"] .bg-moon { background: radial-gradient(circle at 40% 36%, #cfe9a8 0 12%, #9cc98a 13% 44%, #5f9a72 45% 100%); opacity: .3; }
+[data-realm="gloom"] .bg-moon::after { background: #7fb681; }
+[data-realm="gloom"] .bg-canopy { background: #0a2019; clip-path: polygon(0 0, 100% 0, 100% 62%, 96% 50%, 93% 78%, 88% 44%, 83% 58%, 79% 30%, 72% 42%, 66% 18%, 58% 30%, 50% 12%, 42% 28%, 34% 16%, 27% 40%, 21% 28%, 16% 60%, 11% 46%, 7% 84%, 3% 56%, 0 74%); }
+[data-realm="gloom"] .bg-mountains--back { height: 330px; clip-path: polygon(0 100%, 0 60%, 2% 48%, 1% 48%, 4% 30%, 7% 48%, 6% 48%, 9% 62%, 12% 40%, 11% 40%, 15% 12%, 19% 40%, 18% 40%, 21% 64%, 25% 46%, 28% 66%, 34% 54%, 42% 70%, 50% 60%, 58% 72%, 66% 52%, 72% 66%, 76% 44%, 79% 60%, 82% 36%, 81% 36%, 85% 8%, 89% 36%, 88% 36%, 91% 58%, 93% 42%, 92% 42%, 95% 24%, 98% 42%, 97% 42%, 100% 56%, 100% 100%); }
+[data-realm="gloom"] .bg-mountains--front { height: 220px; clip-path: polygon(0 100%, 0 30%, 3% 56%, 2% 56%, 5% 78%, 8% 50%, 7% 50%, 11% 18%, 15% 50%, 14% 50%, 18% 80%, 24% 66%, 32% 84%, 44% 76%, 56% 86%, 68% 74%, 76% 84%, 81% 54%, 80% 54%, 84% 22%, 88% 54%, 87% 54%, 90% 76%, 93% 50%, 96% 28%, 100% 60%, 100% 100%); }
+
+/* Frostdeep: icicles over sharp, snow-lit peaks. */
+[data-realm="frost"] .bg-moon { background: radial-gradient(circle at 40% 36%, #f2fdff 0 12%, #bfeaff 13% 44%, #7cc0ea 45% 100%); opacity: .42; }
+[data-realm="frost"] .bg-moon::after { background: #a6dcf7; }
+[data-realm="frost"] .bg-canopy { height: 170px; background: linear-gradient(180deg, #2a5c88, #a8ecff); opacity: .75; clip-path: polygon(0 0, 100% 0, 100% 40%, 98.5% 90%, 97% 24%, 95% 60%, 93.5% 18%, 91% 100%, 89% 16%, 86% 46%, 84% 10%, 80% 70%, 78% 8%, 70% 30%, 66% 6%, 58% 22%, 50% 5%, 42% 26%, 36% 6%, 28% 34%, 24% 8%, 20% 74%, 18% 12%, 15% 42%, 13% 14%, 10% 96%, 8% 18%, 5.5% 64%, 4% 22%, 1.5% 84%, 0 30%); }
+[data-realm="frost"] .bg-mountains--back { height: 310px; background: linear-gradient(180deg, #b8ecff 0%, var(--ridge-back) 34%); clip-path: polygon(0 100%, 0 46%, 5% 20%, 9% 44%, 12% 30%, 18% 70%, 26% 48%, 34% 74%, 44% 58%, 55% 78%, 66% 50%, 74% 70%, 82% 14%, 87% 42%, 91% 26%, 100% 62%, 100% 100%); }
+[data-realm="frost"] .bg-mountains--front { clip-path: polygon(0 100%, 0 40%, 3% 10%, 6% 52%, 9% 32%, 13% 78%, 22% 60%, 34% 84%, 48% 70%, 62% 86%, 76% 62%, 86% 80%, 90% 20%, 93% 56%, 96% 6%, 100% 48%, 100% 100%); }
+
+/* Emberforge: chimneys and a river of fire. */
+[data-realm="ember"] .bg-moon { background: radial-gradient(circle at 40% 36%, #ffe08a 0 12%, #ff9a3d 13% 44%, #c9421f 45% 100%); opacity: .36; }
+[data-realm="ember"] .bg-moon::after { background: #ff7a2f; }
+[data-realm="ember"] .bg-canopy { background: linear-gradient(180deg, #2a0f0c, transparent); opacity: .9; }
+[data-realm="ember"] .bg-mountains--back { height: 340px; clip-path: polygon(0 100%, 0 52%, 3% 52%, 3% 10%, 2% 10%, 2% 4%, 8% 4%, 8% 10%, 7% 10%, 7% 46%, 12% 46%, 12% 26%, 11% 26%, 11% 21%, 16% 21%, 16% 26%, 15% 26%, 15% 60%, 30% 60%, 38% 70%, 55% 66%, 70% 72%, 80% 56%, 85% 56%, 85% 30%, 84% 30%, 84% 25%, 89% 25%, 89% 30%, 88% 30%, 88% 48%, 92% 48%, 92% 8%, 91% 8%, 91% 2%, 98% 2%, 98% 8%, 97% 8%, 97% 54%, 100% 54%, 100% 100%); }
+[data-realm="ember"] .bg-mountains--front { background: linear-gradient(180deg, var(--ridge-front) 0 58%, #ff7a2f 60%, #ffd05a 64%, #c93a1a 70%, var(--ridge-front) 78%); clip-path: polygon(0 100%, 0 34%, 6% 34%, 6% 20%, 12% 20%, 12% 48%, 20% 48%, 24% 64%, 40% 58%, 56% 66%, 74% 58%, 80% 46%, 87% 46%, 87% 18%, 94% 18%, 94% 36%, 100% 36%, 100% 100%); }
+
+/* Void Gate: floating shards around a dead sun. */
+[data-realm="void"] .bg-moon { background: radial-gradient(circle at 50% 50%, #050208 0 52%, #e05fd0 53% 58%, #6a2a9a 59% 100%); opacity: .8; filter: drop-shadow(0 0 70px rgba(224, 95, 208, .6)); }
+[data-realm="void"] .bg-moon::after { display: none; }
+[data-realm="void"] .bg-canopy { top: 90px; height: 420px; background: linear-gradient(160deg, #6b35a0, #1d0a34); opacity: .6; clip-path: polygon(0 0, 2% 6%, 5% 4%, 7% 12%, 4% 30%, 2% 22%, 0 0, 9% 40%, 12% 36%, 14% 46%, 11% 62%, 9% 40%, 0 0, 3% 70%, 7% 66%, 8% 78%, 5% 96%, 3% 70%, 0 0, 88% 10%, 92% 4%, 95% 12%, 91% 34%, 88% 10%, 0 0, 94% 48%, 98% 42%, 100% 56%, 96% 74%, 94% 48%, 0 0, 86% 66%, 90% 62%, 91% 74%, 88% 90%, 86% 66%, 0 0); }
+[data-realm="void"] .bg-mountains--back { clip-path: polygon(0 100%, 0 40%, 4% 62%, 7% 18%, 10% 66%, 16% 50%, 22% 84%, 36% 72%, 50% 86%, 64% 72%, 78% 84%, 85% 46%, 89% 68%, 93% 10%, 96% 60%, 100% 34%, 100% 100%); }
+[data-realm="void"] .bg-grid { opacity: 1; }
+
+/* A boss below half health: the whole scene heats up. */
+body.is-roused .bg-scene { animation: rousedScene 1.6s steps(4, end) infinite alternate; }
+body.is-roused .board-frame { border-color: #ff5a5f; box-shadow: 0 0 0 2px #06040f, 0 6px 0 #03020b, 0 0 26px rgba(255, 70, 90, .5); }
+body.is-roused .enemy-sprite svg { filter: drop-shadow(0 0 12px #ff4165) drop-shadow(0 6px 0 rgba(2, 1, 8, .55)); }
+body.is-roused .portal-ring::before { animation-duration: 5s; }
+@keyframes rousedScene { from { filter: none; } to { filter: saturate(1.7) brightness(1.35); } }
+
+/* Camp: how far the run has come. */
+.realm-map { display: flex; align-items: center; gap: 10px; margin: 10px 0 12px; padding: 8px 10px; background: #0d0a21; border: 2px solid var(--edge); }
+.realm-map > svg { flex: none; width: 38px; height: 46px; }
+.realm-map ol { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.realm-map li { padding: 5px 2px 6px; border-bottom: 3px solid var(--realm); text-align: center; color: var(--dim); font-family: var(--font-display); font-size: 6px; line-height: 1.6; }
+.realm-map li.is-far { opacity: .5; }
+.realm-map li.is-here { color: #fff; background: rgba(255, 255, 255, .07); }
+.realm-map li > span { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 4px; height: 11px; }
+.realm-map i { width: 7px; height: 7px; border: 1px solid var(--realm); }
+.realm-map i:last-child { width: 10px; height: 10px; }
+.realm-map i.is-done { background: var(--realm); }
+.realm-map i.is-next { border-color: #fff; box-shadow: 0 0 0 2px var(--yellow); }
+
+/* Attack shapes. Their paths are animated from game.js. */
+.shot { position: fixed; z-index: 1; left: 0; top: 0; pointer-events: none; will-change: transform; }
+.shot--fire { width: 26px; height: 26px; margin: -13px; background: #fff0cf; box-shadow: 0 0 0 5px #ffd05a, 0 0 0 10px #ff7a2f, 0 0 0 14px rgba(255, 65, 101, .75), 0 0 34px 16px rgba(255, 90, 50, .6); clip-path: none; border-radius: 4px; }
+.shot--ice { width: 40px; height: 12px; margin: -6px -20px; background: linear-gradient(90deg, #2ca9ff, #e6fbff 60%, #fff); clip-path: polygon(0 50%, 30% 0, 100% 50%, 30% 100%); filter: drop-shadow(0 0 6px #8ce5ff); }
+.shot--hammer { width: 84px; height: 84px; margin: -42px; filter: drop-shadow(0 0 10px #ffb765); }
+.shot--hammer svg { width: 100%; height: 100%; }
+.bolt { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; filter: drop-shadow(0 0 8px #ffd348); }
+.bolt polyline { fill: none; stroke-linejoin: miter; }
 
 /* --------------------------------------------------------------------------
    Shared pixel furniture
@@ -190,7 +290,7 @@ button:focus-visible,
 .panel {
   position: relative;
   background:
-    linear-gradient(180deg, rgba(34, 26, 70, .98) 0%, rgba(20, 15, 44, .99) 100%);
+    linear-gradient(180deg, var(--wall-hi) 0%, var(--wall-lo) 100%);
   border: 2px solid var(--edge);
   filter: drop-shadow(5px 5px 0 rgba(2, 1, 8, .95));
   clip-path: polygon(0 8px, 8px 8px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 8px), 0 calc(100% - 8px));
@@ -472,7 +572,7 @@ button:focus-visible,
   height: var(--header-h);
   display: flex; align-items: center; gap: 16px;
   padding: 0 clamp(12px, 1.8vw, 26px);
-  background: linear-gradient(180deg, rgba(23, 18, 50, .98) 0%, rgba(12, 9, 30, .98) 100%);
+  background: linear-gradient(180deg, var(--wall-hi) 0%, var(--wall-lo) 100%);
   border-bottom: 2px solid var(--edge);
   box-shadow: 0 3px 0 #03020b, 0 8px 22px rgba(2, 1, 10, .5);
 }
@@ -640,6 +740,13 @@ body.is-tutorial .intent-row { visibility: hidden; }
 .enemy-portrait.is-hit .enemy-sprite { animation: enemyHit .3s steps(2, end) 1; }
 .enemy-portrait.is-attacking .enemy-sprite { animation: enemyLunge .46s steps(4, end) 1; }
 .enemy-portrait.is-attacking .portal-ring::before { animation-duration: .7s; }
+/* Each monster throws itself into an attack in its own way. */
+.enemy-portrait[data-move="swoop"].is-attacking .enemy-sprite { animation: enemySwoop .5s steps(6, end) 1; }
+.enemy-portrait[data-move="cast"].is-attacking .enemy-sprite { animation: enemyCast .5s steps(5, end) 1; }
+.enemy-portrait[data-move="slam"].is-attacking .enemy-sprite { animation: enemySlam .5s steps(6, end) 1; }
+@keyframes enemySwoop { 0% { transform: none; } 30% { transform: translate(14px, -22px) rotate(10deg); } 62% { transform: translate(-22px, 16px) rotate(-16deg) scale(1.14); } 100% { transform: none; } }
+@keyframes enemyCast { 0% { transform: none; filter: none; } 40% { transform: scale(1.2); filter: brightness(2) drop-shadow(0 0 16px var(--purple)); } 70% { transform: scale(.94); filter: brightness(1.3); } 100% { transform: none; filter: none; } }
+@keyframes enemySlam { 0% { transform: none; } 40% { transform: translateY(-24px) scale(.96, 1.08); } 62% { transform: translateY(8px) scale(1.18, .8); } 100% { transform: none; } }
 .enemy-portrait.is-defeated .enemy-sprite { animation: enemyDefeated .75s steps(5, end) 1 forwards; filter: saturate(.6); }
 .enemy-portrait.is-defeated .rune-spark { animation: none; opacity: 0; }
 body.shake-sm .app { animation: appShakeSm .24s steps(2, end) 1; }
@@ -786,7 +893,7 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 .turn-bar {
   min-height: 44px; padding: 6px 11px;
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  background: linear-gradient(180deg, #181335, #0e0b23);
+  background: linear-gradient(180deg, var(--wall-hi), var(--wall-lo));
   border: 2px solid var(--edge);
   box-shadow: 0 0 0 2px #070512, 4px 4px 0 #03020b;
   transition: border-color .18s, background .18s;
@@ -818,8 +925,8 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 .board-frame {
   position: relative;
   padding: 9px;
-  background: linear-gradient(180deg, #211a49 0%, #120e2c 100%);
-  border: 2px solid #5a4a9a;
+  background: linear-gradient(180deg, var(--frame-hi) 0%, var(--frame-lo) 100%);
+  border: 2px solid var(--frame-edge);
   box-shadow: 0 0 0 2px #06040f, 0 6px 0 #03020b;
 }
 .board-frame::before, .board-frame::after {
@@ -867,9 +974,9 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
   width: var(--cell); height: var(--cell);
   padding: 0; margin: 0;
   overflow: hidden;
-  border: 2px solid #2b244e;
+  border: 2px solid var(--tile-edge);
   border-radius: 0;
-  background: linear-gradient(155deg, #201a42 0%, #15102f 55%, #0e0b22 100%);
+  background: linear-gradient(155deg, var(--tile-hi) 0%, var(--tile-mid) 55%, var(--tile-lo) 100%);
   box-shadow: inset 0 0 0 2px #0a0717, inset 0 3px 0 rgba(255, 255, 255, .05), 0 3px 0 #04030b;
   cursor: pointer;
   touch-action: none;
@@ -1163,7 +1270,7 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
   width: min(760px, 100%);
   margin: auto;
   padding: 25px 27px 26px;
-  background: linear-gradient(180deg, #241c4b 0%, #17112f 100%);
+  background: linear-gradient(180deg, var(--wall-hi) 0%, var(--wall-lo) 100%);
   border: 2px solid #6a56ad;
   box-shadow: 0 0 0 3px #070513;
   filter: drop-shadow(8px 8px 0 rgba(2, 1, 8, .95));
@@ -1738,7 +1845,7 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .enemy-sprite, .turn-dot, .log-live i, .ribbon-dot,
+  .enemy-sprite, .enemy-portrait.is-attacking .enemy-sprite, body.is-roused .bg-scene, .turn-dot, .log-live i, .ribbon-dot,
   .portal-ring::before, .title-portal::before, .title-glow,
   .title-star, .rune-chip, .tile.is-hint, .title-screen::before,
   .tile.is-selected::after, .tile.is-selected .tile-art,

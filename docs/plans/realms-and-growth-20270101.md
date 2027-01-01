@@ -69,3 +69,9 @@ Checked by hand in the browser:
 - Redrawing the runes per realm: players would relearn seven runes on a 20-second clock.
 - Changing only the backdrop: barely visible on a phone.
 - Unlocks that last between runs: a larger build that needs its own balancing. Possible next step.
+
+## Deviations
+- **Monster skills charge by themselves, 2 a turn.** Simulated, a monster used its skill in about one fight in four, and Hexcap never did, which is a large part of why fights felt alike. Now most fights show it about once. The player still gets a turn to drain a full one.
+- **Boss boosts** went from 35% health and 25% attack to 25% and 18%, because there is a boss every third rift.
+- **Old tests changed with the monster order:** the loot test names the new skills, the boss test looks at rift 3, and the test that every monster uses its skill plays casual fights at each rift, because no run reliably reaches rift 12.
+- Monsters had an attack movement in the stylesheet that was never switched on. It is now, with three more.
