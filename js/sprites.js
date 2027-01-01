@@ -712,7 +712,8 @@
     {},
     { h: '#2f7d55', j: '#58b67d', d: '#1b4a3b', m: '#2c6a55', l: '#58a57c', s: '#d98746', S: '#8a4c20' },
     { h: '#3b6fb5', j: '#7fb5ee', d: '#27406f', m: '#8fa3c4', l: '#dbe8f8', s: '#eef5ff', S: '#8796b5', b: '#5b6784' },
-    { h: '#5a2f9e', j: '#a777ff', d: '#7a4a18', m: '#d79a35', l: '#ffe28a', s: '#fff0a8', S: '#d98a2c', c: '#ff5fc4', C: '#ffc1ee', b: '#a8651f' }
+    { h: '#5a2f9e', j: '#a777ff', d: '#7a4a18', m: '#d79a35', l: '#ffe28a', s: '#fff0a8', S: '#d98a2c', c: '#ff5fc4', C: '#ffc1ee', b: '#a8651f' },
+    { h: '#ffc93c', j: '#fff3b0', d: '#b8741a', m: '#ffe28a', l: '#ffffff', s: '#ffffff', S: '#ffd348', c: '#37e8d8', C: '#d5fffa', b: '#d98a2c' }
   ];
   function buildHero(hurt, look = 0) {
     const W = 18, H = 22;

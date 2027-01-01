@@ -28,6 +28,7 @@ function useBag(s, style, rng, log) {
 /**
  * Play one run with no retries and return how many rifts it cleared.
  * options.eruptAt: erupt as soon as this much land is held, and never before.
+ * options.beaten: the furthest rift beaten before, which decides what is unlocked. Without it, everything is.
  * options.from: start at this rift, trained for it. options.rifts: stop after clearing this many.
  * 'careful' plays the same way as the in-game hint; 'random' plays any legal swap.
  * 'casual' stands in for a real person on the clock: it spots four swaps at a
@@ -35,7 +36,7 @@ function useBag(s, style, rng, log) {
  */
 function simulateRun(seed, style, log, options) {
   const rng = E.makeRng(seed * 7919);
-  const s = E.createRunState(seed);
+  const s = E.createRunState(seed, options && options.beaten);
   const drain = (gen) => { for (const ev of gen) if (log) log(ev, s); };
   const play = (actor, choose) => {
     if (E.startTurn(s, actor).tripped && s[actor].hp > 0) { E.skipTurn(s, actor); if (log) log({ type: 'skip', actor }, s); return; }
@@ -47,7 +48,7 @@ function simulateRun(seed, style, log, options) {
       if (s.player.hp <= 0) return;
     }
     do {
-      if (actor === 'player') { useBag(s, style, rng, log); if (s.enemy.hp <= 0) return; }
+      if (actor === 'player') { useBag(s, style, rng, log); if (s.enemy.hp <= 0) return; E.freshRunes(s, rng); }
       move = choose();
       act(actor, move);
     } while (s.player.hp > 0 && s.enemy.hp > 0 && E.endSwap(s, actor));
@@ -66,7 +67,7 @@ function simulateRun(seed, style, log, options) {
     while (E.buyItem(s, 'potion'));
     while (E.buyUpgrade(s, s.player.atkRank <= s.player.hpRank ? 'atk' : 'hp').ok);
     E.offerPerks(s, rng);
-    E.choosePerk(s, s.perkOffer[0]);
+    if (s.perkOffer) E.choosePerk(s, s.perkOffer[0]);
     E.advanceStage(s, rng);
   };
   const choosePlayer = () => {
@@ -97,13 +98,13 @@ module.exports = { simulateRun };
 if (require.main === module) {
   const RUNS = 60;
   for (const style of process.argv[2] ? [process.argv[2]] : ['careful', 'casual', 'random']) {
-    const cleared = [], lengths = {}, seen = { wave: 0, burst: 0, capture: 0, pass: 0, erupt: 0, skip: 0 };
+    const cleared = [], lengths = {}, seen = { wave: 0, capture: 0, pass: 0, erupt: 0, skip: 0 };
     for (let seed = 1; seed <= RUNS; seed++) {
       cleared.push(simulateRun(seed, style, (ev, s) => {
         if (ev.type === 'wave' && ev.wave === 1) seen.wave++;
         if (ev.type === 'skip') seen.skip++;
         if (ev.type === 'erupt' && ev.actor === 'player') seen.erupt++;
-        if (ev.type === 'burst' || ev.type === 'pass') seen[ev.type]++;
+        if (ev.type === 'pass') seen.pass++;
         if (ev.type === 'land' && ev.captured.length) seen.capture++;
         if (ev.type === 'cleared') (lengths[s.stage] = lengths[s.stage] || []).push(ev.turn);
       }));
@@ -112,6 +113,6 @@ if (require.main === module) {
     const mean = (list) => (list.reduce((a, b) => a + b, 0) / list.length).toFixed(1);
     console.log(style + ': wins rift 1 ' + (100 * cleared.filter((n) => n > 0).length / RUNS).toFixed(0) + '%, rifts cleared mean ' + mean(cleared) + ', median ' + cleared[RUNS / 2] + ', best ' + cleared[RUNS - 1] +
       ' | turns per win ' + Object.entries(lengths).map(([k, v]) => 'R' + k + ':' + mean(v)).join(' ') +
-      ' | bursts ' + (100 * seen.burst / seen.wave).toFixed(0) + '% of turns, lost turns per fight ' + (seen.skip / (RUNS + Object.values(lengths).flat().length)).toFixed(2) + ', your eruptions per run ' + (seen.erupt / RUNS).toFixed(1) + ', captures ' + (100 * seen.capture / seen.wave).toFixed(0) + '%, no move ' + (100 * seen.pass / seen.wave).toFixed(1) + '%');
+      ' | lost turns per fight ' + (seen.skip / (RUNS + Object.values(lengths).flat().length)).toFixed(2) + ', your eruptions per run ' + (seen.erupt / RUNS).toFixed(1) + ', captures ' + (100 * seen.capture / seen.wave).toFixed(0) + '%, no move ' + (100 * seen.pass / seen.wave).toFixed(1) + '%');
   }
 }

@@ -238,23 +238,36 @@ test('a new player with nothing unlocked wins each of rifts 1 to 3 at least 90% 
 });
 
 test('no win takes more than 20 turns, and under 1% of turns have no legal swap', () => {
-  const turns = [], start = E.startTurn; let none = 0, all = 0;
-  E.startTurn = (s, actor) => {
-    const out = start(s, actor);
-    if (actor === 'player' && !out.tripped && s.player.hp > 0) { all++; if (!E.legalMoves(s, 'player').length) none++; }
+  const turns = [], deal = E.freshRunes; let none = 0, all = 0, dealt = 0;
+  E.freshRunes = (s, rng) => {
+    const out = deal(s, rng);
+    all++; if (out) dealt++; if (!E.legalMoves(s, 'player').length) none++;
     return out;
   };
   try { for (let seed = 1; seed <= 40; seed++) simulateRun(seed, 'casual', (ev) => { if (ev.type === 'cleared') turns.push(ev.turn); }, { rifts: 12 }); }
-  finally { E.startTurn = start; }
+  finally { E.freshRunes = deal; }
   turns.sort((a, b) => a - b);
-  console.log('    typical win ' + turns[turns.length >> 1] + ' turns, longest ' + turns[turns.length - 1] + ', no swap on ' + (100 * none / all).toFixed(2) + '% of turns');
+  console.log('    typical win ' + turns[turns.length >> 1] + ' turns, longest ' + turns[turns.length - 1] + ', no swap on ' + (100 * none / all).toFixed(2) + '% of turns, new runes on ' + (100 * dealt / all).toFixed(1) + '%');
   assert.ok(turns[turns.length - 1] <= 20); assert.ok(none / all < 0.01);
 });
 
+test('fresh runes keep the land and the special blocks, and only come when there is no swap', () => {
+  const s = fight([]), rng = E.makeRng(3);
+  s.land[3] = 1; s.specials[10] = 'bomb';
+  assert.equal(E.legalMoves(s, 'player').length, 0);
+  assert.equal(E.freshRunes(s, rng), true);
+  assert.ok(E.legalMoves(s, 'player').length); assert.equal(E.findClusters(s.board).length, 0);
+  assert.equal(s.land[3], 1); assert.equal(s.specials[10], 'bomb');
+  const before = JSON.stringify(s);
+  assert.equal(E.freshRunes(s, rng), false); assert.equal(JSON.stringify(s), before);
+  s.land.fill(2);
+  const shut = s.board.join();
+  assert.equal(E.freshRunes(s, rng), false); assert.equal(s.board.join(), shut);
+});
 test('careful play clears at least twice as many rifts as random play', () => {
-  const total = (style) => { let sum = 0; for (let seed = 1; seed <= 16; seed++) sum += simulateRun(seed, style, null, { rifts: 20 }); return sum; };
+  const total = (style) => { let sum = 0; for (let seed = 1; seed <= 16; seed++) sum += simulateRun(seed, style, null, { rifts: 40 }); return sum; };
   const careful = total('careful'), random = total('random');
-  console.log('    careful ' + (careful / 16).toFixed(1) + ' rifts (stopped at 20), random ' + (random / 16).toFixed(1));
+  console.log('    careful ' + (careful / 16).toFixed(1) + ' rifts, random ' + (random / 16).toFixed(1));
   assert.ok(careful >= 2 * random);
 });
 

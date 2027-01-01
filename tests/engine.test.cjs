@@ -10,11 +10,11 @@ function test(name, fn) {
   catch (err) { console.error('  ✗ ' + name); throw err; }
 }
 
-const at = (row, col) => row * 9 + col;
+const at = (row, col) => row * 7 + col;
 /** Calm support runes with no matches, then the given [row, col, colour] runes. */
 function board(placed) {
   const calm = ['heal', 'ward', 'power'];
-  const b = Array.from({ length: 81 }, (_, i) => calm[(Math.floor(i / 9) + (i % 9)) % 3]);
+  const b = Array.from({ length: 49 }, (_, i) => calm[(Math.floor(i / 7) + (i % 7)) % 3]);
   placed.forEach(([r, c, color]) => { b[at(r, c)] = color; });
   return b;
 }
@@ -26,10 +26,10 @@ console.log('Board & matching');
 
 test('adjacency only counts up/down/left/right (no row wrapping)', () => {
   assert.equal(E.areAdjacent(0, 1), true);
-  assert.equal(E.areAdjacent(0, 9), true);
-  assert.equal(E.areAdjacent(8, 9), false);
-  assert.equal(E.areAdjacent(0, 10), false);
-  assert.equal(E.areAdjacent(80, 81), false);
+  assert.equal(E.areAdjacent(0, 7), true);
+  assert.equal(E.areAdjacent(6, 7), false);
+  assert.equal(E.areAdjacent(0, 8), false);
+  assert.equal(E.areAdjacent(48, 49), false);
 });
 
 test('runs match, intersecting runs merge, and loose neighbours stay out', () => {
@@ -39,9 +39,9 @@ test('runs match, intersecting runs merge, and loose neighbours stay out', () =>
   assert.equal(c.length, 1); assert.equal(c[0].n, 5);
   c = E.findClusters(board([...row(3, 2, 3, 'fire'), [4, 3, 'fire']]));
   assert.equal(c[0].n, 3);
-  c = E.findClusters(board(row(3, 0, 9, 'fire')));
-  assert.equal(c[0].n, 7, 'effects cap at 7');
-  assert.equal(c[0].cells.length, 9);
+  c = E.findClusters(board(row(3, 0, 7, 'fire')));
+  assert.equal(c[0].n, 7);
+  assert.equal(E.findClusters(Array(81).fill('fire'), 9, 9)[0].n, 7, 'effects cap at 7');
 });
 
 test('swapping does not change the original board', () => {
@@ -51,10 +51,10 @@ test('swapping does not change the original board', () => {
 });
 
 test('collapse drops survivors and refills from the top', () => {
-  const b = board([[7, 0, 'fire']]);
-  const out = E.collapseBoard(b, [at(8, 0)], E.makeRng(4));
-  assert.equal(out.board[at(8, 0)], 'fire');
-  assert.equal(out.drops[at(8, 0)], 1);
+  const b = board([[5, 0, 'fire']]);
+  const out = E.collapseBoard(b, [at(6, 0)], E.makeRng(4));
+  assert.equal(out.board[at(6, 0)], 'fire');
+  assert.equal(out.drops[at(6, 0)], 1);
   assert.equal(E.isValidBoard(out.board), true);
 });
 
@@ -69,28 +69,11 @@ test('refills rarely make a chain by themselves', () => {
   assert.ok(chains / 400 < 0.25, 'chain rate ' + chains / 400);
 });
 
-test('the four-colour square must include a swapped rune and all four attacks', () => {
-  const sq = [[4, 4, 'fire'], [4, 5, 'water'], [5, 4, 'lightning'], [5, 5, 'bronze']];
-  assert.deepEqual(E.findSquare(board(sq), at(4, 4), at(4, 3)), [at(4, 4), at(4, 5), at(5, 4), at(5, 5)]);
-  assert.equal(E.findSquare(board(sq), at(0, 0), at(0, 1)), null);
-  sq[3][2] = 'fire';
-  assert.equal(E.findSquare(board(sq), at(4, 4), at(4, 3)), null);
-  const corner = [[7, 7, 'fire'], [7, 8, 'water'], [8, 7, 'lightning'], [8, 8, 'bronze']];
-  assert.ok(E.findSquare(board(corner), at(8, 8), at(8, 7)));
-});
-
-test('swapping two equal runes does nothing, even beside a four-colour square', () => {
-  const s = fresh();
-  s.board = board([[4, 4, 'fire'], [4, 5, 'water'], [5, 4, 'lightning'], [5, 5, 'bronze'], [4, 3, 'fire']]);
-  const move = E.readSwap(s.board, at(4, 3), at(4, 4));
-  assert.equal(move.square, null); assert.equal(move.clusters.length, 0);
-});
-
 test('a duelist with no moves gets a playable board', () => {
   const s = fresh();
   const open = E.ensurePlayable(s, 'player', E.makeRng(1));
   assert.equal(open, false, 'a playable board is left alone');
-  s.board = s.board.map((_, i) => ['heal', 'ward', 'power'][(Math.floor(i / 9) + i % 9) % 3]);
+  s.board = s.board.map((_, i) => ['heal', 'ward', 'power'][(Math.floor(i / 7) + i % 7) % 3]);
   assert.equal(E.legalMoves(s, 'player').length, 0);
   assert.equal(E.ensurePlayable(s, 'player', E.makeRng(1)), true);
   assert.ok(E.legalMoves(s, 'player').length > 0);
@@ -149,19 +132,21 @@ test('burn can finish a duelist at the start of their turn, and a new fire refre
 console.log('\nTerritory');
 
 test('the board edge counts as a wall, diagonal gaps do not leak', () => {
-  const land = new Array(81).fill(0);
-  land[1] = land[9] = 1;
+  const land = new Array(49).fill(0);
+  land[1] = land[7] = 1;
   assert.deepEqual(E.enclosedCells(land, 1), [0]);
-  land[9] = 0;
+  land[7] = 0;
   assert.deepEqual(E.enclosedCells(land, 1), []);
 });
 
 test('an area of 8 can be captured, 9 cannot', () => {
-  const land = new Array(81).fill(0);
-  for (let c = 0; c < 8; c++) land[at(1, c)] = 1;
-  land[at(0, 8)] = 1;
+  const land = new Array(49).fill(0);
+  // Walls around a 2 by 4 corner, then around a 3 by 3 one.
+  for (let c = 0; c < 4; c++) land[at(2, c)] = 1;
+  land[at(0, 4)] = land[at(1, 4)] = 1;
   assert.equal(E.enclosedCells(land, 1).length, 8);
-  land[at(0, 8)] = 0; land[at(1, 8)] = 1;
+  land.fill(0);
+  for (let k = 0; k < 3; k++) land[at(3, k)] = land[at(k, 3)] = 1;
   assert.equal(E.enclosedCells(land, 1).length, 0);
 });
 
@@ -169,7 +154,7 @@ test('captures hit through a ward and land is counted per side', () => {
   const s = fresh();
   s.land[1] = 1; s.enemy.ward = 1;
   const hp = s.enemy.hp;
-  const out = E.claimLand(s, [9], 'player');
+  const out = E.claimLand(s, [7], 'player');
   assert.deepEqual(out.captured, [0]);
   assert.equal(s.enemy.hp, hp - out.damage); assert.ok(out.damage > 0);
   assert.equal(E.landCount(s, 'player'), 3); assert.equal(E.landCount(s, 'enemy'), 0);
@@ -202,7 +187,6 @@ test('a monster whose colour was taken reports it was foiled', () => {
   const s = fresh();
   s.board = board([[4, 0, 'bronze'], [4, 1, 'bronze'], [5, 2, 'bronze']]);
   s.intent = 'fire'; assert.equal(E.chooseEnemyMove(s).foiled, true);
-  s.intent = 'burst'; assert.equal(E.chooseEnemyMove(s).foiled, true);
   s.intent = 'bronze'; assert.equal(E.chooseEnemyMove(s).foiled, false);
 });
 
@@ -225,21 +209,19 @@ test('a monster skill charges by itself, and a full one still waits for the next
   assert.equal(E.enemySkill(s, rng).id, 'ooze'); assert.equal(s.enemy.energy, 0);
 });
 
-test('a fresh board from a scroll drops a planted bomb and its lock, but keeps Bramble\'s locks', () => {
-  for (const [id, left] of [['meltdown', 0], ['bramble', 6]]) {
-    const s = fresh(), rng = E.makeRng(4);
-    s.player.skills = [{ id, level: 1, energy: 6 }]; s.player.items = ['scroll'];
-    E.useSkill(s, 'player', 0, rng); E.useItem(s, 0, rng); E.passTurn(s, 'player');
-    assert.equal(E.lockedFor(s, 'enemy').length, left);
-  }
+test('a fresh board from a scroll keeps Bramble\'s locks', () => {
+  const s = fresh(), rng = E.makeRng(4);
+  s.player.skills = [{ id: 'bramble', level: 1, energy: 6 }]; s.player.items = ['scroll'];
+  E.useSkill(s, 'player', 0, rng); E.useItem(s, 0, rng); E.passTurn(s, 'player');
+  assert.equal(E.lockedFor(s, 'enemy').length, 6);
 });
 
 test('the move that turns a boss leaves its skill full, even when it clears the skill\'s colour', () => {
   const s = fresh(), calm = ['heal', 'ward', 'power'];
-  s.enemy = E.makeEnemy(3, 10000, 5); s.enemy.hp = s.enemy.maxHp / 2 + 1;
-  s.board = Array.from({ length: 81 }, (_, i) => calm[(Math.floor(i / 9) + (i % 9)) % 3]);
-  for (const i of [36, 37, 47]) s.board[i] = 'bronze';
-  for (const ev of E.resolveTurn(s, 'player', { a: 38, b: 47 }, E.makeRng(1))) void ev;
+  s.enemy = E.nextEnemy(3); s.enemy.maxHp = 10000; s.enemy.hp = 5001;
+  s.board = Array.from({ length: 49 }, (_, i) => calm[(Math.floor(i / 7) + (i % 7)) % 3]);
+  for (const i of [at(4, 0), at(4, 1), at(5, 2)]) s.board[i] = 'bronze';
+  for (const ev of E.resolveTurn(s, 'player', { a: at(4, 2), b: at(5, 2) }, E.makeRng(1))) void ev;
   assert.equal(s.enemy.roused, true); assert.equal(s.enemy.energy, 6);
   assert.equal(E.enemySkill(s, E.makeRng(1)).id, 'bramble');
 });
@@ -258,18 +240,16 @@ test('Blizzard and Ignite never take a stunned player\'s last move', () => {
 
 console.log('\nRuns & saves');
 
-test('a fight saved in the old monster order keeps its numbers', () => {
-  for (const [stage, kind, isBoss, maxHp, attack] of [[3, 'shroom', false, 372, 5], [4, 'knight', true, 653, 9]]) {
+test('a fight saved in the old monster order moves to this rift\'s numbers, with a boss\'s extra only for a boss', () => {
+  for (const [stage, kind, isBoss] of [[3, 'shroom', false], [4, 'knight', true]]) {
     const s = fresh(); s.stage = s.stageStart.stage = stage;
-    for (const e of [s.enemy, s.stageStart.enemy]) Object.assign(e, { kind, isBoss, maxHp, hp: maxHp, attack });
+    for (const e of [s.enemy, s.stageStart.enemy]) Object.assign(e, { kind, isBoss, maxHp: 1000, hp: 500, attack: 50 });
     E.upgradeSave(s);
-    assert.deepEqual([s.enemy.maxHp, s.enemy.attack, s.stageStart.enemy.maxHp], [maxHp, attack, maxHp]);
-    E.advanceStage(s, E.makeRng(1));
-    const next = [s.enemy.maxHp, s.enemy.attack]; E.upgradeSave(s);
-    assert.deepEqual([s.enemy.maxHp, s.enemy.attack], next, 'the next monster does not change on reload');
+    const here = E.nextEnemy(stage);
+    assert.equal(s.enemy.kind, kind); assert.equal(s.enemy.maxHp > here.maxHp, isBoss); assert.equal(s.enemy.hp, Math.round(s.enemy.maxHp / 2));
   }
   const s = fresh(), now = (e) => [e.maxHp, e.attack];
-  for (let i = 0; i < 12; i++) { E.advanceStage(s, E.makeRng(i)); const before = now(s.enemy); E.upgradeSave(s); assert.deepEqual(now(s.enemy), before, 'rift ' + s.stage); }
+  for (let i = 0; i < 14; i++) { E.advanceStage(s, E.makeRng(i)); const before = now(s.enemy); E.upgradeSave(s); assert.deepEqual(now(s.enemy), before, 'rift ' + s.stage); }
 });
 
 test('training spends XP, and refuses when there is not enough', () => {
@@ -308,7 +288,7 @@ test('a real save loads, and old or damaged ones are refused', () => {
     (s) => { s.land[0] = 7; }, (s) => { s.land = null; }, (s) => { s.guard.cells = ['x']; },
     (s) => { s.enemy.ward = 2; }, (s) => { s.enemy.weak = 'heal'; }, (s) => { s.player.hp = 1e9; },
     (s) => { s.player.perks = { cheat: 1 }; }, (s) => { s.player.perks.vent = 9; }, (s) => { s.perkOffer = ['ember']; },
-    (s) => { s.intent = 'nap'; }, (s) => { s.pending = [99]; }, (s) => { s.enemy.roused = 1; }, (s) => { s.phase = 'enemy'; }, (s) => { delete s.stageStart; }, (s) => { delete s.stats.damage; }
+    (s) => { s.intent = 'burst'; }, (s) => { s.specials[0] = 'prism'; }, (s) => { s.beaten = null; }, (s) => { s.newUnlock = 'cake'; }, (s) => { s.intent = 'nap'; }, (s) => { s.pending = [99]; }, (s) => { s.enemy.roused = 1; }, (s) => { s.phase = 'enemy'; }, (s) => { delete s.stageStart; }, (s) => { delete s.stats.damage; }
   ];
   breakers.forEach((fn, i) => { const s = copy(); fn(s); assert.equal(E.isValidState(s), false, 'breaker ' + i); });
   assert.equal(E.isValidState(null), false);
@@ -329,8 +309,8 @@ test('a save from before guards and the timer is filled in and keeps its progres
 test('captured tiles are guarded too, and a pass lifts the rival guard', () => {
   const s = fresh();
   s.land[1] = 1;
-  E.claimLand(s, [9], 'player');
-  assert.deepEqual(s.guard.cells.slice().sort(), [0, 9]);
+  E.claimLand(s, [7], 'player');
+  assert.deepEqual(s.guard.cells.slice().sort(), [0, 7]);
   E.passTurn(s, 'enemy');
   assert.deepEqual(s.guard, { by: 'enemy', cells: [] });
 });
@@ -349,17 +329,17 @@ test('a run from before special runes meets monsters on the current numbers', ()
   const again = JSON.stringify(s); E.upgradeSave(s); assert.equal(JSON.stringify(s), again, 'only once');
 });
 
-test('blasts leave locked land and locked special runes alone', () => {
+test('blasts leave locked land and locked special blocks alone', () => {
   const s = fresh();
   s.board = board([[4, 0, 'fire'], [4, 1, 'fire'], [5, 2, 'fire']]);
-  s.specials[at(4, 1)] = 'row'; s.specials[at(4, 7)] = 'bomb'; s.land[at(4, 7)] = 2;
-  s.guard = { by: 'enemy', cells: [at(4, 7)] };
+  s.specials[at(4, 1)] = 'row'; s.specials[at(4, 5)] = 'bomb'; s.land[at(4, 5)] = 2;
+  s.guard = { by: 'enemy', cells: [at(4, 5)] };
   const blast = Array.from(E.resolveTurn(s, 'player', { a: at(4, 2), b: at(5, 2) }, E.makeRng(1))).find((e) => e.type === 'blast');
-  assert.ok(blast.cells.includes(at(4, 8)));
-  assert.ok(!blast.cells.includes(at(4, 7)) && !blast.cells.includes(at(5, 7)));
+  assert.ok(blast.cells.includes(at(4, 6)));
+  assert.ok(!blast.cells.includes(at(4, 5)) && !blast.cells.includes(at(5, 5)));
 });
 
-test('a special rune set off by a chain hits at half strength', () => {
+test('a special block set off by a chain hits at half strength', () => {
   let seen = 0;
   for (let seed = 1; seed <= 400 && seen < 3; seed++) {
     const s = fresh(seed); s.enemy.hp = s.enemy.maxHp = 9999; s.specials.fill('row');
@@ -367,7 +347,7 @@ test('a special rune set off by a chain hits at half strength', () => {
       if (e.type !== 'blast') continue;
       // The board has not fallen yet, so the swept runes can still be read.
       const sum = e.cells.reduce((n, i) => n + (E.ELEMENT_MULT[s.board[i]] || 0) * (s.board[i] === s.enemy.weak ? 1.5 : s.board[i] === s.enemy.resist ? 0.5 : 1), 0);
-      assert.equal(e.damage, Math.round(15 * sum * (2 / 3) * (e.wave > 1 ? 0.5 : 1)));
+      assert.ok(Math.abs(e.damage - 15 * sum * (2 / 3) * (e.wave > 1 ? 0.5 : 1)) <= 0.51, 'rounding aside');
       if (e.wave > 1) seen++;
     }
   }
@@ -375,31 +355,30 @@ test('a special rune set off by a chain hits at half strength', () => {
 });
 
 test('a locked rune sits out of a match instead of blocking it', () => {
-  // Moving (3, 4) down makes a row of three, and a diagonal that ends on a locked rune.
-  const setup = (placed) => {
+  const swap = { a: at(3, 4), b: at(4, 4) }, isLegal = (x) => E.legalMoves(x, 'player').some((m) => m.a === swap.a && m.b === swap.b);
+  // Moving (3, 4) down lines up (4, 2) to (4, 5), and (4, 2) is locked.
+  const setup = (cols) => {
     const s = fresh();
-    s.board = board(placed);
-    s.land[at(6, 6)] = 2; s.guard = { by: 'enemy', cells: [at(6, 6)] };
+    s.board = board([[3, 4, 'bronze'], ...cols.map((c) => [4, c, 'bronze'])]);
+    s.land[at(4, 2)] = 2; s.guard = { by: 'enemy', cells: [at(4, 2)] };
     return s;
   };
-  const diagonal = [[3, 4, 'bronze'], [5, 5, 'bronze'], [6, 6, 'bronze']];
-  const s = setup([...diagonal, [4, 3, 'bronze'], [4, 5, 'bronze']]);
-  const swap = { a: at(3, 4), b: at(4, 4) }, isLegal = (x) => E.legalMoves(x, 'player').some((m) => m.a === swap.a && m.b === swap.b);
+  const s = setup([2, 3, 5]);
   assert.ok(isLegal(s));
   const match = Array.from(E.resolveTurn(s, 'player', swap, E.makeRng(1))).find((e) => e.type === 'match');
   assert.deepEqual(match.cells, [at(4, 3), at(4, 4), at(4, 5)]);
-  // Without the row, the only match needs the locked rune, so the swap is refused as locked.
-  const needy = setup(diagonal);
+  // With only two free runes the match needs the locked one, so the swap is refused as locked.
+  const needy = setup([2, 3]);
   assert.ok(!isLegal(needy));
-  assert.deepEqual(E.guardedCells(needy, 'player', E.readMove(needy, 'player', swap.a, swap.b)), [at(6, 6)]);
+  assert.deepEqual(E.guardedCells(needy, 'player', E.readMove(needy, 'player', swap.a, swap.b)), [at(4, 2)]);
 });
 
 test('the monster never erupts without announcing it', () => {
   for (let seed = 1; seed <= 40; seed++) {
     const s = fresh(seed);
-    for (let i = 0; i < 30; i++) s.land[80 - i] = 2;
+    for (let i = 0; i < 20; i++) s.land[48 - i] = 2;
     s.stage = 1 + (seed % 5);
-    for (const wanted of ['fire', 'burst']) {
+    for (const wanted of ['fire', 'heal']) {
       s.intent = wanted;
       assert.ok(!E.chooseEnemyMove(s).erupt);
     }

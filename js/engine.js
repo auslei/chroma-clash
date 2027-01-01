@@ -6,8 +6,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const COLS = 9;
-  const ROWS = 9;
+  const COLS = 7;
+  const ROWS = 7;
   const SIZE = COLS * ROWS;
 
   const ATTACK_COLORS = ['fire', 'water', 'lightning', 'bronze'];
@@ -17,11 +17,11 @@
   const SCALES = [3, 4, 5, 6, 7];
 
   const COLOR_META = {
-    fire: { label: 'Fire', name: 'Ember Fang', action: 'Burns', desc: 'May burn: damage at the start of the target\'s next three turns.' },
+    fire: { label: 'Fire', name: 'Ember Fang', action: 'Burns', plain: 'Hits your rival.', desc: 'May burn: damage at the start of the target\'s next three turns.' },
     // The key stays 'water' so saved boards keep loading.
-    water: { label: 'Ice', name: 'Frost Lash', action: 'Chills', desc: 'Frosts the target, so the next lightning does double damage. May chill: half the time for you, missed moves for the monster.' },
-    lightning: { label: 'Lightning', name: 'Storm Bolt', action: 'Stuns', desc: 'Double damage if the target is frosted. May stun: no attack runes next turn.' },
-    bronze: { label: 'Bronze', name: 'Iron Fist', action: 'Trips', desc: 'The heaviest hit. Destroys a ward and ignores it. May trip: the target loses its next turn.' },
+    water: { label: 'Ice', name: 'Frost Lash', action: 'Chills', plain: 'Hits your rival.', desc: 'Frosts the target, so the next lightning does double damage. May chill: half the time for you, missed moves for the monster.' },
+    lightning: { label: 'Lightning', name: 'Storm Bolt', action: 'Stuns', plain: 'A harder hit.', desc: 'Double damage if the target is frosted. May stun: no attack runes next turn.' },
+    bronze: { label: 'Bronze', name: 'Iron Fist', action: 'Trips', plain: 'The heaviest hit. Destroys a ward and ignores it.', desc: 'The heaviest hit. Destroys a ward and ignores it. May trip: the target loses its next turn.' },
     ward: { label: 'Ward', name: 'Silver Ward', action: 'Blocks', desc: 'Blocks part of the next attack, then is spent. Only the strongest is kept.' },
     power: { label: 'Power', name: 'Star Power', action: 'Boosts', desc: 'Boosts your next attack. Only the strongest is kept.' },
     heal: { label: 'Heal', name: 'Verdant Sigil', action: 'Heals', desc: 'Restores part of your max HP.' }
@@ -39,18 +39,18 @@
   const TRIP_ODDS = 0.5; // losing a whole turn is the strongest effect, so it is rarer
   const CHILLED_MOVES = 4; // how many moves a chilled monster notices
   const SOAK_MULT = 2;
-  const BURST_MULT = 3;
   const CHAIN_MULT = 0.5;
   const WEAK_MULT = 1.5;
   const RESIST_MULT = 0.5;
   const LAND_BONUS = 0.15;
   const CAPTURE_LIMIT = 8;
   const CAPTURE_DAMAGE = 0.2;
-  // Special runes, by how many runes the swap matched, and damage per extra tile they clear.
-  const SPECIAL_FOR = { 4: 'row', 5: 'bomb', 6: 'bomb', 7: 'bomb' };
+  // Special blocks. 4 in a line leaves a row or column block, 5 or more a bomb. Damage is per extra tile they clear.
+  const SPECIAL_KINDS = ['row', 'col', 'bomb'];
+  const MIN_SWAPS = 8; // legal swaps on a fresh board
   const SWEPT = 2;
-  const ERUPT_MIN = 10;
-  const ERUPT_FULL = 25; // land beyond this adds nothing
+  const ERUPT_MIN = 8;
+  const ERUPT_FULL = 20; // land beyond this adds nothing
   const ERUPT_BASE = 7;
   const ERUPT_PER_TILE = 0.75;
   const LAND_ID = { player: 1, enemy: 2 };
@@ -61,21 +61,37 @@
   const HP_STEP = 70;
   const BASE_SECONDS = 20;
   const SECONDS_STEP = 3;
-  const ENEMY_HP = 220;
-  const ENEMY_ATTACK = 3;
+  const ENEMY_HP = 200;
+  const ENEMY_ATTACK = 5.5;
   const XP_BASE = 100;
   const XP_GROWTH = 1.4;
   const COST_BASE = 45;
   const COST_GROWTH = 1.3;
-  const ENEMY_GROWTH = 1.3;
-  // Boss boons sit on top of the normal rift growth.
-  const BOSS_HP_MULT = 1.25;
-  const BOSS_ATK_MULT = 1.18;
+  // A monster's health and attack at rift n are the first one's times 1 + a(n - 1) + b(n - 1)². Training
+  // grows in a line too, so the steps shrink and the game tightens slowly instead of hitting a wall.
+  const HP_CURVE = [0.25, 0.025];
+  const ATTACK_CURVE = [0.4, 0.055];
+  // A boss's extra counts for that fight only.
+  const BOSS_HP_MULT = 1.15;
+  const BOSS_ATK_MULT = 1.1;
   const BOSS_START_WARD = 0.3;
   const BOSS_START_POWER = 0.5;
-  // From this turn on both sides hit harder every turn, so that no fight drags on.
-  const SURGE_TURN = 7;
-  const SURGE_STEP = 0.25;
+  // What beating each rift for the first time unlocks. A later run keeps it.
+  const UNLOCKS = [
+    { rift: 1, id: 'lines', name: 'Row and Column Blocks', text: 'Match 4 in a line to leave a block. Match it again to clear its whole row or column.' },
+    { rift: 2, id: 'bomb', name: 'Bomb Block', text: 'Match 5 to leave a bomb. Match it again to clear the tiles around it.' },
+    { rift: 3, id: 'skills', name: 'Skills', text: 'Beat a monster to win its skill. Clear runes of its colour to fill it, then tap it to use it.' },
+    { rift: 4, id: 'shop', name: 'The Shop', text: 'Spend coins on potions and other items in camp. Tap one in a fight to use it.' },
+    { rift: 5, id: 'land', name: 'Land', text: 'Tiles you match become your land, locked to the monster for a turn. Hold ' + ERUPT_MIN + ' to erupt.' },
+    { rift: 6, id: 'perks', name: 'Perks', text: 'Pick one of three lasting boosts after every win.' },
+    { rift: 7, id: 'effects', name: 'Attack Effects', text: 'Fire can burn, ice chill, lightning stun and bronze trip. Bigger matches make it likelier.' }
+  ];
+  const ALL_UNLOCKED = UNLOCKS.length;
+  // The turn clock, the monster's plan and its weak and tough spots come with the second realm.
+  const NEEDED = UNLOCKS.reduce((out, u) => Object.assign(out, { [u.id]: u.rift }), { insight: 3 });
+  /** True once the rift that unlocks this has been beaten, in this run or an earlier one. */
+  const has = (state, id) => state.beaten >= NEEDED[id];
+  const MILESTONE = 12;
   // Each skill belongs to one kind of monster and charges on one colour. Beat the monster to win it.
   const SKILLS = {
     ooze: { name: 'Ooze', kind: 'slime', rune: 'heal', desc: 'Claims 6 random tiles as land.' },
@@ -86,7 +102,7 @@
     harden: { name: 'Harden', kind: 'crab', rune: 'ward', desc: 'Raises a 40% ward.' },
     blizzard: { name: 'Blizzard', kind: 'wyrm', rune: 'water', desc: 'Turns 6 random runes into ice and frosts the other side.' },
     quake: { name: 'Quake', kind: 'golem', rune: 'bronze', desc: 'Breaks up to 6 tiles of the other side\'s land.' },
-    meltdown: { name: 'Meltdown', kind: 'titan', rune: 'fire', desc: 'Plants a bomb rune. The other side cannot use it for a turn.' },
+    meltdown: { name: 'Meltdown', kind: 'titan', rune: 'fire', desc: 'Sets the other side burning for 3 turns.' },
     siphon: { name: 'Siphon', kind: 'eye', rune: 'heal', desc: 'Hits for 1.5 times attack, straight through a ward, and heals as much.' },
     step: { name: 'Shadowstep', kind: 'shade', rune: 'lightning', desc: 'Takes up to 4 tiles of the other side\'s land.' },
     rush: { name: 'Knight\'s Charge', kind: 'knight', rune: 'ward', desc: 'Gives a second swap this turn.' }
@@ -101,6 +117,7 @@
   const HARDEN_WARD = 0.4;
   const BLIZZARD_RUNES = 6;
   const QUAKE_TILES = 6;
+  const MELTDOWN_BURN = 0.6;
   const SIPHON_MULT = 1.5;
   const STEP_TILES = 4;
   const ITEMS = {
@@ -117,8 +134,8 @@
   const PERKS = {
     ember: { name: 'Long Embers', rune: 'fire', desc: (r) => 'Your burns last ' + (BURN_TURNS + r) + ' turns.' },
     hex: { name: 'Cruel Runes', rune: 'water', max: 5, desc: (r) => 'Chill and stun are ' + r * 10 + '% likelier, trip ' + r * 5 + '%.' },
-    vent: { name: 'Thin Crust', rune: 'bronze', max: 2, desc: (r) => 'Erupt from ' + (ERUPT_MIN - 2 * r) + ' land.' },
-    blast: { name: 'Blast Core', rune: 'lightning', desc: (r) => 'Runes cleared by your special runes work ' + r * 50 + '% better.' },
+    vent: { name: 'Thin Crust', rune: 'bronze', max: 2, desc: (r) => 'Erupt from ' + (ERUPT_MIN - r) + ' land.' },
+    blast: { name: 'Blast Core', rune: 'lightning', desc: (r) => 'Runes cleared by your special blocks work ' + r * 50 + '% better.' },
     roots: { name: 'Home Ground', rune: 'power', desc: (r) => 'Each rune matched on your land adds ' + Math.round(landBonus(r) * 100) + '% to an attack.' },
     spring: { name: 'Wellspring', rune: 'heal', max: 5, desc: (r) => 'Heal ' + r * 3 + '% of your max HP each turn.' },
     guard: { name: 'First Guard', rune: 'ward', max: 3, desc: (r) => 'Start each fight with a ' + Math.round(startWard(r) * 100) + '% ward.' }
@@ -159,8 +176,8 @@
     const index = Math.floor((wholeStage(stage) - 1) / REALM_RIFTS) % REALMS.length;
     return Object.assign({ index }, REALMS[index]);
   }
-  /** The hero's look at a rift: one more for each realm boss beaten in the first round. */
-  const heroLook = (stage) => Math.min(REALMS.length - 1, Math.floor((wholeStage(stage) - 1) / REALM_RIFTS));
+  /** The hero's look at a rift: one more for each realm boss beaten in the first round, the last one gold. */
+  const heroLook = (stage) => Math.min(REALMS.length, Math.floor((wholeStage(stage) - 1) / REALM_RIFTS));
 
   const opponent = (actor) => (actor === 'enemy' ? 'player' : 'enemy');
 
@@ -191,11 +208,8 @@
     return (BASE_SECONDS + SECONDS_STEP * state.player.timeRank) * (state.player.chilled ? 0.5 : 1);
   }
 
-  /** How much harder both sides hit on this turn. */
-  const surge = (state) => 1 + SURGE_STEP * Math.max(0, state.turn - SURGE_TURN + 1);
-
   function attackOf(state, actor) {
-    return (actor === 'enemy' ? state.enemy.attack : attackForRank(state.player.atkRank)) * surge(state);
+    return actor === 'enemy' ? state.enemy.attack : attackForRank(state.player.atkRank);
   }
 
   function makeRng(seed) {
@@ -222,16 +236,15 @@
   }
 
   /**
-   * A match is a maximal horizontal or vertical run of 3+ same-coloured tiles,
-   * plus any extra runs the caller found (see swapShapes).
+   * A match is a maximal horizontal or vertical run of 3+ same-coloured tiles.
    * Runs sharing a tile merge into one cluster (an L, T or plus shape counts as
    * all of its unique tiles). A same-coloured tile that is not part of any run
    * is never pulled into a cluster just because it happens to sit next to one.
    */
-  function findClusters(board, cols, rows, extraRuns) {
+  function findClusters(board, cols, rows) {
     const c = cols || COLS;
     const r = rows || ROWS;
-    const runs = (extraRuns || []).slice();
+    const runs = [];
 
     // Horizontal runs.
     for (let y = 0; y < r; y++) {
@@ -335,53 +348,9 @@
     return pairs;
   }
 
-  /** The 2×2 holding one of each attack rune that includes cell a or b, if any. */
-  function findSquare(board, a, b) {
-    for (const cell of [a, b]) {
-      const row = rowOf(cell), col = colOf(cell);
-      for (let y = Math.max(0, row - 1); y <= Math.min(row, ROWS - 2); y++) {
-        for (let x = Math.max(0, col - 1); x <= Math.min(col, COLS - 2); x++) {
-          const i = y * COLS + x;
-          const cells = [i, i + 1, i + COLS, i + COLS + 1];
-          if (ATTACK_COLORS.every((color) => cells.some((c) => board[c] === color))) return cells;
-        }
-      }
-    }
-    return null;
-  }
-
-  /**
-   * Diagonals of 3+ and one-colour 2×2 squares through cell a or b. Only swaps
-   * make these: falling runes need a straight line, which keeps luck in check.
-   */
-  function swapShapes(board, a, b) {
-    const found = new Map();
-    for (const cell of [a, b]) {
-      const color = board[cell], row = rowOf(cell), col = colOf(cell);
-      const same = (y, x) => y >= 0 && y < ROWS && x >= 0 && x < COLS && board[y * COLS + x] === color;
-      const add = (cells) => found.set(cells.slice().sort((x, y) => x - y).join(), { color, cells });
-      for (const d of [1, -1]) {
-        const cells = [cell];
-        for (let k = 1; same(row + k, col + k * d); k++) cells.push(cell + k * (COLS + d));
-        for (let k = 1; same(row - k, col - k * d); k++) cells.push(cell - k * (COLS + d));
-        if (cells.length >= 3) add(cells);
-      }
-      for (const dy of [1, -1]) {
-        for (const dx of [1, -1]) {
-          if (same(row + dy, col) && same(row, col + dx) && same(row + dy, col + dx)) {
-            add([cell, cell + dx, cell + dy * COLS, cell + dy * COLS + dx]);
-          }
-        }
-      }
-    }
-    return Array.from(found.values());
-  }
-
   /** What a swap would set off, before any chains. Swapping two equal runes does nothing. */
   function readSwap(board, a, b) {
-    if (board[a] === board[b]) return { a, b, clusters: [], square: null };
-    const next = swapped(board, a, b);
-    return { a, b, clusters: findClusters(next, COLS, ROWS, swapShapes(next, a, b)), square: findSquare(next, a, b) };
+    return { a, b, clusters: board[a] === board[b] ? [] : findClusters(swapped(board, a, b)) };
   }
 
   /** The board with every rune locked to this duelist blanked out. */
@@ -397,7 +366,7 @@
   function readMove(state, actor, a, b, open = openBoard(state, actor)) {
     if (open !== state.board && open[a] && open[b]) {
       const move = readSwap(open, a, b);
-      if (move.clusters.length || move.square) return move;
+      if (move.clusters.length) return move;
     }
     return readSwap(state.board, a, b);
   }
@@ -406,24 +375,24 @@
   function guardedCells(state, actor, move) {
     const locked = lockedFor(state, actor);
     if (!locked.length) return [];
-    const used = [move.a, move.b].concat(move.clusters.flatMap((c) => c.cells), move.square || []);
+    const used = [move.a, move.b].concat(move.clusters.flatMap((c) => c.cells));
     return locked.filter((i) => used.includes(i));
   }
 
-  const usesAttack = (move) => !!move.square || move.clusters.some((c) => ATTACK_COLORS.includes(c.color));
+  const usesAttack = (move) => move.clusters.some((c) => ATTACK_COLORS.includes(c.color));
   /** A stunned duelist cannot use attack runes. */
   const stunBlocks = (state, actor, move) => state[actor].stunned && usesAttack(move);
 
   /** A match needs at least one tile outside the opponent's land. */
   const hasFoothold = (state, actor, move) =>
-    move.clusters.flatMap((c) => c.cells).concat(move.square || []).some((i) => state.land[i] !== LAND_ID[opponent(actor)]);
+    move.clusters.flatMap((c) => c.cells).some((i) => state.land[i] !== LAND_ID[opponent(actor)]);
 
   /** Swaps this duelist may play now. */
   function legalMoves(state, actor) {
     const out = [], open = openBoard(state, actor);
     for (const [a, b] of allSwaps(COLS, ROWS)) {
       const move = readMove(state, actor, a, b, open);
-      if ((move.clusters.length || move.square) && hasFoothold(state, actor, move) &&
+      if (move.clusters.length && hasFoothold(state, actor, move) &&
         !stunBlocks(state, actor, move) && !guardedCells(state, actor, move).length) out.push(move);
     }
     return out;
@@ -433,7 +402,7 @@
     return COLORS[Math.min(COLORS.length - 1, Math.floor(rng() * COLORS.length))];
   }
 
-  /** A settled board: no matches yet, and at least five swaps that make one. */
+  /** A settled board: no matches yet, and plenty of swaps that make one. */
   function makeBoard(rng) {
     const random = typeof rng === 'function' ? rng : makeRng(rng);
     for (;;) {
@@ -446,7 +415,7 @@
         board[i] = choices[Math.floor(random() * choices.length)];
       }
       const moves = allSwaps(COLS, ROWS).filter(([a, b]) => findClusters(swapped(board, a, b)).length);
-      if (moves.length >= 5) return board;
+      if (moves.length >= MIN_SWAPS) return board;
     }
   }
 
@@ -465,6 +434,18 @@
       recast++;
     }
     return recast > 0;
+  }
+
+  /** Deal new runes when the player has no legal swap. Land and special blocks stay. Returns true if it did. */
+  function freshRunes(state, rng) {
+    if (legalMoves(state, 'player').length) return false;
+    const { board, specials } = state;
+    ensurePlayable(state, 'player', rng);
+    state.specials = specials;
+    // Locks and land can leave no playable board at all. Then the turn passes.
+    if (!legalMoves(state, 'player').length) { state.board = board; return false; }
+    planIntent(state);
+    return true;
   }
 
   /**
@@ -549,21 +530,20 @@
       const row = rowOf(queue[k]), col = colOf(queue[k]);
       for (let i = 0; i < SIZE; i++) {
         const dy = Math.abs(rowOf(i) - row), dx = Math.abs(colOf(i) - col);
-        if (!hit.has(i) && (kind === 'row' ? dy === 0 : dy + dx <= 2)) { hit.add(i); queue.push(i); }
+        if (!hit.has(i) && (kind === 'row' ? dy === 0 : kind === 'col' ? dx === 0 : dy + dx <= 2)) { hit.add(i); queue.push(i); }
       }
     }
     return queue.slice(cells.length);
   }
 
-  /** Big matches made by a swap leave a special rune on a swapped tile. Returns those tiles. */
-  function leaveSpecials(state, move) {
+  /** Big matches made by the player's swap leave a special block on a swapped tile: a line follows the swap. Returns those tiles. */
+  function leaveSpecials(state, move, actor) {
     const made = [];
+    if (actor === 'enemy' || !has(state, 'lines')) return made;
     for (const cluster of move.clusters) {
-      const kind = SPECIAL_FOR[cluster.n];
-      if (!kind) continue;
       const cell = [move.a, move.b].find((i) => cluster.cells.includes(i));
-      if (cell === undefined) continue;
-      state.specials[cell] = kind;
+      if (cluster.n < 4 || cell === undefined) continue;
+      state.specials[cell] = cluster.n > 4 && has(state, 'bomb') ? 'bomb' : rowOf(move.a) === rowOf(move.b) ? 'row' : 'col';
       made.push(cell);
     }
     return made;
@@ -612,6 +592,7 @@
    * Tiles that change hands are guarded through the opponent's next turn.
    */
   function claimLand(state, cells, actor) {
+    if (!has(state, 'land')) return { actor, captured: [], damage: 0 };
     const owner = LAND_ID[actor];
     const taken = cells.filter((i) => state.land[i] !== owner);
     cells.forEach((i) => { state.land[i] = owner; });
@@ -647,8 +628,8 @@
     if (me.encore === 1) state.guard.held = held;
   }
 
-  const eruptMin = (state, actor) => ERUPT_MIN - 2 * perk(state, actor, 'vent');
-  const canErupt = (state, actor) => landCount(state, actor) >= eruptMin(state, actor);
+  const eruptMin = (state, actor) => ERUPT_MIN - perk(state, actor, 'vent');
+  const canErupt = (state, actor) => has(state, 'land') && landCount(state, actor) >= eruptMin(state, actor);
 
   /** Eruption damage before wards, for the land held now. */
   function eruptDamage(state, actor) {
@@ -706,7 +687,7 @@
     target.hp -= dealt;
     state.stats[side === 'enemy' ? 'damage' : 'damageTaken'] += dealt;
     // A boss turns, once a fight.
-    if (target.isBoss && !target.roused && target.hp > 0 && target.hp <= target.maxHp / 2) {
+    if (has(state, 'skills') && target.isBoss && !target.roused && target.hp > 0 && target.hp <= target.maxHp / 2) {
       target.roused = true;
       target.energy = SKILL_COST;
     }
@@ -719,7 +700,7 @@
     const landTiles = cells.filter((i) => state.land[i] === LAND_ID[actor]).length;
     const power = chain ? 0 : source.power;
     if (!chain) source.power = 0;
-    const affinity = color && target.weak === color ? 'weak' : (color && target.resist === color ? 'resist' : null);
+    const affinity = !has(state, 'insight') ? null : color && target.weak === color ? 'weak' : (color && target.resist === color ? 'resist' : null);
     const shocked = color === 'lightning' && target.soaked;
     if (shocked) target.soaked = false;
     const full = Math.round(raw * (chain ? CHAIN_MULT : 1) * (1 + landBonus(perk(state, actor, 'roots')) * landTiles) * (1 + power) *
@@ -773,8 +754,9 @@
       const raw = attackOf(state, actor) * ELEMENT_MULT[color] * SIZE_MULT[n];
       Object.assign(result, strike(state, actor, color, raw, cluster.cells, chain));
       const target = state[opponent(actor)];
-      if (color === 'water') target.soaked = true;
-      if (roll && !chain && result.damage > 0 && target.hp > 0 && roll() < effectChance(color, n, perk(state, actor, 'hex'))) {
+      const effects = has(state, 'effects');
+      if (effects && color === 'water') target.soaked = true;
+      if (effects && roll && !chain && result.damage > 0 && target.hp > 0 && roll() < effectChance(color, n, perk(state, actor, 'hex'))) {
         const effect = inflict(target, color, result.damage, BURN_TURNS + perk(state, actor, 'ember'));
         if (effect) result.effect = effect;
       }
@@ -790,12 +772,6 @@
       result.value = me[color];
     }
     return result;
-  }
-
-  function applyBurst(state, cells, actor) {
-    state.stats.supers += 1;
-    return Object.assign({ type: 'burst', actor },
-      strike(state, actor, null, attackOf(state, actor) * BURST_MULT, cells, false));
   }
 
   /** Burn ticks as a turn begins, ignoring wards, then Wellspring heals. A tripped duelist then has to skipTurn. */
@@ -830,29 +806,25 @@
   function* resolveTurn(state, actor, move, rng) {
     const foe = state[opponent(actor)], calm = !foe.roused;
     const first = readMove(state, actor, move.a, move.b);
-    let clusters = first.clusters, square = first.square;
+    let clusters = first.clusters;
     state.board = swapped(state.board, move.a, move.b);
     const locked = lockedFor(state, actor);
     state.specials = swapped(state.specials, move.a, move.b);
-    // A planted bomb's lock follows the bomb, not the tile.
-    const moved = (i) => (i === move.a ? move.b : i === move.b ? move.a : i);
-    let planted = state.pending.map(moved).filter((i) => state.specials[i]);
-    state.pending = state.pending.filter((i) => !planted.includes(moved(i)));
     beginMove(state, actor);
     if (state[actor].encore !== 2) state.recent[actor] = [];
     state.passes = 0;
     let made = [];
 
-    for (let wave = 1; (clusters.length || square) && wave <= 24; wave++) {
+    for (let wave = 1; clusters.length && wave <= 24; wave++) {
       const ordered = orderClusters(clusters);
-      const matched = Array.from(new Set(ordered.flatMap((c) => c.cells).concat(square || [])));
-      const blast = blastCells(state.specials, matched, locked), cells = matched.concat(blast);
+      const matched = Array.from(new Set(ordered.flatMap((c) => c.cells)));
+      // Special blocks are the player's: to the monster they are plain runes.
+      const blast = actor === 'player' ? blastCells(state.specials, matched, locked) : [], cells = matched.concat(blast);
       yield { type: 'wave', wave, cells: matched };
       for (const cluster of ordered) {
         if (foe.hp <= 0) break;
         yield { type: 'match', wave, cells: cluster.cells, result: applyCluster(state, cluster, actor, wave > 1, rng) };
       }
-      if (square && foe.hp > 0) yield { type: 'burst', wave, cells: square, result: applyBurst(state, square, actor) };
       if (blast.length && foe.hp > 0) {
         yield Object.assign({ type: 'blast', wave, actor, cells: blast }, blastHit(state, actor, blast.map((i) => state.board[i]), wave > 1));
       }
@@ -862,13 +834,12 @@
       if (calm && foe.roused) foe.energy = SKILL_COST;
       // Specials in the cleared tiles are used up before new ones are left behind.
       cells.forEach((i) => { state.specials[i] = null; });
-      if (wave === 1) made = leaveSpecials(state, first);
+      if (wave === 1) made = leaveSpecials(state, first, actor);
       const kinds = wave === 1 ? made.map((i) => state.specials[i]) : [];
       const cleared = wave === 1 ? cells.filter((i) => !made.includes(i)) : cells;
       const held = state.guard.held, heldSpecials = held ? held.filter((i) => state.specials[i]) : [];
       const fallen = settle(state, cleared, rng);
       made = fallen.follow(made);
-      planted = fallen.follow(planted.filter((i) => !cleared.includes(i)));
       // A lock on a special rune falls with it. Its old tile stays locked only as land just taken.
       if (held) {
         const taken = state.recent[opponent(actor)];
@@ -877,10 +848,9 @@
       yield { type: 'collapse', wave, cells: cleared, drops: fallen.drops, made: kinds };
       if (foe.hp <= 0) return;
       clusters = findClusters(state.board);
-      square = null;
     }
-    // A new special rune is off limits to the opponent for a turn, wherever it came to rest.
-    state.guard.cells.push(...made, ...planted);
+    // A new special block is off limits to the monster for a turn, wherever it came to rest.
+    state.guard.cells.push(...made);
   }
 
   /**
@@ -891,7 +861,7 @@
     const me = state[actor], foe = state[opponent(actor)];
     const each = SWEPT / 3 * (1 + 0.5 * perk(state, actor, 'blast')) * (chain ? CHAIN_MULT : 1);
     const count = (color) => colors.filter((c) => c === color).length;
-    const force = ATTACK_COLORS.reduce((sum, c) => sum + count(c) * ELEMENT_MULT[c] * (foe.weak === c ? WEAK_MULT : foe.resist === c ? RESIST_MULT : 1), 0);
+    const force = ATTACK_COLORS.reduce((sum, c) => sum + count(c) * ELEMENT_MULT[c] * (!has(state, 'insight') ? 1 : foe.weak === c ? WEAK_MULT : foe.resist === c ? RESIST_MULT : 1), 0);
     const result = { damage: force ? hurt(state, opponent(actor), Math.max(1, Math.round(attackOf(state, actor) * force * each))) : 0 };
     result.healed = Math.min(me.maxHp - me.hp, Math.round(me.maxHp * HEAL_SHARE * count('heal') * each));
     me.hp += result.healed;
@@ -921,6 +891,7 @@
 
   /** Cleared runes charge their owner's skills. The player's also take charge off the monster's. */
   function gainEnergy(state, actor, colors) {
+    if (!has(state, 'skills')) return;
     const count = (id) => colors.filter((c) => c === SKILLS[id].rune).length;
     const foe = state.enemy;
     if (actor === 'enemy') { foe.energy = Math.min(SKILL_COST, foe.energy + count(skillOf(foe))); return; }
@@ -931,10 +902,12 @@
   /** The rival's land, except what is locked. */
   const openLand = (state, actor) => state.land.flatMap((v, i) => (v === LAND_ID[opponent(actor)] && !lockedFor(state, actor).includes(i) ? [i] : []));
 
+  const LAND_SKILLS = ['ooze', 'quake', 'step'];
   /** Full, and there is something for it to do. */
   function canUseSkill(state, actor, slot) {
     const skill = readSkill(state, actor, slot), foe = state[opponent(actor)];
     if (!skill || skill.energy < skill.cost || (actor === 'player' && state.player.used.skill)) return false;
+    if (!has(state, 'land') && LAND_SKILLS.includes(skill.id)) return false;
     if (skill.id === 'drain') return foe.ward > 0 || foe.power > 0;
     if (skill.id === 'snap') return !foe.chilled;
     if (skill.id === 'harden') return state[actor].ward < HARDEN_WARD;
@@ -979,14 +952,12 @@
     else if (id === 'harden') me.ward = HARDEN_WARD;
     else if (id === 'blizzard') {
       paint('water', BLIZZARD_RUNES);
-      foe.soaked = true;
+      if (has(state, 'effects')) foe.soaked = true;
     } else if (id === 'quake' || id === 'step') {
       draw(openLand(state, actor), id === 'quake' ? QUAKE_TILES : STEP_TILES);
       cells.forEach((i) => { state.land[i] = id === 'quake' ? 0 : LAND_ID[actor]; });
     } else if (id === 'meltdown') {
-      draw(unlocked().filter((i) => !state.specials[i]), 1);
-      cells.forEach((i) => { state.specials[i] = 'bomb'; });
-      state.pending = cells.slice();
+      foe.burn = { damage: Math.max(1, Math.round(attackOf(state, actor) * MELTDOWN_BURN), foe.burn ? foe.burn.damage : 0), turns: BURN_TURNS + perk(state, actor, 'ember') };
     } else if (id === 'siphon') {
       amount = hurt(state, opponent(actor), Math.round(attackOf(state, actor) * SIPHON_MULT));
       const healed = Math.min(me.maxHp - me.hp, amount);
@@ -998,6 +969,7 @@
 
   /** Call once as the monster's turn begins. A full skill goes off; otherwise it charges, so there is always one turn to drain it. */
   function enemySkill(state, rng) {
+    if (!has(state, 'skills')) return null;
     const used = useSkill(state, 'enemy', 0, rng);
     if (!used) state.enemy.energy = Math.min(SKILL_COST, state.enemy.energy + ENEMY_CHARGE);
     return used;
@@ -1022,14 +994,13 @@
     const p = state.player, id = p.items[slot];
     let amount = 0;
     if (id === 'scroll') {
-      const { board, specials } = state, planted = state.pending.filter((i) => specials[i]);
+      const { board, specials } = state;
       recastBoard(state, rng);
       ensurePlayable(state, 'player', rng);
       if (!legalMoves(state, 'player').length) {
         Object.assign(state, { board, specials });
         return { type: 'item', id, amount, failed: true };
       }
-      state.pending = state.pending.filter((i) => !planted.includes(i));
       planIntent(state);
     }
     p.items.splice(slot, 1);
@@ -1047,7 +1018,7 @@
 
   function canBuyItem(state, id) {
     const p = purse(state);
-    return (state.phase === 'training' || state.phase === 'defeat') && Object.hasOwn(ITEMS, id) &&
+    return has(state, 'shop') && (state.phase === 'training' || state.phase === 'defeat') && Object.hasOwn(ITEMS, id) &&
       p.items.length < BAG_SIZE && p.coins >= ITEMS[id].cost;
   }
 
@@ -1059,12 +1030,15 @@
     return true;
   }
 
-  /** The coins and the skill a beaten monster leaves. skill.how: 'new', 'better', or 'offer' when both slots are taken. */
+  /** Record the win, then hand over the coins and, once unlocked, the skill. skill.how: 'new', 'better', or 'offer' when both slots are taken. */
   function collectLoot(state) {
     const p = state.player, id = skillOf(state.enemy), coins = coinsFor(state.enemy);
     const own = p.skills.find((skill) => skill.id === id);
     p.coins += coins;
     state.skillOffer = null;
+    state.newUnlock = state.beaten < state.stage ? (UNLOCKS.find((u) => u.rift === state.stage) || { id: null }).id : null;
+    state.beaten = Math.max(state.beaten, state.stage);
+    if (!has(state, 'skills')) return { coins, skill: null };
     if (own) own.level += 1;
     else if (p.skills.length < SKILL_SLOTS) p.skills.push({ id, level: 1, energy: 0 });
     else state.skillOffer = { id, level: 1, energy: 0 };
@@ -1113,16 +1087,23 @@
   // ---------------------------------------------------------------------------
   // Monsters
   // ---------------------------------------------------------------------------
-  function makeEnemy(stage, maxHp, attack) {
+  const curve = (stage, [a, b]) => 1 + a * (stage - 1) + b * (stage - 1) * (stage - 1);
+  /** Health and attack for a rift, by what stands there. */
+  const riftNumbers = (stage, isBoss) => ({
+    maxHp: Math.round(ENEMY_HP * curve(stage, HP_CURVE) * (isBoss ? BOSS_HP_MULT : 1)),
+    attack: Math.round(ENEMY_ATTACK * curve(stage, ATTACK_CURVE) * (isBoss ? BOSS_ATK_MULT : 1))
+  });
+
+  /** The monster waiting at a rift. */
+  function nextEnemy(stage) {
     const s = wholeStage(stage), round = Math.floor((s - 1) / ENEMY_TEMPLATES.length);
     const tpl = ENEMY_TEMPLATES[(s - 1) % ENEMY_TEMPLATES.length], prefixes = tpl.isBoss ? BOSS_PREFIXES : PREFIXES;
-    const hp = Math.max(1, Math.round((Number(maxHp) || ENEMY_HP) * (tpl.isBoss ? BOSS_HP_MULT : 1)));
-    const atk = Math.max(1, Math.round((Number(attack) || ENEMY_ATTACK) * (tpl.isBoss ? BOSS_ATK_MULT : 1)));
+    const { maxHp, attack } = riftNumbers(s, !!tpl.isBoss);
     return Object.assign({
       kind: tpl.kind,
       name: prefixes[Math.min(round, prefixes.length - 1)] + tpl.name,
       flavor: tpl.flavor, isBoss: !!tpl.isBoss, weak: tpl.weak, resist: tpl.resist,
-      maxHp: hp, hp, attack: atk, energy: 0
+      maxHp, hp: maxHp, attack, energy: 0
     }, freshConditions());
   }
 
@@ -1132,25 +1113,9 @@
     return { tier, name: AI_TIER_NAMES[tier] };
   }
 
-  /** A rift's monster health and attack: growth every rift, and each boss's boost carries on. */
-  function riftNumbers(stage, every = REALM_RIFTS, hpMult = BOSS_HP_MULT, atkMult = BOSS_ATK_MULT) {
-    const now = { maxHp: ENEMY_HP, attack: ENEMY_ATTACK };
-    for (let s = 1; s <= stage; s++) {
-      const grow = s > 1 ? ENEMY_GROWTH : 1, boss = s % every === 0;
-      now.maxHp = Math.round(Math.round(now.maxHp * grow) * (boss ? hpMult : 1));
-      now.attack = Math.round(Math.round(now.attack * grow) * (boss ? atkMult : 1));
-    }
-    return now;
-  }
-
-  function nextEnemy(stage) {
-    const now = riftNumbers(stage);
-    return Object.assign(makeEnemy(stage), now, { hp: now.maxHp });
-  }
-
   function cloneCombat(state) {
     return {
-      stage: state.stage, turn: state.turn,
+      stage: state.stage, turn: state.turn, beaten: state.beaten,
       player: Object.assign({}, state.player),
       enemy: Object.assign({}, state.enemy),
       board: state.board, specials: state.specials.slice(), land: state.land.slice(), guard: state.guard, pending: [],
@@ -1187,15 +1152,14 @@
       sim.guard = { by: actor, cells: [] };
       sim.recent[actor] = [];
       for (const cluster of orderClusters(move.clusters)) applyCluster(sim, cluster, actor, false);
-      if (move.square) applyBurst(sim, move.square, actor);
-      const matched = Array.from(new Set(move.clusters.flatMap((c) => c.cells).concat(move.square || [])));
-      const blast = blastCells(sim.specials, matched, locked), cells = matched.concat(blast);
+      const matched = Array.from(new Set(move.clusters.flatMap((c) => c.cells)));
+      const blast = actor === 'player' ? blastCells(sim.specials, matched, locked) : [], cells = matched.concat(blast);
       const board = swapped(state.board, move.a, move.b);
       if (blast.length) blastHit(sim, actor, blast.map((i) => board[i]), false);
       claimLand(sim, cells, actor);
-      charge = chargeWorth(state, actor, cells.map((i) => board[i])) * atk;
+      charge = !has(state, 'skills') ? 0 : chargeWorth(state, actor, cells.map((i) => board[i])) * atk;
       cells.forEach((i) => { sim.specials[i] = null; });
-      made = leaveSpecials(sim, move);
+      made = leaveSpecials(sim, move, actor);
       cleared = cells.filter((i) => !made.includes(i));
     }
 
@@ -1206,7 +1170,7 @@
     // What the effects are worth, times the odds of landing them.
     const worth = { burn: 0, chill: 0.3 * threat, stun: 0.6 * threat, trip: 1.1 * threat };
     const steady = before.foe.steady || before.foe.stunned || before.foe.tripped;
-    const effects = damage <= 0 || lethal ? 0 : move.clusters.reduce((sum, c) => {
+    const effects = damage <= 0 || lethal || !has(state, 'effects') ? 0 : move.clusters.reduce((sum, c) => {
       const effect = EFFECT_OF[c.color];
       if (!effect || (steady && (effect === 'stun' || effect === 'trip'))) return sum;
       const burn = before.foe.burn ? 0 : atk * ELEMENT_MULT.fire * SIZE_MULT[c.n] * BURN_SHARE * (BURN_TURNS + perk(state, actor, 'ember')) * 0.8;
@@ -1218,8 +1182,7 @@
       (me.power - before.me.power) * atk * 0.9 +
       (me.ward - before.me.ward) * threat * 0.9 +
       landGain * atk * LAND_WORTH +
-      made.reduce((sum, i) => sum + (sim.specials[i] === 'row' ? 0.5 : 0.9), 0) * atk -
-      (move.square ? atk * 0.8 : 0) +
+      made.reduce((sum, i) => sum + (sim.specials[i] === 'bomb' ? 0.9 : 0.5), 0) * atk +
       (lethal ? 100000 : 0);
     return { score, lethal, damage, healed, charge, after: sim, cleared, made };
   }
@@ -1237,11 +1200,11 @@
     return evaluation.score - Math.max(0, ...replies) * 0.6;
   }
 
-  const ERUPTION = { erupt: true, clusters: [], square: null };
+  const ERUPTION = { erupt: true, clusters: [] };
   /** Everything a duelist could do with this turn. */
   const actionsFor = (state, actor) => (canErupt(state, actor) ? [ERUPTION] : []).concat(legalMoves(state, actor));
 
-  const intentOf = (move) => (move.erupt ? 'erupt' : move.square ? 'burst' : move.clusters.slice().sort((a, b) => b.cells.length - a.cells.length)[0].color);
+  const intentOf = (move) => (move.erupt ? 'erupt' : move.clusters.slice().sort((a, b) => b.cells.length - a.cells.length)[0].color);
 
   /** The few moves a chilled monster notices: a fixed sample, so it cannot change its mind. */
   function glimpse(moves, state) {
@@ -1258,7 +1221,7 @@
     let moves = swapsOnly ? legalMoves(state, actor) : actionsFor(state, actor);
     if (actor === 'enemy' && state.enemy.chilled) moves = glimpse(moves, state);
     if (wanted) {
-      const kept = moves.filter((m) => (wanted === 'erupt' ? m.erupt : wanted === 'burst' ? m.square : m.clusters.some((c) => c.color === wanted)));
+      const kept = moves.filter((m) => (wanted === 'erupt' ? m.erupt : m.clusters.some((c) => c.color === wanted)));
       if (kept.length) moves = kept;
     }
     let best = null, bestValue = -Infinity;
@@ -1274,7 +1237,7 @@
 
   const enemyTier = (state) => aiTierForStage(state.stage, state.enemy.isBoss).tier;
 
-  /** The monster commits to a colour, a burst or an eruption before the player moves. */
+  /** The monster commits to a colour or an eruption before the player moves. */
   function planIntent(state) {
     const move = chooseMove(state, 'enemy', enemyTier(state));
     // A full Ignite or Blizzard is about to lay out runes to play with.
@@ -1287,8 +1250,7 @@
   function chooseEnemyMove(state) {
     // An eruption is always announced first, so it is never a surprise fallback: with no swap left, the monster passes.
     const move = chooseMove(state, 'enemy', enemyTier(state), state.intent, state.intent !== 'erupt');
-    if (move) move.foiled = !!state.intent && !(state.intent === 'erupt' ? move.erupt : state.intent === 'burst' ? move.square
-      : move.clusters.some((c) => c.color === state.intent));
+    if (move) move.foiled = !!state.intent && !(state.intent === 'erupt' ? move.erupt : move.clusters.some((c) => c.color === state.intent));
     return move;
   }
 
@@ -1297,7 +1259,7 @@
   // ---------------------------------------------------------------------------
   // Runs and saves
   // ---------------------------------------------------------------------------
-  const STAT_KEYS = ['matches', 'supers', 'damage', 'damageTaken', 'healed', 'blocked', 'defeats'];
+  const STAT_KEYS = ['matches', 'damage', 'damageTaken', 'healed', 'blocked', 'defeats'];
   function freshStats() {
     return STAT_KEYS.reduce((out, key) => { out[key] = 0; return out; }, {});
   }
@@ -1325,24 +1287,33 @@
     state.stageStart = makeStageCheckpoint(state);
   }
 
-  function createRunState(seed) {
+  /** beaten: the furthest rift this player has ever beaten, which decides what is unlocked. */
+  function createRunState(seed, beaten = ALL_UNLOCKED) {
     const state = {
       version: 4,
       stage: 1,
-      player: { hp: BASE_HP, maxHp: BASE_HP, atkRank: 0, hpRank: 0, timeRank: 0, xp: 0, perks: {}, skills: [], items: ['potion'], coins: 0 },
+      beaten,
+      newUnlock: null,
+      gateSeen: false,
+      player: { hp: BASE_HP, maxHp: BASE_HP, atkRank: 0, hpRank: 0, timeRank: 0, xp: 0, perks: {}, skills: [], items: [], coins: 0 },
       perkOffer: null,
       skillOffer: null,
       mercy: 0,
-      enemy: makeEnemy(1, ENEMY_HP, ENEMY_ATTACK),
+      enemy: nextEnemy(1),
       logs: [],
       stats: freshStats()
     };
+    if (has(state, 'shop')) state.player.items.push('potion');
     beginStage(state, makeRng(seed));
     return state;
   }
 
+  /** In camp after the last realm's boss, until the player has seen the ending. */
+  const gateClosed = (state) => state.phase === 'training' && state.stage === MILESTONE && !state.gateSeen;
+
   function advanceStage(state, rng) {
     state.stage += 1;
+    state.newUnlock = null;
     state.skillOffer = null;
     state.enemy = nextEnemy(state.stage);
     beginStage(state, rng);
@@ -1356,17 +1327,20 @@
     beginStage(state, rng);
   }
 
-  /** Buy one training rank if the player can afford it. Mutates state.player. */
-  /** Put three different perks on offer, skipping any already at their limit. */
+  /** Put three different perks on offer, skipping any at their limit, and the ones about effects until those exist. */
   function offerPerks(state, rng) {
-    const pool = Object.keys(PERKS).filter((id) => (state.player.perks[id] || 0) < (PERKS[id].max || Infinity));
+    state.perkOffer = null;
+    if (!has(state, 'perks')) return;
+    const open = Object.keys(PERKS).filter((id) => (state.player.perks[id] || 0) < (PERKS[id].max || Infinity));
+    const useful = open.filter((id) => has(state, 'effects') || !['ember', 'hex'].includes(id));
+    const pool = useful.length >= 3 ? useful : open;
     state.perkOffer = [];
     while (state.perkOffer.length < 3) state.perkOffer.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
   }
 
   /** After a loss, a perk once per monster. Returns false if this one has given its perk. */
   function offerMercy(state, rng) {
-    if (state.mercy === state.stage) return false;
+    if (state.mercy === state.stage || !has(state, 'perks')) return false;
     offerPerks(state, rng);
     return true;
   }
@@ -1383,6 +1357,7 @@
     return true;
   }
 
+  /** Buy one training rank if the player can afford it. Mutates state.player. */
   function buyUpgrade(state, type) {
     const p = state.player;
     if (!['atk', 'hp', 'time'].includes(type)) return { ok: false, reason: 'unknown' };
@@ -1424,9 +1399,7 @@
 
   /** Put a saved monster on the current numbers for its rift, keeping its share of health. */
   function rebalanceEnemy(enemy, stage) {
-    // A monster that no longer belongs to this rift is from the first release's order: a boss every fourth rift, with bigger boosts.
-    const old = ENEMY_TEMPLATES[(stage - 1) % ENEMY_TEMPLATES.length].kind !== enemy.kind;
-    const now = old ? riftNumbers(stage, 4, 1.35, 1.25) : riftNumbers(stage);
+    const now = riftNumbers(stage, !!enemy.isBoss);
     const share = enemy.hp / enemy.maxHp;
     if (enemy.maxHp === now.maxHp && enemy.attack === now.attack) return;
     enemy.maxHp = now.maxHp;
@@ -1439,9 +1412,25 @@
 
   const TURN_EFFECTS = ['chilled', 'stunned', 'tripped', 'steady'];
 
+  /** The board used to be 9 by 9. Deal a new one and start the land again; everything else is kept. */
+  function moveToSmallBoard(s) {
+    s.land = new Array(SIZE).fill(0);
+    s.guard = { by: 'player', cells: [] };
+    s.pending = [];
+    s.recent = { player: [], enemy: [] };
+    s.intent = null;
+    const rng = makeRng(s.stage * 97 + s.turn);
+    recastBoard(s, rng);
+    ensurePlayable(s, 'player', rng);
+    planIntent(s);
+  }
+
   /** Fill in what runs saved by earlier versions are missing. */
   function upgradeSave(s) {
     if (!s || s.version !== 4 || !s.player || !s.stageStart || !s.stageStart.player) return s;
+    if (s.beaten === undefined) s.beaten = s.phase === 'training' ? s.stage : s.stage - 1;
+    if (s.newUnlock === undefined) s.newUnlock = null;
+    if (s.gateSeen === undefined) s.gateSeen = false;
     if (s.guard === undefined) s.guard = { by: 'player', cells: [] };
     if (s.pending === undefined) s.pending = [];
     if (s.passes === undefined) s.passes = 0;
@@ -1475,6 +1464,7 @@
       if (d && d.roused === undefined) d.roused = false;
       if (d) TURN_EFFECTS.forEach((k) => { if (d[k] === undefined) d[k] = false; });
     }
+    if (Array.isArray(s.board) && s.board.length === 81) moveToSmallBoard(s);
     return s;
   }
 
@@ -1483,14 +1473,15 @@
     return !!s && typeof s === 'object' && s.version === 4 &&
       Number.isInteger(s.stage) && s.stage >= 1 && Number.isInteger(s.turn) && s.turn >= 1 &&
       ['idle', 'training', 'defeat'].includes(s.phase) &&
-      isValidBoard(s.board) &&
+      isValidBoard(s.board) && isCount(s.beaten) && typeof s.gateSeen === 'boolean' &&
+      (s.newUnlock === null || UNLOCKS.some((u) => u.id === s.newUnlock)) &&
       Array.isArray(s.land) && s.land.length === SIZE && s.land.every((v) => v === 0 || v === 1 || v === 2) &&
       !!s.guard && ['player', 'enemy'].includes(s.guard.by) && isCellList(s.guard.cells) && isCellList(s.guard.held || []) && isCellList(s.pending) &&
       !!s.recent && isCellList(s.recent.player) && isCellList(s.recent.enemy) &&
-      Array.isArray(s.specials) && s.specials.length === SIZE && s.specials.every((k) => k === null || k === 'row' || k === 'bomb') && isCount(s.passes) && isCount(s.mercy) &&
+      Array.isArray(s.specials) && s.specials.length === SIZE && s.specials.every((k) => k === null || SPECIAL_KINDS.includes(k)) && isCount(s.passes) && isCount(s.mercy) &&
       (s.perkOffer === null || (Array.isArray(s.perkOffer) && s.perkOffer.length === 3 && new Set(s.perkOffer).size === 3 && s.perkOffer.every((id) => Object.hasOwn(PERKS, id)))) &&
       (s.skillOffer === null || isSkill(s.skillOffer)) &&
-      (s.intent === null || s.intent === 'burst' || s.intent === 'erupt' || COLORS.includes(s.intent)) &&
+      (s.intent === null || s.intent === 'erupt' || COLORS.includes(s.intent)) &&
       isValidPlayer(s.player) && isValidEnemy(s.enemy) &&
       !!s.stats && STAT_KEYS.every((k) => isCount(s.stats[k])) && isCount(s.lastReward) && Array.isArray(s.logs) &&
       !!s.stageStart && Number.isInteger(s.stageStart.stage) && s.stageStart.stage >= 1 &&
@@ -1499,16 +1490,16 @@
 
   return {
     COLS, ROWS, SIZE, COLORS, ATTACK_COLORS, ORDER, SCALES, COLOR_META,
-    SIZE_MULT, ELEMENT_MULT, WARD_BLOCK, POWER_BONUS, HEAL_SHARE, BURST_MULT, LAND_BONUS, CAPTURE_LIMIT,
-    BOSS_HP_MULT, BOSS_ATK_MULT, BOSS_START_WARD, BOSS_START_POWER, ENEMY_GROWTH,
+    SIZE_MULT, ELEMENT_MULT, WARD_BLOCK, POWER_BONUS, HEAL_SHARE, LAND_BONUS, CAPTURE_LIMIT,
+    BOSS_HP_MULT, BOSS_ATK_MULT, BOSS_START_WARD, BOSS_START_POWER, UNLOCKS, has, gateClosed, MILESTONE,
     attackForRank, maxHpForRank, upgradeCost, rewardForStage, attackOf, turnSeconds, SECONDS_STEP,
-    makeRng, areAdjacent, findClusters, swapped, findSquare, readSwap, readMove, hasFoothold, PERKS, offerPerks, offerMercy, choosePerk, landBonus, guardedCells, legalMoves,
+    makeRng, areAdjacent, findClusters, swapped, readSwap, readMove, hasFoothold, PERKS, offerPerks, offerMercy, choosePerk, landBonus, guardedCells, legalMoves,
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, eruptMin, ERUPT_MIN, ERUPT_FULL, blastCells, lockedFor,
-    applyCluster, applyBurst, startTurn, skipTurn, stunBlocks, surge, SURGE_TURN,
+    applyCluster, freshRunes, startTurn, skipTurn, stunBlocks,
     SKILLS, SKILL_SLOTS, ENEMY_CHARGE, skillOf, coinsFor, skillCost, readSkill, canUseSkill, useSkill, enemySkill, endSwap,
     ITEMS, BAG_SIZE, FLASK_MULT, POTION_SHARE, canUseItem, useItem, purse, canBuyItem, buyItem, collectLoot, swapSkill, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,
-    REALMS, realmOf, heroLook, makeEnemy, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,
+    REALMS, realmOf, heroLook, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,
     createRunState, advanceStage, retryStage, buyUpgrade, upgradeSave, isValidBoard, isValidState
   };
 });
