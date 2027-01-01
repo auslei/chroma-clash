@@ -106,6 +106,7 @@ for (const [me, foe, owner] of BOTH) {
     play(s, me, SWAP);
     s.board = lineUp('fire');
     assert.equal(legal(s, me, SWAP), false);
+    s.guard.cells = [];
     assert.equal(legal(s, foe, SWAP), true, 'the other duelist is unaffected');
     s.board = lineUp('bronze');
     assert.equal(legal(s, me, SWAP), true);
@@ -172,6 +173,57 @@ for (const [me, foe, owner] of BOTH) {
     assert.equal(play(big, me, SWAP).find((e) => e.type === 'land').captured.length, 0);
   });
 }
+
+for (const [me, foe] of BOTH) {
+  test(me + ': newly taken land is off limits to the opponent for exactly one turn', () => {
+    const s = run(lineUp('fire'));
+    play(s, me, SWAP);
+    // Row 4, columns 0-2 is new land. The rival can neither match on it nor move its runes.
+    s.board = lineUp('bronze');
+    assert.equal(legal(s, foe, SWAP), false);
+    assert.equal(legal(s, me, SWAP), true, 'its owner may still use it');
+    s.board = board([[0, 5, 'water'], [0, 6, 'water'], [1, 7, 'water']]);
+    const elsewhere = [at(0, 7), at(1, 7)];
+    assert.equal(legal(s, foe, elsewhere), true, 'the rest of the board stays open');
+    play(s, foe, elsewhere);
+    s[foe].locked = []; s.board = lineUp('bronze');
+    assert.equal(legal(s, foe, SWAP), true, 'open again a turn later');
+  });
+
+  test(me + ': land you already owned is not guarded again', () => {
+    const s = run(lineUp('fire'));
+    [0, 1, 2].forEach((c) => { s.land[at(4, c)] = me === 'player' ? 1 : 2; });
+    play(s, me, SWAP);
+    s.board = lineUp('bronze');
+    assert.equal(legal(s, foe, SWAP), true);
+  });
+}
+
+test('a turn lasts 5 seconds and training makes it longer', () => {
+  const s = E.createRunState(1);
+  assert.equal(E.turnSeconds(s), 5);
+  s.player.xp = 1000;
+  assert.equal(E.buyUpgrade(s, 'time').ok, true);
+  assert.ok(E.turnSeconds(s) > 5);
+});
+
+test('two passes in a row hit both duelists and refresh the board; one does not', () => {
+  const s = run(lineUp('fire'));
+  s.player.locked = ['fire'];
+  assert.equal(E.passTurn(s, 'player'), false);
+  assert.deepEqual(s.player.locked, [], 'a passed turn uses up the lock');
+  assert.equal(E.passTurn(s, 'enemy'), true);
+  const before = s.board;
+  const hits = E.riftStorm(s, E.makeRng(2));
+  assert.equal(hits.length, 2);
+  assert.ok(s.player.hp < 5000 && s.enemy.hp < 5000);
+  assert.notDeepEqual(s.board, before);
+  assert.ok(E.legalMoves(s, 'player').length && E.legalMoves(s, 'enemy').length);
+
+  const t = run(lineUp('fire'));
+  E.passTurn(t, 'enemy'); play(t, 'player', SWAP);
+  assert.equal(E.passTurn(t, 'enemy'), false, 'a move in between resets the count');
+});
 
 test('the monster plays the colour it announced whenever it still can', () => {
   let kept = 0;
