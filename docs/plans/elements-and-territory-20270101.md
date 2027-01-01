@@ -21,6 +21,8 @@ Status: first half live. Step 1 of the second half (eruption, new shapes, specia
 - **Eruption.** With 10 or more tiles, spend the turn to blow up your land for damage that grows with every tile. You keep what you took on your last turn. Power is not spent; wards block it. The monster can do it too, and announces it first.
 - **Attack effects.** Each attack rune can leave its own effect. The chance depends on match size, so skill drives it: 15% for 3, 35% for 4, always for 5 or more. Trip has half those odds. Chains never cause effects, and nobody can be stunned or tripped two turns in a row.
   - Fire burns for 3 turns. Ice (the blue rune, `water` in the code) chills: the player gets half the time, and a monster notices only a few moves. Lightning stuns: no attack runes for a turn. Bronze trips: the turn is lost.
+- **Swept runes work** (playtest 4). Every rune that a row rune or bomb clears does its own job at double strength: attacks hit (straight through wards), heal heals, ward and power are gained. Half of that in a chain. They never burn, chill, stun or trip. Both duelists follow it; monsters were softened to match.
+- **Tile cards** (playtest 4). Resting the mouse on a rune shows what it does, beside the board so that it hides nothing, and outlines what a special rune would clear.
 - **Foothold** (added after playtest 3). A swap's match needs at least one tile outside the opponent's land. Both duelists follow it. Chains are exempt, because nobody chooses them. Simulated: it barely changes how far runs get.
 - **Perks.** Seven of them. Each win offers three different ones, free, on top of camp training. Repeats get stronger. Losing offers a perk too, once per monster, and it is kept for the retry.
 - **Low health** is 30% or less. Music and screen both change.
@@ -45,6 +47,7 @@ Second half, step 1b (approved 2027-01-01):
 
 Second half, step 2 (adjusted after the playtest):
 5. [x] Perks, the foothold rule and gentler monsters (approved 2027-01-01). Pick 1 of 3 after every win; repeats get stronger. XP still buys attack, health and time.
+5b. [ ] Swept runes do their jobs, and tile cards (approved 2027-01-01).
 6. [ ] Items: weapon, armour, charm. Bosses always drop one.
 7. [ ] One charged skill, filled by matches.
 8. [ ] Paths: normal fight, or a harder one with better loot.
@@ -91,6 +94,13 @@ Second half, step 2 (adjusted after the playtest):
 - [x] Careful play still clears at least 3× as many rifts as random play.
 - [x] Checked by hand: the camp, loss and fight screens are readable on a phone.
 
+## Acceptance criteria, second half step 2: swept runes and tile cards
+- [ ] Each rune cleared by a special rune does its own job at double strength, half of that in a chain, and never leaves an attack effect.
+- [ ] The screen shows what was gained: damage, healing, ward and power.
+- [ ] Casual and careful simulated players get about as far as before (2.8 and 6.5 rifts).
+- [ ] Saved runs carry on, and meet monsters on the new numbers.
+- [ ] Resting the mouse on a rune shows its effects, its special power and whose land it is on, without covering the board.
+
 ## Deviations
 - **Longer fights.** At the old health values fights lasted about 3 turns, too short for land to matter. Player health went from 100 to 200 and the first monster from 100 to 240, with 30% growth per rift. Fights now last about 7 to 9 turns.
 - **Smaller training steps** (+10 attack, +70 health) to match.
@@ -112,3 +122,6 @@ Second half, step 2 (adjusted after the playtest):
 ## Playtest 3 (2027-01-01)
 - Matching purely inside enemy land felt wrong: the foothold rule.
 - Training felt as if it had gone. Flat training steps fell behind 40% monster growth, and a lost fight gave nothing. Hence 30% growth again, perks, and a perk after a loss.
+
+## Playtest 4 (2027-01-01)
+- Clearing a row felt like it did nothing: 17 damage on average, and the heals, wards and power in the row were wasted. Hence swept runes. The tests of the old flat damage per tile were replaced with tests of this rule.

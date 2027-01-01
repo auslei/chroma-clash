@@ -313,8 +313,11 @@ test('a special rune set off by a chain hits at half strength', () => {
   for (let seed = 1; seed <= 400 && seen < 3; seed++) {
     const s = fresh(seed); s.enemy.hp = s.enemy.maxHp = 9999; s.specials.fill('row');
     for (const e of E.resolveTurn(s, 'player', E.legalMoves(s, 'player')[0], E.makeRng(seed))) {
-      if (e.type === 'blast' && e.wave > 1) { assert.equal(e.damage, Math.max(1, Math.round(15 * 0.15 * e.cells.length * 0.5))); seen++; }
-      else if (e.type === 'blast') assert.equal(e.damage, Math.round(15 * 0.15 * e.cells.length));
+      if (e.type !== 'blast') continue;
+      // The board has not fallen yet, so the swept runes can still be read.
+      const sum = e.cells.reduce((n, i) => n + (E.ELEMENT_MULT[s.board[i]] || 0) * (s.board[i] === s.enemy.weak ? 1.5 : s.board[i] === s.enemy.resist ? 0.5 : 1), 0);
+      assert.equal(e.damage, Math.round(15 * sum * (2 / 3) * (e.wave > 1 ? 0.5 : 1)));
+      if (e.wave > 1) seen++;
     }
   }
   assert.ok(seen >= 1);

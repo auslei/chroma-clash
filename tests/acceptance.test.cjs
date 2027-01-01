@@ -226,6 +226,36 @@ for (const [me, foe] of BOTH) {
   });
 }
 
+/** lineUp('fire'), with one of each attack rune where a row rune or bomb would sweep it. */
+const mixedRow = () => {
+  const b = lineUp('fire');
+  [[4, 4, 'fire'], [4, 5, 'water'], [4, 6, 'lightning'], [4, 7, 'bronze'], [3, 1, 'bronze']].forEach(([r, c, color]) => { b[at(r, c)] = color; });
+  return b;
+};
+
+for (const [me, foe] of BOTH) {
+  test(me + ': every rune a row rune clears does its own job at double strength', () => {
+    const sweep = (colors, set) => {
+      const b = lineUp('fire');
+      colors.forEach((color, i) => { b[at(4, 3 + i)] = color; });
+      const s = run(b); s.specials[at(4, 1)] = 'row'; if (set) set(s);
+      return [s, play(s, me, SWAP).find((e) => e.type === 'blast')];
+    };
+    // A third of a match of 3 for each rune, doubled: 15 attack x (0.9 + 0.8 + 1 + 1.25) x 2/3.
+    const calm = ['heal', 'heal'], all = ['water', 'fire', 'lightning', 'bronze'].concat(calm);
+    let [s, hit] = sweep(all, (x) => { x[foe].ward = 1; });
+    assert.equal(hit.damage, 40, 'straight through a ward');
+    assert.equal(hit.healed, 2000); assert.equal(s[me].hp, 7000);
+    for (const k of ['burn']) assert.equal(s[foe][k], null);
+    for (const k of ['chilled', 'stunned', 'tripped']) assert.equal(s[foe][k], false);
+    [s, hit] = sweep(['ward', 'power', 'ward', 'power', 'heal', 'heal']);
+    assert.equal(hit.damage, 0); assert.equal(s[foe].hp < 5000, true, 'the match itself still hits');
+    assert.ok(Math.abs(s[me].ward - 0.4 * 4 / 3) < 1e-9); assert.ok(Math.abs(s[me].power - 1) < 1e-9);
+    [, hit] = sweep(all, (x) => { x[foe].weak = 'bronze'; });
+    assert.ok(hit.damage > 40, 'weak spots count');
+  });
+}
+
 /** Every step of a whole turn, chains included. */
 const whole = (s, actor, swap, seed) => Array.from(E.resolveTurn(s, actor, { a: swap[0], b: swap[1] }, E.makeRng(seed || 1)));
 const own = (s, actor, cells) => cells.forEach((i) => { s.land[i] = actor === 'player' ? 1 : 2; });
@@ -265,9 +295,8 @@ for (const [me, foe, owner] of BOTH) {
 
   test(me + ': matching a special rune clears its area, claims it and deals more', () => {
     const plain = match(play(run(lineUp('fire')), me, SWAP)).damage;
-    let last = 0;
     for (const kind of ['row', 'bomb']) {
-      const s = run(lineUp('fire')); s.specials[at(4, 1)] = kind;
+      const s = run(mixedRow()); s.specials[at(4, 1)] = kind;
       const hp = s[foe].hp;
       const events = play(s, me, SWAP);
       const blast = events.find((e) => e.type === 'blast');
@@ -275,7 +304,6 @@ for (const [me, foe, owner] of BOTH) {
       assert.ok(hp - s[foe].hp > plain);
       assert.ok(blast.cells.every((i) => s.land[i] === owner));
       if (kind === 'row') for (let c = 0; c < 9; c++) assert.equal(s.land[at(4, c)], owner);
-      assert.ok(blast.damage >= last); last = blast.damage;
     }
     const s = run(lineUp('fire')); s.specials[at(4, 1)] = 'row'; s.specials[at(4, 7)] = 'bomb';
     assert.ok(play(s, me, SWAP).find((e) => e.type === 'blast').cells.includes(at(5, 7)), 'one sets off another');
@@ -468,7 +496,7 @@ test('every perk does what it says, more when repeated, and never helps the mons
     s.land.fill(0); own(s, 'enemy', tiles(9)); assert.equal(E.canErupt(s, 'enemy'), false);
   }
   const blast = (actor, r) => {
-    const s = withPerks(lineUp('fire'), { blast: r }); s.specials[at(4, 0)] = 'row';
+    const s = withPerks(mixedRow(), { blast: r }); s.specials[at(4, 0)] = 'row';
     return play(s, actor, SWAP).find((e) => e.type === 'blast').damage;
   };
   grows((r) => blast('player', r)); assert.equal(blast('enemy', 2), blast('enemy', 0));
@@ -494,6 +522,8 @@ test('a run saved before perks carries on, against the gentler monsters', () => 
   delete s.perkOffer; delete s.mercy;
   s.enemy.maxHp = s.enemy.hp = 666;
   E.upgradeSave(s);
+  // Later changes to the numbers reach a saved run too, keeping the share of health left.
+  s.enemy.maxHp *= 2; E.upgradeSave(s); assert.equal(s.enemy.hp, Math.round(want / 2)); s.enemy.hp = want;
   assert.equal(E.isValidState(s), true); assert.equal(s.player.xp, 31); assert.equal(s.enemy.maxHp, want);
   // Saved in camp: the perk for that win is still on offer.
   delete s.player.perks; delete s.perkOffer; s.phase = 'training';
