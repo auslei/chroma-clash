@@ -1494,6 +1494,7 @@
   }
 
   async function presentItem(ev) {
+    if (ev.failed) { playSfx('invalid'); showToast('No playable board is left to deal. You keep the scroll.'); return; }
     const item = E.ITEMS[ev.id], you = playerCenter(), foe = enemyCenter();
     const text = { potion: '+' + ev.amount + ' HP', flask: ev.amount + ' damage', scroll: 'Fresh board' }[ev.id];
     showCallout(item.name.toUpperCase() + '!', ev.id === 'potion' ? 'green' : 'gold', text);
@@ -2455,6 +2456,7 @@
     dom.defeatShop.addEventListener('click', onShopClick);
     dom.pouch.addEventListener('click', onPouchClick);
     dom.pouch.addEventListener('pointerover', onPouchHover);
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.act')) hideTileCard(); });
     // A lifted finger also leaves the button, and must not undo its first tap.
     dom.pouch.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideTileCard(); });
     dom.nextRiftBtn.addEventListener('click', onNextRift);

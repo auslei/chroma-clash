@@ -422,7 +422,7 @@
   function ensurePlayable(state, actor, rng) {
     let recast = 0;
     // Late in a fight, land and locks can block every board there is.
-    while (recast < 50 && !legalMoves(state, actor).length) {
+    while (recast < 200 && !legalMoves(state, actor).length) {
       recastBoard(state, rng);
       recast++;
     }
@@ -812,7 +812,11 @@
       const held = state.guard.held, heldSpecials = held ? held.filter((i) => state.specials[i]) : [];
       const fallen = settle(state, cleared, rng);
       made = fallen.follow(made);
-      if (held) held.push(...fallen.follow(heldSpecials));
+      // A lock on a special rune falls with it. Its old tile stays locked only as land just taken.
+      if (held) {
+        const taken = state.recent[opponent(actor)];
+        state.guard.held = held.filter((i) => !heldSpecials.includes(i) || taken.includes(i)).concat(fallen.follow(heldSpecials));
+      }
       yield { type: 'collapse', wave, cells: cleared, drops: fallen.drops, made: kinds };
       if (foe.hp <= 0) return;
       clusters = findClusters(state.board);
@@ -920,19 +924,25 @@
   /** Use up an item from the bag. It costs no turn. Returns what happened, or null if it cannot be used. */
   function useItem(state, slot, rng) {
     if (!canUseItem(state, slot)) return null;
-    const p = state.player, [id] = p.items.splice(slot, 1);
-    p.used.item = true;
+    const p = state.player, id = p.items[slot];
     let amount = 0;
+    if (id === 'scroll') {
+      const { board, specials } = state;
+      recastBoard(state, rng);
+      ensurePlayable(state, 'player', rng);
+      if (!legalMoves(state, 'player').length) {
+        Object.assign(state, { board, specials });
+        return { type: 'item', id, amount, failed: true };
+      }
+      planIntent(state);
+    }
+    p.items.splice(slot, 1);
+    p.used.item = true;
     if (id === 'potion') {
       amount = Math.min(p.maxHp - p.hp, Math.round(p.maxHp * POTION_SHARE));
       p.hp += amount;
       state.stats.healed += amount;
     } else if (id === 'flask') amount = hurt(state, 'enemy', Math.round(attackOf(state, 'player') * FLASK_MULT));
-    else {
-      recastBoard(state, rng);
-      ensurePlayable(state, 'player', rng);
-      planIntent(state);
-    }
     return { type: 'item', id, amount };
   }
 

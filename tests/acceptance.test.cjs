@@ -695,13 +695,14 @@ test('Knight\'s Charge bends no rules: locks, stun, chill and the no-two-in-a-ro
   for (const ev of E.resolveTurn(s, 'enemy', { a: SWAP[0], b: SWAP[1] }, E.makeRng(1))) void ev;
   E.endSwap(s, 'enemy');
   const now = s.specials.indexOf('bomb');
-  assert.ok(now > at(2, 0)); assert.ok(E.lockedFor(s, 'enemy').includes(now));
+  assert.ok(now > at(2, 0)); assert.deepEqual(E.lockedFor(s, 'enemy'), [now], 'the lock moves with it');
 });
 
-test('a Shuffle Scroll always finishes, even with no land left to stand on', () => {
-  const s = run(board([])); s.land.fill(2); s.player.items = ['scroll'];
-  assert.ok(E.useItem(s, 0, E.makeRng(1)));
-  assert.equal(E.legalMoves(s, 'player').length, 0);
+test('a Shuffle Scroll always finishes, and is kept when no playable board exists', () => {
+  const s = run(board([])); s.land.fill(2); s.player.items = ['scroll']; s.specials[5] = 'bomb';
+  const before = JSON.stringify(s);
+  assert.equal(E.useItem(s, 0, E.makeRng(1)).failed, true);
+  assert.equal(JSON.stringify(s), before, 'nothing is spent or changed');
 });
 
 test('a full monster skill waits for the monster\'s own turn, and can be drained first', () => {
