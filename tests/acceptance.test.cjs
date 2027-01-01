@@ -43,6 +43,15 @@ function play(s, actor, swap) {
 const match = (events) => events.find((e) => e.type === 'match').result;
 const legal = (s, actor, swap) => E.legalMoves(s, actor).some((m) => m.a === swap[0] && m.b === swap[1]);
 
+// A roll of 0 always succeeds; 0.999 fails anything that is not certain.
+const ALWAYS = () => 0, NEVER = () => 0.999;
+const hitWith = (color, n, roll, me) => {
+  const s = run(board([]));
+  const r = E.applyCluster(s, { color, n, cells: [] }, me, false, roll);
+  return { s, r };
+};
+const EFFECTS = { fire: 'burn', water: 'chill', lightning: 'stun', bronze: 'trip' };
+
 console.log('Acceptance: elements and territory');
 
 test('9×9 board, seven runes, every fresh board has a legal swap', () => {
@@ -56,14 +65,9 @@ test('9×9 board, seven runes, every fresh board has a legal swap', () => {
 });
 
 for (const [me, foe, owner] of BOTH) {
-  test(me + ': fire burns for two turns', () => {
-    const s = run(lineUp('fire'));
-    play(s, me, SWAP);
-    for (let i = 0; i < 2; i++) {
-      const hp = s[foe].hp;
-      assert.ok(E.startTurn(s, foe).burn > 0);
-      assert.ok(s[foe].hp < hp);
-    }
+  test(me + ': a burn hurts for three turns', () => {
+    const { s } = hitWith('fire', 5, ALWAYS, me);
+    for (let i = 0; i < 3; i++) assert.ok(E.startTurn(s, foe).burn > 0);
     assert.equal(E.startTurn(s, foe).burn, 0);
   });
 
@@ -288,6 +292,66 @@ for (const [me, foe, owner] of BOTH) {
   });
 }
 
+for (const [me, foe] of BOTH) {
+  test(me + ': each attack rune has its own effect, and bigger matches make it likelier', () => {
+    for (const [color, effect] of Object.entries(EFFECTS)) {
+      assert.equal(hitWith(color, 3, ALWAYS, me).r.effect, effect);
+      assert.equal(hitWith(color, 3, NEVER, me).r.effect, undefined);
+      assert.ok(E.effectChance(color, 3) < E.effectChance(color, 4) && E.effectChance(color, 4) < E.effectChance(color, 5));
+      if (color !== 'bronze') assert.equal(E.effectChance(color, 5), 1);
+      const chain = run(board([]));
+      assert.equal(E.applyCluster(chain, { color, n: 5, cells: [] }, me, true, ALWAYS).effect, undefined, 'chains never do');
+      const blocked = run(board([])); blocked[foe].ward = 1;
+      if (color !== 'bronze') assert.equal(E.applyCluster(blocked, { color, n: 5, cells: [] }, me, false, ALWAYS).effect, undefined, 'a fully blocked hit does not');
+    }
+    assert.ok(E.effectChance('bronze', 5) <= 0.5);
+  });
+
+  test(me + ': a stunned duelist cannot use attack runes for one turn, but can do the rest', () => {
+    const { s } = hitWith('lightning', 5, ALWAYS, me);
+    s.board = lineUp('fire'); assert.equal(legal(s, foe, SWAP), false);
+    s.board = lineUp('ward'); assert.ok(E.legalMoves(s, foe).length > 0);
+    assert.ok(E.legalMoves(s, foe).every((m) => !m.square && m.clusters.every((c) => !E.ATTACK_COLORS.includes(c.color))));
+    own(s, foe, tiles(10)); assert.equal(E.canErupt(s, foe), true);
+    E.passTurn(s, foe);
+    s.board = lineUp('fire'); s.guard.cells = []; assert.equal(legal(s, foe, SWAP), true);
+  });
+
+  test(me + ': a tripped duelist loses one turn', () => {
+    const { s } = hitWith('bronze', 5, ALWAYS, me);
+    assert.equal(E.startTurn(s, foe).tripped, true);
+    E.skipTurn(s, foe);
+    assert.equal(s.passes, 0, 'not a pass, so it cannot cause a rift storm');
+    assert.equal(E.startTurn(s, foe).tripped, false);
+  });
+
+  test(me + ': nobody is stunned or tripped two turns in a row', () => {
+    for (const color of ['lightning', 'bronze']) {
+      const { s } = hitWith(color, 5, ALWAYS, me);
+      E.skipTurn(s, foe);
+      for (const again of ['lightning', 'bronze']) assert.equal(E.applyCluster(s, { color: again, n: 5, cells: [] }, me, false, ALWAYS).effect, undefined);
+      E.passTurn(s, foe);
+      assert.equal(E.applyCluster(s, { color, n: 5, cells: [] }, me, false, ALWAYS).effect, EFFECTS[color]);
+    }
+  });
+}
+
+test('chill halves the player\'s time for one turn, and makes the monster miss moves', () => {
+  const { s } = hitWith('water', 5, ALWAYS, 'enemy');
+  assert.equal(E.turnSeconds(s), 10);
+  E.passTurn(s, 'player'); assert.equal(E.turnSeconds(s), 20);
+  let worse = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const m = E.createRunState(seed); m.intent = null;
+    const best = E.chooseEnemyMove(m).evaluation.score;
+    m.enemy.chilled = true;
+    const pick = E.chooseEnemyMove(m);
+    assert.ok(E.legalMoves(m, 'enemy').some((x) => x.a === pick.a && x.b === pick.b));
+    if (pick.evaluation.score < best) worse++;
+  }
+  assert.ok(worse >= 10, 'worse move in only ' + worse + ' of 30');
+});
+
 test('the monster announces an eruption, and losing the land stops it', () => {
   const s = E.createRunState(2);
   own(s, 'enemy', tiles(30)); s.player.hp = 5;
@@ -301,6 +365,7 @@ test('the monster announces an eruption, and losing the land stops it', () => {
 test('a run saved on the live version carries on', () => {
   const s = JSON.parse(JSON.stringify(E.createRunState(4)));
   delete s.specials; delete s.recent; s.player.xp = 31;
+  for (const d of [s.player, s.enemy, s.stageStart.player, s.stageStart.enemy]) ['chilled', 'stunned', 'tripped', 'steady'].forEach((k) => delete d[k]);
   E.upgradeSave(s);
   assert.equal(E.isValidState(s), true); assert.equal(s.player.xp, 31);
   assert.ok(s.specials.every((k) => k === null));

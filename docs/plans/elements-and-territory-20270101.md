@@ -19,6 +19,10 @@ Status: first half live. Step 1 of the second half (eruption, new shapes, specia
 - **Diagonals and squares.** Three in a diagonal or a 2×2 of one colour match, but only through a rune you just swapped. Falling runes still need a straight line. Simulated over 36 runs: counting them always doubled lucky chains (18% → 36% of turns) and cut fights from 6.5 to 4.1 turns. Swap-only kept chains at 23% and gave the widest gap between careful and random play.
 - **Special runes.** A swap that matches 4 leaves a row rune; 5 or more leaves a bomb. Matching one sets it off. Either duelist can use it, but it is locked to the opponent for one turn. Chains set them off and never make them.
 - **Eruption.** With 10 or more tiles, spend the turn to blow up your land for damage that grows with every tile. You keep what you took on your last turn. Power is not spent; wards block it. The monster can do it too, and announces it first.
+- **Attack effects.** Each attack rune can leave its own effect. The chance depends on match size, so skill drives it: 15% for 3, 35% for 4, always for 5 or more. Trip has half those odds. Chains never cause effects, and nobody can be stunned or tripped two turns in a row.
+  - Fire burns for 3 turns. Ice (the blue rune, `water` in the code) chills: the player gets half the time, and a monster notices only a few moves. Lightning stuns: no attack runes for a turn. Bronze trips: the turn is lost.
+- **Low health** is 30% or less. Music and screen both change.
+- **Tutorial** is a scripted practice fight that uses the real rules, has no clock and cannot be lost.
 - Saves from before this change end, because the board is a different shape. The best-rift record is kept.
 
 ## Rejected
@@ -33,6 +37,9 @@ First half (ends with a playtest):
 
 Second half, step 1 (ends with a playtest):
 4. [x] Eruption, diagonal and square matches, special runes; monsters use all three; balance by simulation.
+
+Second half, step 1b (approved 2027-01-01):
+4b. [ ] Attack effects, 20-second turns, new music, low-health look, playable tutorial.
 
 Second half, step 2 (adjusted after the playtest):
 5. [ ] Perks: pick 1 of 3 after every win; repeats get stronger. XP still buys attack, health and time.
@@ -64,6 +71,14 @@ Second half, step 2 (adjusted after the playtest):
 - [x] Runs saved on the live version carry on.
 - [x] Simulated: careful play still clears at least 3× as many rifts as random play, and a player who erupts does better than one who never does.
 - [x] Checked by hand: the button and special runes are readable, and a phone still fits without scrolling.
+
+## Acceptance criteria, second half step 1b
+- [ ] Each attack rune has its own effect, with odds that rise with match size. Chains never cause one.
+- [ ] Burn hurts for 3 turns. Chill halves the player's time and weakens the monster's play. Stun blocks attack runes for one turn. Trip loses one turn. All end on time.
+- [ ] No duelist is stunned or tripped two turns in a row.
+- [ ] Bosses have their own music. Music and screen change at 30% health or less, and change back after healing.
+- [ ] The tutorial teaches six steps, cannot be lost, can be skipped and replayed, and never touches a saved run.
+- [ ] Saved runs carry on, and careful play still clears at least 3× as many rifts as random play.
 
 ## Deviations
 - **Longer fights.** At the old health values fights lasted about 3 turns, too short for land to matter. Player health went from 100 to 200 and the first monster from 100 to 240, with 30% growth per rift. Fights now last about 7 to 9 turns.
