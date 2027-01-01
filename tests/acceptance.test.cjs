@@ -716,7 +716,12 @@ test('a full monster skill waits for the monster\'s own turn, and can be drained
 
 test('every kind of monster uses its skill', () => {
   const used = {};
-  for (let seed = 1; seed <= 12; seed++) simulateRun(seed, 'careful', (ev) => { if (ev.type === 'skill' && ev.actor === 'enemy') used[ev.id] = (used[ev.id] || 0) + 1; });
+  Object.keys(E.SKILLS).forEach((id) => {
+    const from = Array.from({ length: 12 }, (_, i) => i + 1).find((stage) => E.skillOf(E.makeEnemy(stage)) === id);
+    for (let seed = 1; seed <= 30 && !used[id]; seed++) {
+      simulateRun(seed, 'casual', (ev) => { if (ev.type === 'skill' && ev.actor === 'enemy') used[ev.id] = (used[ev.id] || 0) + 1; }, { from, rifts: 1 });
+    }
+  });
   console.log('    ' + JSON.stringify(used));
   assert.deepEqual(Object.keys(used).sort(), Object.keys(E.SKILLS).sort());
 });
@@ -726,14 +731,14 @@ test('a win gives coins and the monster\'s skill; a repeat charges faster; a thi
   assert.deepEqual(s.player.items, ['potion']); assert.equal(s.player.coins, 0); assert.deepEqual(s.player.skills, []);
   const win = () => { s.phase = 'training'; return E.collectLoot(s); };
   win(); assert.equal(s.player.coins, 30); assert.equal(s.player.skills[0].id, 'ooze');
-  E.advanceStage(s, rng); win(); assert.deepEqual(s.player.skills.map((k) => k.id), ['ooze', 'ignite']);
-  E.advanceStage(s, rng); win(); assert.deepEqual(s.player.skills.map((k) => k.id), ['ooze', 'ignite']);
-  assert.equal(s.skillOffer.id, 'drain');
+  E.advanceStage(s, rng); win(); assert.deepEqual(s.player.skills.map((k) => k.id), ['ooze', 'drain']);
+  E.advanceStage(s, rng); win(); assert.deepEqual(s.player.skills.map((k) => k.id), ['ooze', 'drain']);
+  assert.equal(s.skillOffer.id, 'bramble');
+  assert.equal(s.player.coins, 30 + 30 + 60, 'bosses pay double');
   assert.equal(E.swapSkill(s, 1), true);
-  assert.deepEqual(s.player.skills.map((k) => k.id), ['ooze', 'drain']); assert.equal(s.skillOffer.id, 'ignite', 'changing your mind is allowed');
+  assert.deepEqual(s.player.skills.map((k) => k.id), ['ooze', 'bramble']); assert.equal(s.skillOffer.id, 'drain', 'changing your mind is allowed');
   E.advanceStage(s, rng); assert.equal(s.skillOffer, null);
-  const before = s.player.coins; win(); assert.equal(s.player.coins, before + 60, 'bosses pay double');
-  E.advanceStage(s, rng); win(); assert.equal(s.player.skills[0].level, 2);
+  s.enemy = E.makeEnemy(1); win(); assert.equal(s.player.skills[0].level, 2);
   assert.ok(E.skillCost(2) < E.skillCost(1)); assert.ok(E.skillCost(99) >= 3);
 });
 

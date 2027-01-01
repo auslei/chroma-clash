@@ -214,9 +214,24 @@ test('AI tiers ramp up and bosses are always Mastermind', () => {
 test('monsters grow each rift and bosses open with a ward and power', () => {
   const s = fresh();
   let last = s.enemy.maxHp;
-  for (let i = 0; i < 3; i++) { E.advanceStage(s, E.makeRng(i)); assert.ok(s.enemy.maxHp > last); last = s.enemy.maxHp; }
-  assert.equal(s.stage, 4); assert.equal(s.enemy.isBoss, true);
+  for (let i = 0; i < 2; i++) { E.advanceStage(s, E.makeRng(i)); assert.ok(s.enemy.maxHp > last); last = s.enemy.maxHp; }
+  assert.equal(s.stage, 3); assert.equal(s.enemy.isBoss, true);
   assert.equal(s.enemy.ward, E.BOSS_START_WARD); assert.equal(s.enemy.power, E.BOSS_START_POWER);
+});
+
+test('a monster skill charges by itself, and a full one still waits for the next turn', () => {
+  const s = fresh(), rng = E.makeRng(1);
+  for (const energy of [2, 4, 6]) { assert.equal(E.enemySkill(s, rng), null); assert.equal(s.enemy.energy, energy); }
+  assert.equal(E.enemySkill(s, rng).id, 'ooze'); assert.equal(s.enemy.energy, 0);
+});
+
+test('a fresh board from a scroll drops a planted bomb and its lock, but keeps Bramble\'s locks', () => {
+  for (const [id, left] of [['meltdown', 0], ['bramble', 6]]) {
+    const s = fresh(), rng = E.makeRng(4);
+    s.player.skills = [{ id, level: 1, energy: 6 }]; s.player.items = ['scroll'];
+    E.useSkill(s, 'player', 0, rng); E.useItem(s, 0, rng); E.passTurn(s, 'player');
+    assert.equal(E.lockedFor(s, 'enemy').length, left);
+  }
 });
 
 console.log('\nRuns & saves');
@@ -257,7 +272,7 @@ test('a real save loads, and old or damaged ones are refused', () => {
     (s) => { s.land[0] = 7; }, (s) => { s.land = null; }, (s) => { s.guard.cells = ['x']; },
     (s) => { s.enemy.ward = 2; }, (s) => { s.enemy.weak = 'heal'; }, (s) => { s.player.hp = 1e9; },
     (s) => { s.player.perks = { cheat: 1 }; }, (s) => { s.player.perks.vent = 9; }, (s) => { s.perkOffer = ['ember']; },
-    (s) => { s.intent = 'nap'; }, (s) => { s.phase = 'enemy'; }, (s) => { delete s.stageStart; }, (s) => { delete s.stats.damage; }
+    (s) => { s.intent = 'nap'; }, (s) => { s.pending = [99]; }, (s) => { s.enemy.roused = 1; }, (s) => { s.phase = 'enemy'; }, (s) => { delete s.stageStart; }, (s) => { delete s.stats.damage; }
   ];
   breakers.forEach((fn, i) => { const s = copy(); fn(s); assert.equal(E.isValidState(s), false, 'breaker ' + i); });
   assert.equal(E.isValidState(null), false);

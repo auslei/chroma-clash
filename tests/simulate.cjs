@@ -41,9 +41,13 @@ function simulateRun(seed, style, log, options) {
     if (E.startTurn(s, actor).tripped && s[actor].hp > 0) { E.skipTurn(s, actor); if (log) log({ type: 'skip', actor }, s); return; }
     if (s[actor].hp <= 0) return;
     let move;
+    if (actor === 'enemy') {
+      const used = E.enemySkill(s, rng);
+      if (used && log) log(used, s);
+      if (s.player.hp <= 0) return;
+    }
     do {
-      if (actor === 'enemy') { const used = E.enemySkill(s, rng); if (used && log) log(used, s); }
-      else { useBag(s, style, rng, log); if (s.enemy.hp <= 0) return; }
+      if (actor === 'player') { useBag(s, style, rng, log); if (s.enemy.hp <= 0) return; }
       move = choose();
       act(actor, move);
     } while (s.player.hp > 0 && s.enemy.hp > 0 && E.endSwap(s, actor));

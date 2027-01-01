@@ -565,9 +565,156 @@
   }
 
   // ---------------------------------------------------------------------------
+  // The rest of the realms. Each monster is a stack of shapes: [draw the mask, colour it].
+  // ---------------------------------------------------------------------------
+  const both = (draw) => (m) => { const half = blankMask(24, 24); draw(half); const pair = union(half, mirrorMask(half)); eachCell(24, 24, (x, y) => { if (pair[y][x]) m[y][x] = true; }); };
+  /** Light from the top left: bright, middle and dark letters. */
+  const shade = (l, m, d, lo = 17, hi = 29) => (x, y) => (x + y <= lo ? l : x + y >= hi ? d : m);
+
+  function layered(layers, details) {
+    const a = canvas(24, 24);
+    let all = blankMask(24, 24);
+    for (const [draw, colour] of layers) {
+      const m = blankMask(24, 24);
+      draw(m);
+      fill(a, m, typeof colour === 'string' ? () => colour : colour);
+      all = union(all, m);
+    }
+    outline(a, all, 'K');
+    for (const [ch, ...cells] of details) cells.forEach(([x, y]) => { a[y][x] = ch; });
+    return a;
+  }
+  const row = (y, x0, x1) => Array.from({ length: x1 - x0 + 1 }, (_, i) => [x0 + i, y]);
+  const pair = (...cells) => cells.concat(cells.map(([x, y]) => [23 - x, y]));
+
+  const MONSTERS = {
+    // A walking stump crowned with thorns.
+    thorn: {
+      art: () => layered([
+        [both((m) => { polygon(m, [[8, 8], [3, 5], [1, 0], [4, 3], [6, 1], [7, 5], [11, 7]]); }), (x, y) => (y < 3 ? 'l' : 'g')],
+        [both((m) => { polygon(m, [[6, 11], [1, 12], [0, 18], [3, 19], [3, 15], [7, 15]]); rect(m, 5, 20, 9, 22); rect(m, 3, 22, 9, 22); }), shade('b', 'b', 'd', 12, 33)],
+        [(m) => { rect(m, 6, 7, 17, 20); rect(m, 7, 6, 16, 6); }, (x, y) => (x <= 8 ? 'c' : x >= 15 || (x + y) % 7 === 0 ? 'd' : 'b')],
+        [(m) => { ellipse(m, 11.5, 6.5, 6.5, 2.4); }, (x, y) => (y <= 5 ? 'l' : 'g')]
+      ], [
+        ['E', ...pair([8, 11], [9, 11], [10, 12], [8, 12], [9, 12], [8, 13], [9, 13])], ['r', ...pair([9, 12], [8, 12])], ['y', ...pair([9, 12])],
+        ['E', ...row(16, 8, 15), ...row(17, 9, 14)], ['w', [9, 16], [11, 17], [12, 17], [14, 16]],
+        ['r', ...pair([4, 4], [6, 3], [9, 5])], ['l', [7, 19], [16, 9], [7, 9]]
+      ]),
+      palette: { K: '#120b0a', b: '#8a5a35', c: '#b98050', d: '#56331f', g: '#3f9a4a', l: '#8fdc62', E: '#1a0d0b', r: '#ff4f5e', y: '#ffd348', w: '#fff0cf' }
+    },
+    // A flame of cold air with a mask for a face.
+    wisp: {
+      art: () => layered([
+        [(m) => { polygon(m, [[11, 0], [16, 5], [20, 7], [21, 13], [18, 18], [14, 20], [15, 23], [9, 22], [5, 18], [2, 13], [4, 7], [8, 6]]); }, (x, y) => (y > 18 ? 'd' : x < 6 || x > 17 ? 'm' : 'l')],
+        [(m) => { ellipse(m, 11.5, 12, 5.6, 5.2); }, 'w'],
+        [(m) => { polygon(m, [[1, 2], [3, 4], [1, 6], [0, 4]]); polygon(m, [[21, 1], [23, 3], [21, 5], [19, 3]]); polygon(m, [[20, 19], [22, 21], [20, 23], [18, 21]]); }, 'l']
+      ], [
+        ['E', ...pair([8, 11], [9, 11], [8, 12], [9, 12], [8, 13], [9, 13])], ['c', ...pair([9, 13], [8, 13])],
+        ['E', [11, 15], [12, 15], [11, 16], [12, 16]], ['m', ...pair([7, 9], [6, 15])], ['w', [11, 3], [11, 4], [12, 5], [5, 9], [5, 10]]
+      ]),
+      palette: { K: '#071428', l: '#8fe3ff', m: '#3fa4ee', d: '#245fb8', w: '#f0fcff', E: '#0c2247', c: '#39d6ff' }
+    },
+    // A shell of crystals on six legs.
+    crab: {
+      art: () => layered([
+        [both((m) => { polygon(m, [[5, 15], [1, 17], [0, 21], [2, 21], [3, 18], [6, 18]]); polygon(m, [[7, 17], [4, 19], [4, 23], [6, 23], [6, 20], [9, 19]]); }), 'd'],
+        [both((m) => { ellipse(m, 3, 10, 2.9, 3.2); rect(m, 4, 12, 7, 14); }), (x, y) => (y <= 8 ? 'p' : 'o')],
+        [(m) => { polygon(m, [[5, 11], [6, 4], [9, 7], [11, 0], [14, 6], [17, 3], [19, 11]]); }, (x, y) => ((x * 2 + y) % 5 < 2 ? 'w' : x < 12 ? 'l' : 'm')],
+        [(m) => { ellipse(m, 11.5, 14.5, 7.5, 4.7); }, (x, y) => (y <= 12 ? 'p' : y >= 17 ? 'd' : 'o')]
+      ], [
+        ['K', [2, 7], [3, 7], [3, 8], [20, 7], [21, 7], [20, 8]],
+        ['w', ...pair([8, 13], [9, 13], [8, 14], [9, 14])], ['E', ...pair([9, 13], [9, 14])],
+        ['E', ...row(17, 10, 13)], ['p', [6, 15], [17, 15]]
+      ]),
+      palette: { K: '#0c1030', o: '#5d74dd', p: '#97aefc', d: '#37429a', l: '#a5f3ff', m: '#4bc0e8', w: '#f4ffff', E: '#0b1030' }
+    },
+    // A long neck, folded wings and a frozen crest.
+    wyrm: {
+      art: () => layered([
+        [(m) => { polygon(m, [[13, 12], [17, 3], [23, 1], [22, 7], [23, 12], [20, 11], [20, 16], [17, 14], [15, 18]]); }, (x, y) => ((x + y) % 6 === 0 ? 'm' : 'd')],
+        [(m) => { ellipse(m, 12, 18, 7.5, 4.8); polygon(m, [[16, 18], [21, 18], [23, 21], [22, 23], [16, 22]]); }, shade('l', 'm', 'd', 26, 35)],
+        [(m) => { polygon(m, [[6, 18], [7, 8], [13, 7], [14, 18]]); }, shade('l', 'm', 'd', 19, 28)],
+        [(m) => { polygon(m, [[7, 15], [8, 10], [10, 10], [10, 21], [8, 21]]); }, 'w'],
+        [(m) => { polygon(m, [[7, 3], [8, 0], [10, 3], [13, 0], [13, 4], [17, 2], [14, 8]]); }, 'c'],
+        [(m) => { ellipse(m, 9, 6, 5, 3.3); rect(m, 1, 6, 8, 9); }, (x, y) => (y <= 4 ? 'l' : y >= 9 ? 'd' : 'm')]
+      ], [
+        ['y', [7, 5], [8, 5], [7, 4]], ['E', [8, 5], [2, 6]], ['E', ...row(8, 1, 6)], ['w', [2, 9], [4, 9], [6, 9], [3, 7]],
+        ['d', [8, 13], [9, 13], [8, 16], [9, 16], [8, 19], [9, 19]], ['w', [6, 22], [8, 22], [15, 22]]
+      ]),
+      palette: { K: '#06122c', l: '#9ce9ff', m: '#3c94df', d: '#21539f', w: '#eefbff', c: '#c9f6ff', y: '#ffe14d', E: '#071226' }
+    },
+    // Slabs of slag with a furnace in the chest.
+    golem: {
+      art: () => layered([
+        [both((m) => { rect(m, 5, 17, 9, 22); rect(m, 4, 21, 9, 22); }), (x, y) => (y >= 21 ? 'd' : 'm')],
+        [both((m) => { rect(m, 0, 8, 5, 12); rect(m, 1, 12, 4, 15); rect(m, 0, 15, 5, 19); }), (x, y) => (y === 8 || y === 15 ? 'l' : x % 11 > 3 ? 'd' : 'm')],
+        [(m) => { polygon(m, [[5, 7], [18, 7], [20, 11], [17, 18], [6, 18], [3, 11]]); }, shade('l', 'm', 'd', 18, 29)],
+        [(m) => { rect(m, 8, 2, 15, 7); rect(m, 7, 4, 16, 6); }, (x, y) => (y <= 3 ? 'l' : 'm')]
+      ], [
+        ['o', ...pair([8, 5], [9, 5], [10, 5])], ['y', ...pair([9, 5])],
+        ['o', ...row(10, 10, 13), ...row(14, 10, 13), ...pair([9, 11], [9, 12], [9, 13])], ['y', ...row(11, 10, 13), ...row(12, 10, 13), ...row(13, 10, 13)], ['w', [11, 12], [12, 12]],
+        ['o', [5, 10], [6, 11], [6, 12], [17, 14], [16, 15], [18, 10], [2, 10], [3, 11], [21, 17], [20, 16], [7, 19], [15, 20]]
+      ]),
+      palette: { K: '#150b0c', l: '#8f7b79', m: '#5e4d50', d: '#3b2e35', o: '#ff6a2b', y: '#ffc53d', w: '#fff4c8' }
+    },
+    // A smith in an iron mask, hammer raised.
+    titan: {
+      art: () => layered([
+        [both((m) => { rect(m, 6, 18, 10, 23); }), (x, y) => (y >= 22 ? 'd' : 'm')],
+        [(m) => { rect(m, 19, 6, 22, 21); }, 'h'],
+        [(m) => { rect(m, 17, 1, 23, 6); }, (x, y) => (y <= 2 ? 'l' : x >= 22 ? 'd' : 'm')],
+        [both((m) => { ellipse(m, 3.5, 11, 3.4, 3.2); rect(m, 1, 12, 4, 17); }), (x, y) => (y <= 9 ? 'a' : y >= 16 ? 'd' : 'o')],
+        [(m) => { polygon(m, [[5, 9], [18, 9], [19, 13], [17, 19], [6, 19], [4, 13]]); }, shade('a', 'o', 'r', 18, 27)],
+        [(m) => { polygon(m, [[7, 13], [16, 13], [17, 21], [6, 21]]); }, (x, y) => (y >= 19 ? 'd' : 'h')],
+        [(m) => { rect(m, 7, 3, 15, 10); rect(m, 8, 2, 14, 2); }, (x) => (x <= 8 ? 'l' : x >= 14 ? 'd' : 'm')],
+        [(m) => { polygon(m, [[8, 2], [7, 0], [10, 1], [11, 0], [13, 1], [15, 0], [14, 2]]); }, 'y']
+      ], [
+        ['K', ...row(5, 8, 14), [11, 7], [9, 8], [13, 8], [11, 9], [9, 9], [13, 9]], ['y', [9, 5], [10, 5], [12, 5], [13, 5]], ['w', [9, 5], [13, 5]],
+        ['y', [11, 15], [12, 15], [11, 16], [12, 16]], ['o', [18, 4], [19, 3], [20, 4], [21, 3]], ['y', [19, 4]]
+      ]),
+      palette: { K: '#170a0a', o: '#d4532e', a: '#ff9350', r: '#8c2b27', l: '#b7bdcc', m: '#737a90', d: '#3f4356', h: '#6b3f28', y: '#ffd348', w: '#fff8d6' }
+    },
+    // One eye, and too many arms.
+    eye: {
+      art: () => layered([
+        [both((m) => { polygon(m, [[6, 15], [3, 18], [4, 21], [1, 23], [1, 21], [1, 17], [5, 13]]); polygon(m, [[9, 17], [8, 20], [9, 23], [6, 22], [6, 18]]); polygon(m, [[5, 6], [2, 4], [2, 1], [0, 3], [1, 7], [5, 10]]); }), (x, y) => ((x + y) % 4 === 0 ? 'p' : 'd')],
+        [(m) => { ellipse(m, 11.5, 10.5, 8.6, 8.3); }, shade('l', 'm', 'd', 15, 28)],
+        [(m) => { ellipse(m, 11.5, 10.5, 6.6, 4.9); }, 'w'],
+        [(m) => { ellipse(m, 11.5, 10.5, 3.3, 4.2); }, (x, y) => (y <= 9 ? 'p' : 'r')]
+      ], [
+        ['E', ...[7, 8, 9, 10, 11, 12, 13, 14].flatMap((y) => [[11, y], [12, y]])], ['w', [10, 8], [10, 9]],
+        ['r', [6, 9], [7, 12], [16, 9], [17, 11]], ['l', [8, 3], [9, 3], [7, 4]]
+      ]),
+      palette: { K: '#0d0620', l: '#a57bff', m: '#6a3cc4', d: '#3c2180', w: '#fbeeff', p: '#ff6fd8', r: '#c52d9a', E: '#12051f' }
+    },
+    // The Wayfarer's own outline, hollowed out.
+    shade: {
+      art: () => layered([
+        [(m) => { polygon(m, [[19, 8], [23, 5], [22, 10], [23, 14], [18, 14]]); polygon(m, [[5, 9], [1, 11], [0, 15], [3, 14], [6, 15]]); }, 'd'],
+        [(m) => { polygon(m, [[7, 10], [16, 10], [19, 16], [20, 22], [17, 20], [15, 23], [12, 20], [9, 23], [7, 20], [3, 22], [4, 16]]); }, (x, y) => (x <= 7 ? 'l' : x >= 16 || y >= 20 ? 'd' : 'm')],
+        [(m) => { ellipse(m, 11.5, 6.5, 6.2, 6); polygon(m, [[8, 2], [14, 0], [16, 3]]); }, shade('l', 'm', 'd', 13, 24)],
+        [(m) => { ellipse(m, 11.5, 7.5, 4, 3.9); }, 'E']
+      ], [
+        ['c', ...pair([9, 7], [10, 8]), [9, 7], [14, 7]], ['w', [9, 7], [14, 7]],
+        ['c', ...row(13, 8, 15), [11, 15], [12, 16], [11, 17], [12, 18]], ['c', [5, 19], [18, 18], [1, 13], [21, 8]]
+      ]),
+      palette: { K: '#05030d', l: '#56508f', m: '#332c66', d: '#1d1742', E: '#07040f', c: '#37e8d8', w: '#e9fffb' }
+    }
+  };
+
+  const buildMonster = (kind, hurt) => portrait(MONSTERS[kind].art(), hurt, MONSTERS[kind].palette, 'enemy-art enemy-art--' + kind);
+
+  // ---------------------------------------------------------------------------
   // The Wayfarer — hero portrait
   // ---------------------------------------------------------------------------
-  function buildHero(hurt) {
+  // One palette per look: cloak, leather and bronze, silver plate, then gold with lit runes.
+  const HERO_LOOKS = [
+    {},
+    { h: '#2f7d55', j: '#58b67d', d: '#1b4a3b', m: '#2c6a55', l: '#58a57c', s: '#d98746', S: '#8a4c20' },
+    { h: '#3b6fb5', j: '#7fb5ee', d: '#27406f', m: '#8fa3c4', l: '#dbe8f8', s: '#eef5ff', S: '#8796b5', b: '#5b6784' },
+    { h: '#5a2f9e', j: '#a777ff', d: '#7a4a18', m: '#d79a35', l: '#ffe28a', s: '#fff0a8', S: '#d98a2c', c: '#ff5fc4', C: '#ffc1ee', b: '#a8651f' }
+  ];
+  function buildHero(hurt, look = 0) {
     const W = 18, H = 22;
     const a = canvas(W, H);
     const mask = blankMask(W, H);
@@ -627,18 +774,35 @@
     fill(a, legR, (x, y) => (y >= 19 ? 'b' : 'd'));
     a[20][4] = 'b'; a[20][7] = 'b'; a[20][10] = 'b'; a[20][13] = 'b';
 
+    if (look) {
+      // Shoulder plates, a wider belt, and from the second look a crest and greaves.
+      rect(allM, 2, 10, 4, 11); rect(allM, 13, 10, 15, 11);
+      for (const x of [2, 3, 4, 13, 14, 15]) { a[10][x] = 's'; a[11][x] = 'S'; }
+      for (let x = 5; x <= 12; x++) a[14][x] = x === 8 || x === 9 ? 'C' : 'g';
+    }
+    if (look >= 2) {
+      allM[0][8] = allM[0][9] = true;
+      for (const [x, y] of [[8, 0], [9, 0], [8, 1], [9, 1], [7, 2], [8, 2], [9, 2], [10, 2], [5, 18], [6, 18], [11, 18], [12, 18]]) a[y][x] = 's';
+      for (const y of [11, 12, 13]) { a[y][7] = 's'; a[y][10] = 'S'; }
+    }
+    if (look >= 3) {
+      for (const [x, y] of [[8, 0], [9, 0], [8, 11], [9, 12], [8, 13], [5, 16], [12, 16], [3, 10], [14, 10]]) a[y][x] = 'v';
+      if (!hurt) a[5][10] = 'v';
+      a[5][7] = 'v';
+    }
+
     outline(a, allM, 'K');
 
-    return portrait(a, hurt, {
-      K: '#0f0a20', h: '#533a9c', j: '#7758ce', d: '#2b2467', m: '#3e43a0', l: '#6a72da',
+    return portrait(a, hurt, Object.assign({
+      v: '#5cf7ff', K: '#0f0a20', h: '#533a9c', j: '#7758ce', d: '#2b2467', m: '#3e43a0', l: '#6a72da',
       f: '#ffd0a6', p: '#ff8c93', E: '#19112e', c: '#37d8e7', C: '#aaf8ff',
       g: '#ffd35a', b: '#8d533c', w: '#f4ecdc'
-    }, 'hero-art');
+    }, HERO_LOOKS[look]), 'hero-art');
   }
 
-  const enemies = (hurt) => ({ slime: buildSlime(hurt), bat: buildBat(hurt), shroom: buildShroom(hurt), knight: buildKnight(hurt) });
+  const enemies = (hurt) => ({ slime: buildSlime(hurt), bat: buildBat(hurt), shroom: buildShroom(hurt), knight: buildKnight(hurt), ...Object.fromEntries(Object.keys(MONSTERS).map((kind) => [kind, buildMonster(kind, hurt)])) });
   const ENEMY_SVG = enemies(false), HURT_ENEMY_SVG = enemies(true);
-  const HERO_SVG = buildHero(false), HURT_HERO_SVG = buildHero(true);
+  const HERO_SVG = HERO_LOOKS.map((_, look) => buildHero(false, look)), HURT_HERO_SVG = HERO_LOOKS.map((_, look) => buildHero(true, look));
 
   const ITEM_PALETTE = { K: '#0a0717', g: '#9aa7c7', w: '#ffffff', c: '#a9713c', r: '#ff4165', p: '#ff8b94', o: '#ff8a3d', y: '#ffd348', t: '#f0d9a8', d: '#b98b4e', b: '#3f6fd8' };
   const ITEM_SVG = {
@@ -660,7 +824,8 @@
     return art[kind] || art.slime;
   }
 
-  function hero(hurt) { return hurt ? HURT_HERO_SVG : HERO_SVG; }
+  /** look: 0 to 3, one more for each realm boss beaten. */
+  const hero = (hurt, look) => (hurt ? HURT_HERO_SVG : HERO_SVG)[look || 0];
 
   // A row of tiny runes used in empty-state decor and the title lockup.
   function runeRow(cls) {

@@ -15,13 +15,41 @@
   const LIFT = '81 - - 79 77 - 76 - | 79 - - 77 74 - 71 - | 76 - 79 83 - 79 76 - | 81 - - 76 72 - 69 - |' +
     '77 - 76 77 - 81 - - | 79 - 77 79 - 83 - - | 80 - 76 71 - 76 80 - | 83 - 80 76 - - - -';
   const VERSE_CHORDS = [Am, F, C, G, Am, F, Dm, E], LIFT_CHORDS = [F, G, Em, Am, F, G, E, E];
+  const D = [38, [57, 62, 66]], Bm = [35, [54, 59, 62]], B = [35, [54, 59, 63]];
+  const Cm = [36, [55, 60, 63]], Ab = [44, [56, 60, 63]], Fm = [41, [56, 60, 65]], Db = [37, [56, 61, 65]];
+  // One fight tune per realm. bell: the chords ring high and thin; sparse: only every other note of them.
   const THEMES = {
     title: { bpm: 84, drums: 0, lead: 'triangle', chords: VERSE_CHORDS, melody: lines(VERSE) },
-    battle: {
+    gloom: {
       bpm: 112, drums: 1, lead: 'square',
       chords: VERSE_CHORDS.concat(VERSE_CHORDS, LIFT_CHORDS), melody: lines(VERSE + '|' + VERSE + '|' + LIFT)
     },
-    boss: {
+    frost: {
+      bpm: 98, drums: 1, lead: 'triangle', bell: true,
+      chords: [Em, C, G, D, Em, C, Am, B, C, D, Bm, Em, C, D, B, B],
+      melody: lines('83 - 79 76 - 79 83 - | 84 - 79 76 - 72 76 - | 83 - 79 74 - 79 83 - | 81 - 78 74 - - 78 - |' +
+        '83 - 79 76 - 79 88 - | 86 84 79 76 - 79 84 - | 84 - 81 76 - 81 84 - | 83 - 78 75 - 78 83 - |' +
+        '76 - 79 84 - 83 79 - | 78 - 81 86 - 84 81 - | 78 - 83 86 - 83 78 - | 79 - 76 71 - - - - |' +
+        '76 - 79 84 - 88 84 - | 86 - 81 78 - 81 86 - | 87 - 83 78 - 75 78 - | 83 - - - - - - -')
+    },
+    ember: {
+      bpm: 128, drums: 1, lead: 'sawtooth',
+      chords: [E, E, F, E, Am, Dm, E, E, F, G, Am, Am, Dm, F, E, E],
+      melody: lines('76 - 76 77 76 - 71 - | 76 - 77 80 - 77 76 - | 77 - 77 81 77 - 72 - | 76 74 72 71 - - 68 71 |' +
+        '72 - 72 76 - 72 69 - | 74 - 77 81 - 77 74 - | 80 - 77 76 - 74 72 - | 71 - 68 71 76 - - - |' +
+        '81 - 77 72 - 77 81 - | 83 - 79 74 - 79 83 - | 84 - 81 76 - 81 84 - | 84 83 81 79 - 76 - - |' +
+        '81 - 77 74 - 77 81 - | 81 - 77 72 77 81 84 - | 83 - 80 76 - 80 83 - | 88 - 83 80 76 - - -')
+    },
+    void: {
+      bpm: 106, drums: 1, lead: 'square', sparse: true,
+      chords: [Cm, Cm, Db, G, Cm, Ab, Fm, G, Ab, Db, Cm, G, Fm, Db, G, G],
+      melody: lines('72 - - 75 - - 74 - | 72 - - 67 - - 71 - | 73 - - 77 - - 75 - | 74 - - 71 - - 67 - |' +
+        '79 - - 75 - - 72 - | 80 - - 75 - - 72 - | 77 - - 80 - - 77 - | 79 - - 74 - 71 - - |' +
+        '84 - 80 - 75 - 80 - | 85 - 80 - 77 - 80 - | 84 - 79 - 75 - 79 - | 83 - 79 - 74 - 71 - |' +
+        '80 - 77 - 72 - 77 - | 77 - 73 - 68 - 73 - | 71 - 74 - 77 - 80 - | 83 - - - 79 - - -')
+    },
+    // The Rift Knight has a tune of its own.
+    'void-boss': {
       bpm: 136, drums: 2, lead: 'square',
       chords: [Dm, Dm, Bb, A, Dm, Gm, A, A, Bb, C, Dm, Dm, Gm, Dm, A, A],
       melody: lines('74 - 74 77 - 76 74 - | 81 - 77 74 - 77 76 - | 82 - 81 77 - 74 77 - | 76 - 73 69 - 73 76 - |' +
@@ -30,7 +58,11 @@
         '82 - 79 74 79 82 86 - | 81 - 77 74 - 69 74 - | 73 76 79 82 - 79 76 - | 73 - 76 - 81 - - -')
     }
   };
+  for (const realm of ['gloom', 'frost', 'ember']) {
+    THEMES[realm + '-boss'] = Object.assign({}, THEMES[realm], { bpm: Math.round(THEMES[realm].bpm * 1.2), drums: 2 });
+  }
   const DANGER_TEMPO = 1.16;
+  const ROUSED_TEMPO = 1.1;
 
   class SoundEngine {
     constructor(enabled) {
@@ -45,6 +77,7 @@
       this.nextNoteTime = 0;
       this.theme = THEMES.title;
       this.danger = false;
+      this.roused = false;
       this._visibilityHandler = null;
     }
 
@@ -142,11 +175,12 @@
       }
     }
 
-    /** Pick the music for the moment: 'title', 'battle' or 'boss', and whether the player is in danger. */
-    setScene(name, danger) {
-      const theme = THEMES[name] || THEMES.battle;
+    /** Pick the music for the moment: 'title', a realm id or that plus '-boss'; whether the player is in danger, and whether a boss has turned. */
+    setScene(name, danger, roused) {
+      const theme = THEMES[name] || THEMES.gloom;
       if (theme !== this.theme) this.musicStep = 0;
       this.theme = theme;
+      this.roused = !!roused;
       this.danger = !!danger;
     }
 
@@ -180,7 +214,7 @@
       if (!this.ctx || !this.enabled) return;
       if (this.nextNoteTime < this.ctx.currentTime - 0.3) this.nextNoteTime = this.ctx.currentTime + 0.08;
       while (this.nextNoteTime < this.ctx.currentTime + 0.24) {
-        const dur = 60 / (this.theme.bpm * (this.danger ? DANGER_TEMPO : 1)) / 4;
+        const dur = 60 / (this.theme.bpm * (this.danger ? DANGER_TEMPO : 1) * (this.roused ? ROUSED_TEMPO : 1)) / 4;
         this._musicStep(this.musicStep, this.nextNoteTime, dur);
         this.musicStep = (this.musicStep + 1) % (this.theme.chords.length * 16);
         this.nextNoteTime += dur;
@@ -189,7 +223,7 @@
 
     /** One sixteenth note of every part: bass, arpeggio, lead, drums, and a heartbeat in danger. */
     _musicStep(step, time, dur) {
-      const { chords, melody, drums, lead } = this.theme, out = this.musicGain;
+      const { chords, melody, drums, lead, bell, sparse } = this.theme, out = this.musicGain;
       const bar = Math.floor(step / 16), beat = step % 16;
       const [root, tones] = chords[bar];
 
@@ -199,16 +233,18 @@
         this._osc(midi(note), dur * 1.8, 'triangle', 0.15, null, time, out);
       }
 
-      if (drums === 0 ? beat % 2 === 0 : true) {
-        const note = tones[[0, 1, 2, 1][(drums === 0 ? beat / 2 : beat) % 4]] + (beat >= 8 ? 12 : 0);
-        this._osc(midi(note), dur * 1.1, 'triangle', 0.032, null, time, out);
+      const slow = drums === 0 || sparse;
+      if (!slow || beat % 2 === 0) {
+        const note = tones[[0, 1, 2, 1][(slow ? beat / 2 : beat) % 4]] + (beat >= 8 ? 12 : 0) + (bell ? 12 : 0);
+        this._osc(midi(note), dur * (bell ? 2.4 : 1.1), bell ? 'sine' : 'triangle', bell ? 0.026 : 0.032, null, time, out);
       }
 
       const note = beat % 2 === 0 ? melody[bar][beat / 2] : null;
       if (note != null) {
-        const loud = lead === 'square' ? 0.034 : 0.07;
+        const loud = lead === 'square' ? 0.034 : lead === 'sawtooth' ? 0.03 : 0.07;
         this._osc(midi(note), dur * 2.6, lead, loud, null, time, out);
         this._osc(midi(note), dur * 2.2, 'triangle', loud, null, time, this.echo);
+        if (this.roused) this._osc(midi(note + 7), dur * 1.6, 'square', 0.012, null, time, out);
         if (drums === 2) this._osc(midi(note - 12), dur * 2.2, 'sawtooth', 0.016, null, time, out);
       }
 
@@ -379,5 +415,5 @@
     }
   }
 
-  root.ChromaSound = { SoundEngine, midi };
+  root.ChromaSound = { SoundEngine, THEMES, midi };
 })(typeof window !== 'undefined' ? window : globalThis);
