@@ -265,35 +265,19 @@
     return { a, b, clusters: findClusters(next), square: findSquare(next, a, b) };
   }
 
-  /** Every colour a move matches. These are the colours it locks. */
-  function moveColors(move) {
-    const colors = new Set(move.clusters.map((c) => c.color));
-    if (move.square) ATTACK_COLORS.forEach((c) => colors.add(c));
-    return Array.from(colors);
-  }
-
-  /** The move's colours that this duelist has locked. Empty means it is allowed. */
-  function blockedColors(state, actor, move) {
-    return moveColors(move).filter((c) => state[actor].locked.includes(c));
-  }
-
-  /** The move's cells that the opponent took last turn and still guards. */
+  /** The move's cells that the opponent took last turn, chains included, and still guards. */
   function guardedCells(state, actor, move) {
     if (state.guard.by === actor || !state.guard.cells.length) return [];
     const used = [move.a, move.b].concat(move.clusters.flatMap((c) => c.cells), move.square || []);
     return state.guard.cells.filter((i) => used.includes(i));
   }
 
-  /**
-   * Swaps this duelist may play now. If a swap would set off a burst while an
-   * attack colour is locked, the whole swap is off the table, as for any match.
-   */
+  /** Swaps this duelist may play now. */
   function legalMoves(state, actor) {
     const out = [];
     for (const [a, b] of allSwaps(COLS, ROWS)) {
       const move = readSwap(state.board, a, b);
-      if ((move.clusters.length || move.square) &&
-          !blockedColors(state, actor, move).length && !guardedCells(state, actor, move).length) out.push(move);
+      if ((move.clusters.length || move.square) && !guardedCells(state, actor, move).length) out.push(move);
     }
     return out;
   }
@@ -454,7 +438,7 @@
   // ---------------------------------------------------------------------------
   /** A duelist's fight-only conditions. They reset at the start of every rift. */
   function freshConditions() {
-    return { ward: 0, power: 0, soaked: false, burn: null, locked: [] };
+    return { ward: 0, power: 0, soaked: false, burn: null };
   }
 
   /** Clear the field for a new fight: conditions, land, and the boss opening. */
@@ -556,7 +540,6 @@
     const first = readSwap(state.board, move.a, move.b);
     let clusters = first.clusters, square = first.square;
     state.board = swapped(state.board, move.a, move.b);
-    state[actor].locked = moveColors(first);
     state.guard = { by: actor, cells: [] };
     state.passes = 0;
 
@@ -581,11 +564,10 @@
 
   /**
    * Skip a turn, because time ran out or nothing could be played. It still uses
-   * up this duelist's locks and the opponent's guard. Returns true when both
+   * up the opponent's guard. Returns true when both
    * duelists have now passed in a row, which calls for a rift storm.
    */
   function passTurn(state, actor) {
-    state[actor].locked = [];
     state.guard = { by: actor, cells: [] };
     state.passes += 1;
     return state.passes >= 2;
@@ -808,7 +790,7 @@
 
   function isValidDuelist(d) {
     return !!d && isCount(d.hp) && Number.isFinite(d.maxHp) && d.maxHp >= 1 && d.hp <= d.maxHp &&
-      isCount(d.ward) && d.ward <= 1 && isCount(d.power) && typeof d.soaked === 'boolean' && isColorList(d.locked) &&
+      isCount(d.ward) && d.ward <= 1 && isCount(d.power) && typeof d.soaked === 'boolean' &&
       (d.burn === null || (!!d.burn && isCount(d.burn.damage) && isCount(d.burn.turns)));
   }
 
@@ -847,7 +829,7 @@
     SIZE_MULT, ELEMENT_MULT, WARD_BLOCK, POWER_BONUS, HEAL_SHARE, BURST_MULT, LAND_BONUS, CAPTURE_LIMIT,
     BOSS_HP_MULT, BOSS_ATK_MULT, BOSS_START_WARD, BOSS_START_POWER, ENEMY_GROWTH,
     attackForRank, maxHpForRank, upgradeCost, rewardForStage, attackOf, turnSeconds,
-    makeRng, areAdjacent, findClusters, swapped, findSquare, readSwap, moveColors, blockedColors, guardedCells, legalMoves,
+    makeRng, areAdjacent, findClusters, swapped, findSquare, readSwap, guardedCells, legalMoves,
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount,
     applyCluster, applyBurst, startTurn, resolveTurn, passTurn, riftStorm,

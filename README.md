@@ -37,7 +37,7 @@ A swap that does nothing is free, but the clock keeps running. Near the end of y
 
 ## How a duel works
 
-![A duel in progress, with land, a locked colour and the monster's plan](assets/screenshots/gameplay.png)
+![A duel in progress, with land and the monster's plan](assets/screenshots/gameplay.png)
 
 1. **Your turn.** Swap two neighbouring runes to line up three or more. Falling runes can set off chains.
 2. **The monster's turn.** It swaps on the same board with the same rules.
@@ -61,14 +61,13 @@ Matches of 6 and 7 are stronger still. Only the strongest ward and power are kep
 
 ### What makes it tactical
 
-- **Colour lock.** The colours your swap matches are locked for your next turn, so you plan two turns ahead.
-- **Elemental Burst.** Swap so a 2×2 square holds one of each attack rune: 300% of attack, and then all four attack colours lock.
+- **Elemental Burst.** Swap so a 2×2 square holds one of each attack rune: 300% of attack.
 - **Land.** Runes you match turn their tiles into your land. Each rune matched on your own land adds 15% to an attack.
-- **Guarded land.** Tiles you have just taken are off limits to your opponent for one turn: no moving or matching runes there. Use it to deny what they need.
+- **Locked land.** Tiles you take in a turn, chains included, are locked to your opponent for their next turn: no moving or matching runes there, whatever their colour. Use it to deny what they need.
 - **Captures.** Fully enclose up to 8 connected tiles to take them. The board edge counts as a wall. Each tile deals 20% of your attack, straight through wards.
 - **The monster's plan.** It announces the colour it wants next and plays it if it still can. Take those runes first and you deny it.
 - **Weak spots.** Each monster takes 50% more damage from one element and half from another.
-- **Chains** work at half strength, ignore locks and never spend your power, so luck matters less than planning.
+- **Chains** work at half strength and never spend your power, so luck matters less than planning.
 
 ## Monsters
 

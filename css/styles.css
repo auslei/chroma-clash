@@ -665,7 +665,6 @@ body.shake-lg .app { animation: appShakeLg .42s steps(2, end) 1; }
 .conditions { display: flex; align-items: center; gap: 4px; height: 20px; margin-top: 6px; overflow: hidden; }
 .cond { padding: 2px 4px; border: 1px solid var(--edge); background: #0d0a21; color: var(--muted); font-size: 6px; }
 .cond .pixel-svg { width: 12px; height: 12px; }
-.lock-mark { width: 9px; height: 10px; background: var(--lock-icon) center / contain no-repeat; }
 .cond--burn { border-color: var(--red-d); color: var(--red-l); }
 .cond--soak { border-color: var(--blue-d); color: var(--blue-l); }
 
@@ -866,8 +865,8 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
 /* Land the other side has just taken: off limits this turn. */
 .tile.is-guarded { box-shadow: inset 0 0 0 2px var(--foe); }
 .tile.is-guarded.is-yours { box-shadow: inset 0 0 0 2px var(--you); }
-.tile.is-color-locked .tile-art { opacity: .42; filter: grayscale(.45); }
-.tile.is-color-locked::before {
+.tile.is-guarded .tile-art { opacity: .42; filter: grayscale(.45); }
+.tile.is-guarded::before {
   z-index: 2; opacity: 1;
   background: var(--lock-icon) right 6% bottom 6% / 36% no-repeat;
 }
@@ -1517,7 +1516,7 @@ body.is-enemy-turn .board-hint { opacity: 0; pointer-events: none; }
 
 @media (max-width: 340px) {
   .enemy-heading h2 { font-size: 7.5px; }
-  .cond .pixel-svg, .lock-mark { width: 7px; height: 8px; }
+  .cond .pixel-svg { width: 7px; height: 8px; }
   /* Keep the HP lines on one line when a 3-digit HP value loses its leading digit. */
   .hp-label { gap: 3px; }
   .hp-name { font-size: 5.5px; gap: 3px; white-space: nowrap; }

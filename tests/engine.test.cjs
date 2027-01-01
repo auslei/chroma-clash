@@ -86,12 +86,11 @@ test('swapping two equal runes does nothing, even beside a four-colour square', 
   assert.equal(move.square, null); assert.equal(move.clusters.length, 0);
 });
 
-test('a duelist with every move locked gets a playable board', () => {
+test('a duelist with no moves gets a playable board', () => {
   const s = fresh();
   const open = E.ensurePlayable(s, 'player', E.makeRng(1));
   assert.equal(open, false, 'a playable board is left alone');
-  s.board = board([]);
-  s.player.locked = ['heal', 'ward', 'power'];
+  s.board = s.board.map((_, i) => ['heal', 'ward', 'power'][(Math.floor(i / 9) + i % 9) % 3]);
   assert.equal(E.legalMoves(s, 'player').length, 0);
   assert.equal(E.ensurePlayable(s, 'player', E.makeRng(1)), true);
   assert.ok(E.legalMoves(s, 'player').length > 0);
@@ -240,12 +239,12 @@ test('a new rift and a retry both start clean and keep training', () => {
   const enemyHp = s.enemy.maxHp;
   for (const again of [false, true]) {
     if (again) {
-      s.player.hp = 0; s.player.locked = ['fire']; s.player.burn = { damage: 3, turns: 1 }; s.land[4] = 2; s.enemy.hp = 7; s.phase = 'defeat';
+      s.player.hp = 0; s.player.burn = { damage: 3, turns: 1 }; s.land[4] = 2; s.enemy.hp = 7; s.phase = 'defeat';
       E.retryStage(s, E.makeRng(3));
     }
     assert.equal(s.stage, 2); assert.equal(s.phase, 'idle'); assert.equal(s.player.atkRank, 1);
     assert.equal(s.player.hp, s.player.maxHp); assert.equal(s.enemy.hp, enemyHp);
-    assert.deepEqual(s.player.locked, []); assert.equal(s.player.burn, null);
+    assert.equal(s.player.burn, null);
     assert.ok(s.land.every((v) => v === 0)); assert.ok(s.intent);
   }
 });
@@ -255,7 +254,7 @@ test('a real save loads, and old or damaged ones are refused', () => {
   assert.equal(E.isValidState(copy()), true);
   const breakers = [
     (s) => { s.version = 3; }, (s) => { s.board.pop(); }, (s) => { s.board[0] = 'red'; },
-    (s) => { s.land[0] = 7; }, (s) => { s.land = null; }, (s) => { s.player.locked = ['x']; },
+    (s) => { s.land[0] = 7; }, (s) => { s.land = null; }, (s) => { s.guard.cells = ['x']; },
     (s) => { s.enemy.ward = 2; }, (s) => { s.enemy.weak = 'heal'; }, (s) => { s.player.hp = 1e9; },
     (s) => { s.intent = 'nap'; }, (s) => { s.phase = 'enemy'; }, (s) => { delete s.stageStart; }, (s) => { delete s.stats.damage; }
   ];

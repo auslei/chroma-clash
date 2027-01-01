@@ -101,21 +101,7 @@ for (const [me, foe, owner] of BOTH) {
     const w = run(lineUp('ward')); play(w, me, SWAP); assert.ok(w[me].ward > 0);
   });
 
-  test(me + ': a matched colour is locked for exactly one turn', () => {
-    const s = run(lineUp('fire'));
-    play(s, me, SWAP);
-    s.board = lineUp('fire');
-    assert.equal(legal(s, me, SWAP), false);
-    s.guard.cells = [];
-    assert.equal(legal(s, foe, SWAP), true, 'the other duelist is unaffected');
-    s.board = lineUp('bronze');
-    assert.equal(legal(s, me, SWAP), true);
-    play(s, me, SWAP);
-    s.board = lineUp('fire');
-    assert.equal(legal(s, me, SWAP), true);
-  });
-
-  test(me + ': the four-colour square hits far harder and locks every attack', () => {
+  test(me + ': the four-colour square hits far harder than a match', () => {
     const square = board([[0, 0, 'fire'], [0, 1, 'water'], [1, 0, 'lightning'], [1, 2, 'bronze']]);
     const swap = [at(1, 1), at(1, 2)];
     const s = run(square);
@@ -123,9 +109,6 @@ for (const [me, foe, owner] of BOTH) {
     const burst = play(s, me, swap).find((e) => e.type === 'burst').result;
     const single = match(play(run(lineUp('bronze')), me, SWAP)).damage;
     assert.ok(burst.damage >= single * 2, burst.damage + ' vs ' + single);
-    assert.deepEqual(s[me].locked.slice().sort(), ['bronze', 'fire', 'lightning', 'water']);
-    const locked = run(square); locked[me].locked = ['fire'];
-    assert.equal(legal(locked, me, swap), false);
   });
 
   test(me + ': chains deal half damage and leave stored power alone', () => {
@@ -152,7 +135,7 @@ for (const [me, foe, owner] of BOTH) {
     const s = run(lineUp('bronze'));
     const first = match(play(s, me, SWAP)).damage;
     for (const c of [0, 1, 2]) assert.equal(s.land[at(4, c)], owner);
-    s.board = lineUp('bronze'); s[me].locked = [];
+    s.board = lineUp('bronze');
     assert.ok(match(play(s, me, SWAP)).damage > first);
   });
 
@@ -186,8 +169,39 @@ for (const [me, foe] of BOTH) {
     const elsewhere = [at(0, 7), at(1, 7)];
     assert.equal(legal(s, foe, elsewhere), true, 'the rest of the board stays open');
     play(s, foe, elsewhere);
-    s[foe].locked = []; s.board = lineUp('bronze');
+    s.board = lineUp('bronze');
     assert.equal(legal(s, foe, SWAP), true, 'open again a turn later');
+  });
+
+  test(me + ': land taken by a chain locks too, and runes elsewhere never do', () => {
+    let chains = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const s = E.createRunState(seed);
+      s.player.hp = s.player.maxHp = s.enemy.hp = s.enemy.maxHp = 5000;
+      const waves = Array.from(E.resolveTurn(s, me, E.legalMoves(s, me)[0], E.makeRng(seed))).filter((e) => e.type === 'wave');
+      if (waves.length < 2) continue;
+      chains++;
+      const taken = s.land.flatMap((v, i) => (v ? [i] : []));
+      waves.forEach((w) => w.cells.forEach((i) => assert.ok(taken.includes(i))));
+      // Exactly the land taken this turn is locked, and any rune on it, old or new.
+      assert.deepEqual(Array.from(new Set(s.guard.cells)).sort((x, y) => x - y), taken);
+      for (const m of E.legalMoves(s, foe)) {
+        const used = [m.a, m.b].concat(m.clusters.flatMap((c) => c.cells), m.square || []);
+        assert.ok(!used.some((i) => taken.includes(i)));
+      }
+      // Every other matching swap is open to both, including the colour just matched.
+      const all = E.legalMoves(s, me);
+      const clear = all.filter((m) => ![m.a, m.b].concat(m.clusters.flatMap((c) => c.cells), m.square || []).some((i) => taken.includes(i)));
+      assert.equal(E.legalMoves(s, foe).length, clear.length);
+    }
+    assert.ok(chains >= 3, 'only ' + chains + ' chains seen');
+  });
+
+  test(me + ': matching a colour does not lock it', () => {
+    const s = run(lineUp('fire'));
+    play(s, me, SWAP);
+    s.board = lineUp('fire');
+    assert.equal(legal(s, me, SWAP), true);
   });
 
   test(me + ': land you already owned is not guarded again', () => {
@@ -209,9 +223,7 @@ test('a turn lasts 5 seconds and training makes it longer', () => {
 
 test('two passes in a row hit both duelists and refresh the board; one does not', () => {
   const s = run(lineUp('fire'));
-  s.player.locked = ['fire'];
   assert.equal(E.passTurn(s, 'player'), false);
-  assert.deepEqual(s.player.locked, [], 'a passed turn uses up the lock');
   assert.equal(E.passTurn(s, 'enemy'), true);
   const before = s.board;
   const hits = E.riftStorm(s, E.makeRng(2));

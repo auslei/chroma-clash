@@ -41,8 +41,7 @@
     'Save power for a burst. The bonus is spent on your very next attack.',
     'Before a big hit, check the monster\'s weakness. Before a shielded one, bring bronze.',
     'Fight on your own land: every rune matched there adds 15% to the attack.',
-    'Land you have just taken is off limits to the monster for a turn. Take the tiles it needs.',
-    'After a burst all your attacks are locked. Plan a heal, a ward or a power match to follow it.'
+    'Land you have just taken is off limits to the monster for a turn. Take the tiles it needs.'
   ];
 
   let state = null;
@@ -633,17 +632,12 @@
   const runeIcons = (colors) => colors.map((c) => P.tile(c)).join('');
   const runeNames = (colors) => colors.map((c) => E.COLOR_META[c].label).join(', ');
 
-  /** Burn, soak and locked colours. The row keeps its height when empty. */
+  /** Burn and soak. The row keeps its height when empty. */
   function conditionsHTML(duelist) {
     let html = '';
     if (duelist.burn) html += '<span class="cond cond--burn" title="Burning: ' + duelist.burn.damage +
       ' damage on each of the next ' + duelist.burn.turns + ' turns">BURN ' + duelist.burn.damage + '×' + duelist.burn.turns + '</span>';
     if (duelist.soaked) html += '<span class="cond cond--soak" title="Soaked: the next lightning does double damage">WET</span>';
-    if (duelist.locked.length) {
-      const when = duelist === state.player && state.phase === 'idle' ? 'this turn' : 'next turn';
-      html += '<span class="cond cond--lock" role="img" aria-label="Locked ' + when + ': ' + runeNames(duelist.locked) + '" title="Locked ' + when + ': ' +
-        runeNames(duelist.locked) + '"><i class="lock-mark" aria-hidden="true"></i>' + runeIcons(duelist.locked) + '</span>';
-    }
     return html;
   }
 
@@ -816,19 +810,17 @@
     }
   }
 
-  /** Selection, land and lock marks. Locks only show while it is your move. */
+  /** Selection, land and lock marks. */
   function syncTiles() {
-    const shown = state.phase === 'idle' ? state.player.locked : [];
-    // Guarded land is shown to whoever it blocks: you now, or the monster on its turn.
+    // Land just taken is shown locked to whoever it blocks: you now, or the monster on its turn.
     const guards = (state.phase === 'idle' && state.guard.by === 'enemy') || (state.phase === 'enemy' && state.guard.by === 'player')
       ? state.guard.cells : [];
     $$('.tile', dom.board).forEach((el, i) => {
-      const color = state.board[i], owner = state.land[i], isGuarded = guards.includes(i), isLocked = isGuarded || shown.includes(color), isSel = selected === i;
+      const color = state.board[i], owner = state.land[i], isLocked = guards.includes(i), isSel = selected === i;
       el.classList.toggle('is-selected', isSel);
       el.classList.toggle('is-yours', owner === 1);
       el.classList.toggle('is-foes', owner === 2);
-      el.classList.toggle('is-color-locked', isLocked);
-      el.classList.toggle('is-guarded', isGuarded);
+      el.classList.toggle('is-guarded', isLocked);
       el.setAttribute('aria-pressed', isSel ? 'true' : 'false');
       el.setAttribute('aria-label', E.COLOR_META[color].label + ' rune, row ' + (Math.floor(i / COLS) + 1) + ', column ' + (i % COLS + 1) +
         (owner === 1 ? ', your land' : owner === 2 ? ', monster land' : '') + (isLocked ? ', locked this turn' : ''));
@@ -1388,13 +1380,12 @@
     locked = true;
 
     const move = E.readSwap(state.board, a, b);
-    const blocked = E.blockedColors(state, 'player', move);
     const guarded = E.guardedCells(state, 'player', move);
     const matches = move.clusters.length || move.square;
-    if (!matches || blocked.length || guarded.length) {
+    if (!matches || guarded.length) {
       playSfx('invalid');
       [a, b].forEach((i) => tileAt(i).classList.add('is-invalid'));
-      const title = !matches ? 'YOUR TURN' : blocked.length ? runeNames(blocked).toUpperCase() + ' LOCKED' : 'GUARDED LAND';
+      const title = matches ? 'LAND LOCKED' : 'YOUR TURN';
       setTurnPhase('idle', title, matches ? 'FREE AGAIN NEXT TURN' : 'NO MATCH · TRY AGAIN');
       await wait(T(440));
       [a, b].forEach((i) => tileAt(i).classList.remove('is-invalid'));
@@ -1518,19 +1509,18 @@
     const note = (title, text) => '<p><b>' + title + '</b>' + text + '</p>';
     return '<div class="rules-steps">' +
         '<div class="rule-step"><span>01</span><h3>SWAP</h3><p>Swap two neighbouring runes to line up three or more. A swap that does nothing is free.</p></div>' +
-        '<div class="rule-step"><span>02</span><h3>PLAN</h3><p>Colours you match are locked for your next turn. The monster shows the colour it wants: take it first.</p></div>' +
+        '<div class="rule-step"><span>02</span><h3>PLAN</h3><p>Land you take is locked to the monster for a turn. It shows the colour it wants: take it first.</p></div>' +
         '<div class="rule-step"><span>03</span><h3>CONQUER</h3><p>Runes you match become your land. Attack from it, and enclose tiles to capture them.</p></div>' +
       '</div>' +
       '<div class="rules-notes">' +
-        note('ELEMENTAL BURST', 'Swap so a 2×2 square holds one fire, one water, one lightning and one bronze. It deals ' + E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT + ' damage, then locks all four.') +
-        note('COLOUR LOCK', 'Locked runes are dimmed. Runes that fall into a match by themselves ignore locks and do not cause them.') +
-        note('LAND', 'Tiles you have just taken are guarded: your opponent cannot move or match runes on them next turn. Each rune matched on your own land adds 15% to an attack. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them. Captures deal damage through wards.') +
+        note('ELEMENTAL BURST', 'Swap so a 2×2 square holds one fire, one water, one lightning and one bronze. It deals ' + E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT + ' damage.') +
+        note('LAND', 'Tiles you take this turn, chains included, are locked: your opponent cannot move or match the runes on them next turn, whatever their colour. Each rune matched on your own land adds 15% to an attack. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them. Captures deal damage through wards.') +
         note('TIME', 'You have ' + (state ? E.turnSeconds(state) : 5) + ' seconds to swap, and camp can add more. Out of time or out of moves passes your turn. If you both pass in a row, each of you takes a random attack and the board is recast.') +
         note('CHAINS', 'Falling runes that line up work at half strength and never spend your power.') +
       '</div>' +
       '<div class="rules-effect" aria-label="Rune effects by match length">' + effects + '</div>' +
       '<div class="rules-notes">' +
-        note('SAME RULES FOR BOTH', 'The monster plays on the same board with the same runes, locks and land.') +
+        note('SAME RULES FOR BOTH', 'The monster plays on the same board with the same runes and land.') +
         note('MONSTERS', 'Each one is weak to one element (+50%) and tough against another (half damage). Every fourth rift is a boss with more health and attack.') +
       '</div>';
   }
