@@ -71,7 +71,7 @@ The chance of an attack's effect grows with the match: 15% for 3, 35% for 4, cer
 - **Land.** Runes you match turn their tiles into your land. Each rune matched on your own land adds 15% to an attack.
 - **Eruption.** With 10 or more land, spend your turn to blow it all up. It starts at 700% of attack and grows with every tile up to 25. You keep the land you took on your last turn. Wards block it.
 - **Special runes.** Matching 4 with a swap leaves a row rune, which clears its row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off and claim everything it clears, except locked land. Yours is locked to the monster for one turn; after that it can steal it.
-- **Locked land.** Tiles you take in a turn, chains included, are locked to your opponent for their next turn: no moving or matching runes there, whatever their colour. Use it to deny what they need.
+- **Locked land.** Tiles you take in a turn, chains included, are locked to your opponent for their next turn: no moving or matching runes there, whatever their colour. Locked runes sit out of a match; the free ones still count. Use it to deny what they need.
 - **Captures.** Fully enclose up to 8 connected tiles to take them. The board edge counts as a wall. Each tile deals 20% of your attack, straight through wards.
 - **The monster's plan.** It announces the colour it wants next, or an eruption, and does it if it still can. Take those runes first, or cut its land below 10, and you deny it.
 - **Weak spots.** Each monster takes 50% more damage from one element and half from another.

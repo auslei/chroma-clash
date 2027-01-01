@@ -1530,7 +1530,7 @@
     syncTiles();
     locked = true;
 
-    const move = E.readSwap(state.board, a, b);
+    const move = E.readMove(state, 'player', a, b);
     const guarded = E.guardedCells(state, 'player', move);
     const matches = move.clusters.length || move.square;
     const stunned = E.stunBlocks(state, 'player', move);

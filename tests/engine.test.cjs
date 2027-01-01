@@ -319,6 +319,26 @@ test('a special rune set off by a chain hits at half strength', () => {
   assert.ok(seen >= 1);
 });
 
+test('a locked rune sits out of a match instead of blocking it', () => {
+  // Moving (3, 4) down makes a row of three, and a diagonal that ends on a locked rune.
+  const setup = (placed) => {
+    const s = fresh();
+    s.board = board(placed);
+    s.land[at(6, 6)] = 2; s.guard = { by: 'enemy', cells: [at(6, 6)] };
+    return s;
+  };
+  const diagonal = [[3, 4, 'bronze'], [5, 5, 'bronze'], [6, 6, 'bronze']];
+  const s = setup([...diagonal, [4, 3, 'bronze'], [4, 5, 'bronze']]);
+  const swap = { a: at(3, 4), b: at(4, 4) }, isLegal = (x) => E.legalMoves(x, 'player').some((m) => m.a === swap.a && m.b === swap.b);
+  assert.ok(isLegal(s));
+  const match = Array.from(E.resolveTurn(s, 'player', swap, E.makeRng(1))).find((e) => e.type === 'match');
+  assert.deepEqual(match.cells, [at(4, 3), at(4, 4), at(4, 5)]);
+  // Without the row, the only match needs the locked rune, so the swap is refused as locked.
+  const needy = setup(diagonal);
+  assert.ok(!isLegal(needy));
+  assert.deepEqual(E.guardedCells(needy, 'player', E.readMove(needy, 'player', swap.a, swap.b)), [at(6, 6)]);
+});
+
 test('the monster never erupts without announcing it', () => {
   for (let seed = 1; seed <= 40; seed++) {
     const s = fresh(seed);

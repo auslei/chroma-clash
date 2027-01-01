@@ -96,3 +96,4 @@ Second half, step 2 (adjusted after the playtest):
 ## Playtest 2 (2027-01-01)
 - Locks belong to land, not colour: everything taken in a turn locks, chains included, and nothing else does.
 - Step 1b: a monster with no legal swap now passes instead of erupting unannounced. The sound of the new music still needs a listener's judgement.
+- A locked rune now sits out of a match. Before, one locked rune touching a match (often by a diagonal) refused the whole swap, even when the free runes matched by themselves. The chain-lock acceptance test was updated to this rule.

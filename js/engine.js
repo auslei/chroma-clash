@@ -305,6 +305,24 @@
     return { a, b, clusters: findClusters(next, COLS, ROWS, swapShapes(next, a, b)), square: findSquare(next, a, b) };
   }
 
+  /** The board with every rune locked to this duelist blanked out. */
+  function openBoard(state, actor) {
+    const locked = lockedFor(state, actor);
+    return locked.length ? state.board.map((color, i) => (locked.includes(i) ? null : color)) : state.board;
+  }
+
+  /**
+   * What a swap makes for this duelist. Locked runes sit out, so the free ones still match.
+   * A swap that only works with locked runes is returned as it is, and guardedCells refuses it.
+   */
+  function readMove(state, actor, a, b, open = openBoard(state, actor)) {
+    if (open !== state.board && open[a] && open[b]) {
+      const move = readSwap(open, a, b);
+      if (move.clusters.length || move.square) return move;
+    }
+    return readSwap(state.board, a, b);
+  }
+
   /** The move's cells that the opponent took last turn, chains included, and still guards. */
   function guardedCells(state, actor, move) {
     if (state.guard.by === actor || !state.guard.cells.length) return [];
@@ -318,9 +336,9 @@
 
   /** Swaps this duelist may play now. */
   function legalMoves(state, actor) {
-    const out = [];
+    const out = [], open = openBoard(state, actor);
     for (const [a, b] of allSwaps(COLS, ROWS)) {
-      const move = readSwap(state.board, a, b);
+      const move = readMove(state, actor, a, b, open);
       if ((move.clusters.length || move.square) && !stunBlocks(state, actor, move) && !guardedCells(state, actor, move).length) out.push(move);
     }
     return out;
@@ -688,7 +706,7 @@
    */
   function* resolveTurn(state, actor, move, rng) {
     const foe = state[opponent(actor)];
-    const first = readSwap(state.board, move.a, move.b);
+    const first = readMove(state, actor, move.a, move.b);
     let clusters = first.clusters, square = first.square;
     state.board = swapped(state.board, move.a, move.b);
     const locked = lockedFor(state, actor);
@@ -1062,7 +1080,7 @@
     SIZE_MULT, ELEMENT_MULT, WARD_BLOCK, POWER_BONUS, HEAL_SHARE, BURST_MULT, LAND_BONUS, CAPTURE_LIMIT,
     BOSS_HP_MULT, BOSS_ATK_MULT, BOSS_START_WARD, BOSS_START_POWER, ENEMY_GROWTH,
     attackForRank, maxHpForRank, upgradeCost, rewardForStage, attackOf, turnSeconds, SECONDS_STEP,
-    makeRng, areAdjacent, findClusters, swapped, findSquare, readSwap, guardedCells, legalMoves,
+    makeRng, areAdjacent, findClusters, swapped, findSquare, readSwap, readMove, guardedCells, legalMoves,
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, ERUPT_MIN, ERUPT_FULL,
     applyCluster, applyBurst, startTurn, skipTurn, stunBlocks, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,

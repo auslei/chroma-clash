@@ -195,10 +195,15 @@ for (const [me, foe] of BOTH) {
         const used = [m.a, m.b].concat(m.clusters.flatMap((c) => c.cells), m.square || []);
         assert.ok(!used.some((i) => taken.includes(i)));
       }
-      // Every other matching swap is open to both, including the colour just matched.
-      const all = E.legalMoves(s, me);
-      const clear = all.filter((m) => ![m.a, m.b].concat(m.clusters.flatMap((c) => c.cells), m.square || []).some((i) => taken.includes(i)));
-      assert.equal(E.legalMoves(s, foe).length, clear.length);
+      // Every swap that still matches with the locked runes left out is open, including the colour just matched.
+      const open = s.board.map((color, i) => (taken.includes(i) ? null : color));
+      const clear = E.legalMoves(s, me).filter((m) => {
+        if (taken.includes(m.a) || taken.includes(m.b)) return false;
+        const left = E.readSwap(open, m.a, m.b);
+        return left.clusters.length > 0 || !!left.square;
+      });
+      const pairs = (moves) => moves.map((m) => m.a + '-' + m.b);
+      assert.deepEqual(pairs(E.legalMoves(s, foe)), pairs(clear));
     }
     assert.ok(chains >= 3, 'only ' + chains + ' chains seen');
   });
