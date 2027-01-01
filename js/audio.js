@@ -4,19 +4,33 @@
 
   const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
-  // A gentle 32-step A-minor loop. 16th-note steps at ~108 BPM.
-  const BASS = [
-    45, null, null, null, 45, null, 40, null,
-    41, null, null, null, 41, null, 43, null,
-    45, null, null, null, 45, null, 48, null,
-    41, null, 43, null, 43, null, 47, null
-  ];
-  const LEAD = [
-    76, null, 72, null, 69, 72, 76, null,
-    74, null, 72, null, 69, null, 67, null,
-    69, null, 72, null, 76, 79, 76, null,
-    74, 72, 74, null, 71, null, 67, null
-  ];
+  // Themes: one chord and one line of eighth notes per bar ('-' is a rest).
+  // Chords are [bass note, chord tones]. Numbers are MIDI notes.
+  const Am = [45, [57, 60, 64]], F = [41, [57, 60, 65]], C = [48, [55, 60, 64]], G = [43, [55, 59, 62]];
+  const Dm = [38, [57, 62, 65]], E = [40, [56, 59, 64]], Em = [40, [55, 59, 64]], Gm = [43, [58, 62, 67]];
+  const Bb = [46, [58, 62, 65]], A = [45, [57, 61, 64]];
+  const lines = (text) => text.trim().split('|').map((bar) => bar.trim().split(/\s+/).map((n) => (n === '-' ? null : Number(n))));
+  const VERSE = '69 - 72 76 - 74 72 - | 77 - 76 72 - 69 72 - | 76 - 74 72 - 67 72 - | 74 - 71 67 - 71 74 - |' +
+    '69 - 72 76 - 81 79 - | 77 - 81 77 - 76 72 - | 74 - 77 74 - 72 69 - | 71 - 68 71 - 76 - -';
+  const LIFT = '81 - - 79 77 - 76 - | 79 - - 77 74 - 71 - | 76 - 79 83 - 79 76 - | 81 - - 76 72 - 69 - |' +
+    '77 - 76 77 - 81 - - | 79 - 77 79 - 83 - - | 80 - 76 71 - 76 80 - | 83 - 80 76 - - - -';
+  const VERSE_CHORDS = [Am, F, C, G, Am, F, Dm, E], LIFT_CHORDS = [F, G, Em, Am, F, G, E, E];
+  const THEMES = {
+    title: { bpm: 84, drums: 0, lead: 'triangle', chords: VERSE_CHORDS, melody: lines(VERSE) },
+    battle: {
+      bpm: 112, drums: 1, lead: 'square',
+      chords: VERSE_CHORDS.concat(VERSE_CHORDS, LIFT_CHORDS), melody: lines(VERSE + '|' + VERSE + '|' + LIFT)
+    },
+    boss: {
+      bpm: 136, drums: 2, lead: 'square',
+      chords: [Dm, Dm, Bb, A, Dm, Gm, A, A, Bb, C, Dm, Dm, Gm, Dm, A, A],
+      melody: lines('74 - 74 77 - 76 74 - | 81 - 77 74 - 77 76 - | 82 - 81 77 - 74 77 - | 76 - 73 69 - 73 76 - |' +
+        '74 - 77 81 - 86 84 - | 82 - 79 74 - 79 82 - | 81 - 79 76 - 73 76 - | 73 - 76 79 - 81 - - |' +
+        '82 - - 81 77 - 74 - | 84 - - 82 79 - 76 - | 81 - 77 74 77 81 86 - | 84 - 81 77 - 74 - - |' +
+        '82 - 79 74 79 82 86 - | 81 - 77 74 - 69 74 - | 73 76 79 82 - 79 76 - | 73 - 76 - 81 - - -')
+    }
+  };
+  const DANGER_TEMPO = 1.16;
 
   class SoundEngine {
     constructor(enabled) {
@@ -29,7 +43,8 @@
       this.musicWanted = false;
       this.musicStep = 0;
       this.nextNoteTime = 0;
-      this.stepDur = 60 / 108 / 4;
+      this.theme = THEMES.title;
+      this.danger = false;
       this._visibilityHandler = null;
     }
 
@@ -56,6 +71,17 @@
         this.musicGain = this.ctx.createGain();
         this.musicGain.gain.value = 0.26;
         this.musicGain.connect(this.master);
+
+        // A soft echo makes the lead sound fuller.
+        this.echo = this.ctx.createDelay(1);
+        this.echo.delayTime.value = 0.27;
+        const feedback = this.ctx.createGain(), wet = this.ctx.createGain();
+        feedback.gain.value = 0.32;
+        wet.gain.value = 0.4;
+        this.echo.connect(feedback);
+        feedback.connect(this.echo);
+        this.echo.connect(wet);
+        wet.connect(this.musicGain);
 
         // Pre-build a second of white noise for hits, whooshes and hats.
         const len = Math.floor(this.ctx.sampleRate * 1.0);
@@ -116,6 +142,14 @@
       }
     }
 
+    /** Pick the music for the moment: 'title', 'battle' or 'boss', and whether the player is in danger. */
+    setScene(name, danger) {
+      const theme = THEMES[name] || THEMES.battle;
+      if (theme !== this.theme) this.musicStep = 0;
+      this.theme = theme;
+      this.danger = !!danger;
+    }
+
     startMusic() {
       this.musicWanted = true;
       this.ensure();
@@ -146,26 +180,52 @@
       if (!this.ctx || !this.enabled) return;
       if (this.nextNoteTime < this.ctx.currentTime - 0.3) this.nextNoteTime = this.ctx.currentTime + 0.08;
       while (this.nextNoteTime < this.ctx.currentTime + 0.24) {
-        this._musicStep(this.musicStep, this.nextNoteTime);
-        this.musicStep = (this.musicStep + 1) % 32;
-        this.nextNoteTime += this.stepDur;
+        const dur = 60 / (this.theme.bpm * (this.danger ? DANGER_TEMPO : 1)) / 4;
+        this._musicStep(this.musicStep, this.nextNoteTime, dur);
+        this.musicStep = (this.musicStep + 1) % (this.theme.chords.length * 16);
+        this.nextNoteTime += dur;
       }
     }
 
-    _musicStep(step, time) {
-      const dur = this.stepDur;
-      const b = BASS[step];
-      if (b != null) {
-        this._osc(midi(b), dur * 1.75, 'triangle', 0.12, null, time, this.musicGain);
+    /** One sixteenth note of every part: bass, arpeggio, lead, drums, and a heartbeat in danger. */
+    _musicStep(step, time, dur) {
+      const { chords, melody, drums, lead } = this.theme, out = this.musicGain;
+      const bar = Math.floor(step / 16), beat = step % 16;
+      const [root, tones] = chords[bar];
+
+      const bassOn = drums === 2 || this.danger ? beat % 2 === 0 : [0, 6, 8, 14].includes(beat);
+      if (bassOn) {
+        const note = beat % 8 === 6 || (drums === 2 && beat % 4 === 2) ? root + 12 : root;
+        this._osc(midi(note), dur * 1.8, 'triangle', 0.15, null, time, out);
       }
-      const l = LEAD[step];
-      if (l != null) {
-        this._osc(midi(l), dur * 1.35, 'triangle', 0.07, null, time, this.musicGain);
-        this._osc(midi(l), dur * 1.1, 'square', 0.016, null, time + dur * 1.5, this.musicGain);
+
+      if (drums === 0 ? beat % 2 === 0 : true) {
+        const note = tones[[0, 1, 2, 1][(drums === 0 ? beat / 2 : beat) % 4]] + (beat >= 8 ? 12 : 0);
+        this._osc(midi(note), dur * 1.1, 'triangle', 0.032, null, time, out);
       }
-      // Very quiet 8-bit tick on the off-beats.
-      if (step % 4 === 2) this._noise(0.035, 0.028, time, 5000, 'highpass', this.musicGain);
-      if (step === 8 || step === 24) this._noise(0.11, 0.04, time, 900, 'lowpass', this.musicGain);
+
+      const note = beat % 2 === 0 ? melody[bar][beat / 2] : null;
+      if (note != null) {
+        const loud = lead === 'square' ? 0.034 : 0.07;
+        this._osc(midi(note), dur * 2.6, lead, loud, null, time, out);
+        this._osc(midi(note), dur * 2.2, 'triangle', loud, null, time, this.echo);
+        if (drums === 2) this._osc(midi(note - 12), dur * 2.2, 'sawtooth', 0.016, null, time, out);
+      }
+
+      if (drums) {
+        if (beat === 0 || beat === 8 || (drums === 2 && (beat === 6 || beat === 14))) this._osc(120, 0.13, 'sine', 0.3, 42, time, out);
+        if (beat === 4 || beat === 12) this._noise(0.12, 0.12, time, 1900, 'bandpass', out);
+        if (beat % (drums === 2 ? 1 : 2) === 0) this._noise(0.03, beat % 4 === 2 ? 0.045 : 0.022, time, 7000, 'highpass', out);
+        // A short roll leads into every fourth bar.
+        if (bar % 4 === 3 && beat > 12) this._noise(0.07, 0.07, time, 1500, 'bandpass', out);
+      }
+
+      if (this.danger) {
+        // Lub-dub, and a nervous half-step above the chord.
+        if (beat % 8 === 0) this._osc(66, 0.17, 'sine', 0.55, 40, time, out);
+        if (beat % 8 === 2) this._osc(56, 0.2, 'sine', 0.42, 36, time, out);
+        if (beat % 4 === 2) this._osc(midi(tones[2] + (beat > 8 ? 13 : 12)), dur * 1.2, 'square', 0.014, null, time, out);
+      }
     }
 
     _osc(freq, dur, type, vol, slideTo, when, dest, sweepSeconds) {

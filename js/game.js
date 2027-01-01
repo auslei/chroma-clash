@@ -5,12 +5,14 @@
   const E = window.ChromaEngine;
   const P = window.ChromaSprites;
   const CS = window.ChromaSound;
+  const TUT = window.ChromaTutorial;
 
   const COLS = E.COLS, ROWS = E.ROWS, N = E.SIZE;
   const SAVE_KEY = 'chroma-clash-save-v1';
   const BEST_KEY = 'chroma-clash-best-v1';
   const SOUND_KEY = 'chroma-clash-sound-v1';
   const TIMER_KEY = 'chroma-clash-timer-v1';
+  const TUTORIAL_KEY = 'chroma-clash-tutorial-v1';
   const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -68,6 +70,8 @@
   let fitTimer = null;
   let timerOn = true;
   let clock = null;
+  /** During the practice fight: { step, run: the real run, thenRun, quit }. */
+  let tutorial = null;
 
   const ui = { focusIndex: 0 };
   const dom = {};
@@ -83,7 +87,7 @@
     const ids = [
       'star-canvas', 'fx-canvas', 'title-screen', 'title-stars', 'title-hero', 'title-enemy',
       'title-runes', 'title-primary', 'title-primary-label', 'title-rules', 'title-new', 'title-best',
-      'title-sound',
+      'title-sound', 'title-tutorial', 'coach', 'coach-step', 'coach-text', 'coach-skip', 'confirm-eyebrow',
       'app', 'brand-mark', 'top-stage', 'top-best', 'btn-rules', 'btn-sound', 'btn-new',
       'sound-label', 'sound-label-short', 'enemy-panel', 'enemy-eyebrow', 'enemy-name', 'boss-chip',
       'ai-chip', 'boss-boons', 'enemy-turn-flag', 'enemy-turn-flag-text',
@@ -149,7 +153,7 @@
   }
 
   function saveState() {
-    if (!state) return;
+    if (!state || tutorial) return;
     if (['idle', 'training', 'defeat'].indexOf(state.phase) === -1) return;
     lsSet(SAVE_KEY, JSON.stringify(state));
     lsSet(BEST_KEY, String(bestStage));
@@ -454,7 +458,6 @@
     dom.titleRunes.innerHTML = P.runeRow();
     dom.titleHero.innerHTML = P.hero();
     dom.titleEnemy.innerHTML = P.enemy('knight');
-    dom.playerSprite.innerHTML = P.hero();
     dom.upgradeAtkIcon.innerHTML = P.tile('bronze');
     dom.upgradeHpIcon.innerHTML = P.tile('heal');
     dom.upgradeTimeIcon.innerHTML = P.tile('lightning');
@@ -486,7 +489,8 @@
     clearHintTimer();
     clearHintClasses();
     document.body.classList.add('is-title');
-    document.body.classList.remove('modal-open');
+    document.body.classList.remove('modal-open', 'is-danger');
+    if (sound) sound.setScene('title', false);
     dom.titleScreen.hidden = false;
     dom.app.inert = true;
     dom.app.setAttribute('aria-hidden', 'true');
@@ -515,10 +519,11 @@
     startAudio();
     playSfx('click');
     if (state) continueRun();
+    else if (bestStage === 0 && !lsGet(TUTORIAL_KEY)) offerTutorial();
     else startNewRunFlow();
   }
 
-  function startNewRunFlow() {
+  function startNewRunFlow(skipRules) {
     stopClock();
     stopHintTimer();
     hideAllModals();
@@ -532,7 +537,8 @@
     setBest(1);
     saveState();
     renderAll();
-    openRules(true);
+    if (skipRules) finishOnboarding();
+    else openRules(true);
     startAudio();
   }
 
@@ -568,6 +574,7 @@
       state.phase = 'idle';
       locked = false;
       renderAll();
+      showYourTurn();
       openTurn();
     }
   }
@@ -579,6 +586,15 @@
     if (!state) return;
     dom.topStage.textContent = 'RIFT ' + pad(state.stage) + ' · ' + (state.enemy.isBoss ? 'BOSS' : 'WILD');
     dom.topBest.textContent = pad(bestStage);
+  }
+
+  const LOW_HP = 30;
+
+  /** Swap a portrait only when it changes, so its animation does not restart. */
+  function setArt(el, key, draw) {
+    if (el.dataset.art === key) return;
+    el.dataset.art = key;
+    el.innerHTML = draw();
   }
 
   function updateEnemyHud(hpOverride, maxOverride) {
@@ -593,7 +609,10 @@
     dom.enemyHpText.classList.toggle('is-long', hpText.length > 11);
     dom.enemyHpTrack.setAttribute('aria-valuenow', String(Math.max(0, Math.round(hp))));
     dom.enemyHpTrack.setAttribute('aria-valuemax', String(Math.round(max)));
-    dom.enemyHpTrack.classList.toggle('is-low', pct <= 30 && hp > 0);
+    const low = pct <= LOW_HP && hp > 0;
+    dom.enemyHpTrack.classList.toggle('is-low', low);
+    dom.enemyPortrait.classList.toggle('is-battered', low);
+    setArt(dom.enemySprite, e.kind + low, () => P.enemy(e.kind, low));
   }
 
   function updatePlayerHud(hpOverride) {
@@ -607,7 +626,13 @@
     dom.playerHpText.classList.toggle('is-long', hpText.length > 11);
     dom.playerHpTrack.setAttribute('aria-valuenow', String(Math.round(hp)));
     dom.playerHpTrack.setAttribute('aria-valuemax', String(Math.round(p.maxHp)));
-    dom.playerHpTrack.classList.toggle('is-low', pct <= 30 && hp > 0);
+    const low = pct <= LOW_HP && hp > 0;
+    dom.playerHpTrack.classList.toggle('is-low', low);
+    setArt(dom.playerSprite, 'hero' + low, () => P.hero(low));
+    // Camp is a safe place, so the alarm is for fights only.
+    const danger = low && state.phase !== 'training' && !titleMode;
+    document.body.classList.toggle('is-danger', danger);
+    if (sound && !titleMode) sound.setScene(state.enemy.isBoss ? 'boss' : 'battle', danger);
     dom.statAttack.textContent = String(E.attackForRank(p.atkRank));
     dom.statXp.textContent = String(p.xp);
     dom.statAttack.classList.toggle('is-long', dom.statAttack.textContent.length > 5);
@@ -738,7 +763,6 @@
     dom.bossBoons.hidden = !e.isBoss;
     dom.bossBoons.textContent = bossBoonText(e);
     dom.enemyPanel.classList.toggle('is-boss', !!e.isBoss);
-    dom.enemySprite.innerHTML = P.enemy(e.kind);
     dom.enemyPortrait.classList.toggle('is-defeated', e.hp <= 0 && state.phase === 'training');
     updateEnemyHud();
     updateEnemyStats();
@@ -746,7 +770,6 @@
   }
 
   function renderPlayer() {
-    dom.playerSprite.innerHTML = P.hero();
     updatePlayerHud();
   }
 
@@ -861,6 +884,7 @@
 
   function showYourTurn() {
     const p = state.player;
+    if (tutorial) { setTurnPhase('idle', 'PRACTICE', lessonNow().title); return; }
     setTurnPhase('idle', p.stunned ? 'STUNNED' : p.chilled && timerOn ? 'CHILLED' : 'YOUR TURN',
       p.stunned ? 'NO ATTACK RUNES THIS TURN' : p.chilled && timerOn ? 'HALF THE TIME. HURRY!' : 'MAKE A MATCH');
   }
@@ -958,6 +982,7 @@
   /** Without the clock, suggest a good swap after a pause. With it, see runClock. */
   function scheduleHint() {
     clearHintTimer();
+    if (tutorial) { showHint(lessonNow().move); return; }
     if (timerOn) return;
     hintTimer = setTimeout(() => {
       hintTimer = null;
@@ -979,7 +1004,7 @@
 
   function startClock() {
     stopClock();
-    if (!timerOn) return;
+    if (!timerOn || tutorial) return;
     const total = E.turnSeconds(state) * 1000;
     clock = { total, left: total, last: performance.now(), frame: 0 };
     dom.turnClock.hidden = dom.turnClockBar.hidden = false;
@@ -1509,11 +1534,14 @@
     const guarded = E.guardedCells(state, 'player', move);
     const matches = move.clusters.length || move.square;
     const stunned = E.stunBlocks(state, 'player', move);
-    if (!matches || guarded.length || stunned) {
+    const taught = tutorial && lessonNow().move;
+    const offScript = !!taught && (taught.a !== Math.min(a, b) || taught.b !== Math.max(a, b));
+    if (!matches || guarded.length || stunned || offScript) {
       playSfx('invalid');
       [a, b].forEach((i) => tileAt(i).classList.add('is-invalid'));
+      if (offScript) setTurnPhase('idle', 'PRACTICE', 'TRY THE GLOWING RUNES');
       const title = !matches ? 'YOUR TURN' : stunned ? 'STUNNED' : 'LAND LOCKED';
-      setTurnPhase('idle', title, !matches ? 'NO MATCH · TRY AGAIN' : stunned ? 'NO ATTACK RUNES THIS TURN' : 'FREE AGAIN NEXT TURN');
+      if (!offScript) setTurnPhase('idle', title, !matches ? 'NO MATCH · TRY AGAIN' : stunned ? 'NO ATTACK RUNES THIS TURN' : 'FREE AGAIN NEXT TURN');
       await wait(T(440));
       [a, b].forEach((i) => tileAt(i).classList.remove('is-invalid'));
       locked = false;
@@ -1527,8 +1555,9 @@
     stopClock();
     state.phase = 'resolving';
     setTurnPhase('resolving', 'RESOLVING YOUR RUNES', 'CHAIN THE LIGHT');
-    const rng = newRng();
+    const rng = tutorial ? E.makeRng(lessonNow().seed) : newRng();
     await playSwap('player', move, rng);
+    if (tutorial) { await nextLesson(); return; }
     if (!(await fightOver())) await enemyPuzzleTurn(rng);
   }
 
@@ -1544,6 +1573,7 @@
     setTurnPhase('resolving', 'ERUPTION', 'YOUR LAND BURNS');
     syncTiles();
     await playEruption('player');
+    if (tutorial) { await nextLesson(); return; }
     if (!(await fightOver())) await enemyPuzzleTurn(newRng());
   }
 
@@ -1592,6 +1622,7 @@
   }
 
   function openConfirm(opts) {
+    dom.confirmEyebrow.textContent = opts.eyebrow || 'ABANDON RUN?';
     dom.confirmTitle.textContent = opts.title || 'START A NEW RUN?';
     dom.confirmBody.textContent = opts.body || 'This erases your current run, XP and training. Your best rift record stays safe.';
     dom.confirmOk.textContent = opts.okLabel || 'START OVER';
@@ -1609,6 +1640,89 @@
       cancelLabel: 'KEEP RUNNING',
       onConfirm: function () { confirmCallback = null; startNewRunFlow(); }
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tutorial: a practice fight on fixed boards, kept apart from the real run
+  // ---------------------------------------------------------------------------
+  const lessonNow = () => TUT.LESSONS[tutorial.step];
+
+  function offerTutorial() {
+    openConfirm({
+      eyebrow: 'FIRST TIME HERE?',
+      title: 'TRY A PRACTICE FIGHT?',
+      body: 'Six quick steps, no timer, and you cannot lose. You can play it again from the title screen.',
+      okLabel: 'SHOW ME HOW',
+      cancelLabel: 'SKIP IT',
+      onConfirm: function () { startTutorial(true); },
+      onCancel: function () { lsSet(TUTORIAL_KEY, '1'); startNewRunFlow(); }
+    });
+  }
+
+  function startTutorial(thenRun) {
+    lsSet(TUTORIAL_KEY, '1');
+    stopClock();
+    hideAllModals();
+    hideTitle();
+    tutorial = { step: 0, run: state, thenRun: !!thenRun, quit: false };
+    state = E.createRunState(1);
+    TUT.begin(state);
+    state.logs = [{ type: 'system', text: 'A friendly slime wobbles up for practice.' }];
+    document.body.classList.add('is-tutorial');
+    dom.coach.hidden = false;
+    showLesson();
+  }
+
+  function showLesson() {
+    const lesson = TUT.setup(state, tutorial.step);
+    state.phase = 'idle';
+    selected = null;
+    dragState = null;
+    dom.coachStep.textContent = (tutorial.step + 1) + ' OF ' + TUT.LESSONS.length + ' · ' + lesson.title;
+    dom.coachText.textContent = lesson.text;
+    renderAll();
+    showYourTurn();
+    openTurn();
+  }
+
+  async function nextLesson() {
+    await wait(T(500));
+    if (tutorial.quit) { leaveTutorial(); return; }
+    if (tutorial.step < TUT.LESSONS.length - 1) { tutorial.step++; showLesson(); return; }
+    await enemyDefeatFx();
+    if (tutorial.quit) { leaveTutorial(); return; }
+    openConfirm({
+      eyebrow: 'PRACTICE COMPLETE',
+      title: 'YOU ARE READY',
+      body: 'One last tip: bigger attack matches are likelier to burn, chill, stun or trip. Real monsters fight back, and you get ' + E.turnSeconds(E.createRunState(1)) + ' seconds a turn.',
+      okLabel: tutorial.run ? 'CONTINUE RUN' : 'START A RUN',
+      cancelLabel: 'TITLE SCREEN',
+      onConfirm: function () { endTutorial(); if (state) continueRun(); else startNewRunFlow(true); },
+      onCancel: function () { endTutorial(); showTitle(); }
+    });
+  }
+
+  function endTutorial() {
+    state = tutorial.run;
+    tutorial = null;
+    document.body.classList.remove('is-tutorial');
+    dom.coach.hidden = true;
+    clearHintTimer();
+  }
+
+  function leaveTutorial() {
+    const { thenRun } = tutorial;
+    endTutorial();
+    if (thenRun) startNewRunFlow();
+    else showTitle();
+  }
+
+  /** Mid-move, wait for the animation: it is still changing the practice board. */
+  function skipTutorial() {
+    if (!tutorial || activeModal) return;
+    playSfx('click');
+    if (locked) tutorial.quit = true;
+    else leaveTutorial();
   }
 
   function openRules(onboarding) {
@@ -1911,6 +2025,8 @@
   function bindEvents() {
     dom.titlePrimary.addEventListener('click', handleTitlePrimary);
     dom.titleRules.addEventListener('click', function () { startAudio(); playSfx('click'); openRules(false); });
+    dom.titleTutorial.addEventListener('click', function () { startAudio(); playSfx('click'); startTutorial(false); });
+    dom.coachSkip.addEventListener('click', skipTutorial);
     dom.titleSound.addEventListener('click', toggleSound);
     dom.titleNew.addEventListener('click', function () { startAudio(); playSfx('click'); requestNewRun(); });
 

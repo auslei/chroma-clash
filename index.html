@@ -47,6 +47,7 @@
             <span aria-hidden="true">▶</span>
           </button>
           <div class="title-actions-row">
+            <button type="button" id="title-tutorial" class="btn btn-ghost">TUTORIAL</button>
             <button type="button" id="title-rules" class="btn btn-ghost">HOW TO PLAY</button>
             <button type="button" id="title-sound" class="btn btn-ghost" aria-pressed="true">SOUND ON</button>
             <button type="button" id="title-new" class="btn btn-ghost" hidden>NEW RUN</button>
@@ -73,6 +74,15 @@
 
   <!-- Game -->
   <div id="app" class="app" inert aria-hidden="true">
+    <!-- Replaces the top bar during the practice fight -->
+    <section class="coach" id="coach" aria-label="Tutorial" hidden>
+      <div class="coach-words" aria-live="polite">
+        <b id="coach-step"></b>
+        <p id="coach-text"></p>
+      </div>
+      <button type="button" class="btn btn-top" id="coach-skip">SKIP</button>
+    </section>
+
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark" id="brand-mark" aria-hidden="true"></span>
@@ -380,7 +390,7 @@
 
     <!-- Confirm -->
     <section class="modal-card confirm-card" id="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" hidden>
-      <span class="eyebrow">ABANDON RUN?</span>
+      <span class="eyebrow" id="confirm-eyebrow">ABANDON RUN?</span>
       <h2 id="confirm-title">START A NEW RUN?</h2>
       <p id="confirm-body">This erases your current run, XP and training. Your best rift record stays safe.</p>
       <div class="confirm-actions">
@@ -395,6 +405,7 @@
   <script src="js/engine.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/tutorial.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

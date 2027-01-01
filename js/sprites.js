@@ -133,7 +133,7 @@
   // ---------------------------------------------------------------------------
   const TILE_PALETTES = {
     fire: { K: '#190711', d: '#9b1d45', m: '#ff3e63', l: '#ff7f87', w: '#fff0cf' },
-    water: { K: '#061326', d: '#145a9b', m: '#24a9f5', l: '#7adfff', w: '#e8fcff' },
+    water: { K: '#061326', d: '#1c6fc4', m: '#4cc3ff', l: '#a8ecff', w: '#ffffff' },
     lightning: { K: '#221405', d: '#b46d19', m: '#ffc83b', l: '#ffe978', w: '#fffbe0' },
     bronze: { K: '#1a0d05', d: '#6e3a17', m: '#b9692f', l: '#e09a5b', w: '#ffe3c2' },
     ward: { K: '#10131c', d: '#6f7b94', m: '#b9c5d9', l: '#e2eaf6', w: '#ffffff' },
@@ -161,19 +161,19 @@
     ]),
     water: drawn([
       '......##......',
-      '......##......',
-      '.....####.....',
       '.....####.....',
       '....######....',
-      '...########...',
-      '...########...',
+      '##############',
+      '.############.',
       '..##########..',
       '..##########..',
       '..##########..',
       '..##########..',
-      '...########...',
+      '.############.',
+      '##############',
       '....######....',
-      '.....####.....'
+      '.....####.....',
+      '......##......'
     ]),
     lightning: drawn([
       '.......######.',
@@ -220,7 +220,7 @@
 
   const TILE_GLINTS = {
     fire: [[6, 2], [5, 4], [4, 5], [3, 7], [3, 8], [6, 9], [7, 9], [6, 10], [7, 10]],
-    water: [[6, 3], [5, 5], [4, 7], [3, 8], [4, 8], [3, 9]],
+    water: [[6, 3], [6, 4], [6, 5], [6, 6], [6, 7], [6, 8], [6, 9], [6, 10], [7, 3], [7, 4], [7, 5], [7, 6], [7, 7], [7, 8], [7, 9], [7, 10], [4, 5], [5, 6], [9, 5], [8, 6], [4, 8], [5, 7], [9, 8], [8, 7]],
     lightning: [[8, 1], [7, 2], [6, 3], [5, 4], [4, 5], [5, 5]],
     bronze: [[3, 1], [4, 1], [5, 1], [2, 2], [3, 2], [2, 3], [5, 8], [5, 9]],
     ward: [[5, 2], [6, 2], [4, 3], [5, 3], [4, 4], [3, 5], [3, 6], [3, 7], [3, 8]],
@@ -254,10 +254,27 @@
     TILE_SVG[color] = matrixToSvg(buildTile(color), TILE_PALETTES[color], 'tile-art');
   }
 
+  /** A duelist's picture. Hurt ones carry red gashes, drawn only over the body. */
+  function portrait(a, hurt, palette, className) {
+    if (hurt) {
+      const h = a.length, w = a[0].length;
+      const gash = (x, y, dx, n) => {
+        for (let i = 0; i < n; i++) {
+          const px = Math.round(w * x) + i * dx, py = Math.round(h * y) + i;
+          for (const cx of [px, px + 1]) if (a[py] && a[py][cx] && a[py][cx] !== '.' && a[py][cx] !== 'K') a[py][cx] = '!';
+        }
+      };
+      gash(0.3, 0.5, 1, 4);
+      gash(0.7, 0.6, -1, 4);
+    }
+    return matrixToSvg(a, Object.assign({ '!': '#ff3b57' }, palette), className);
+  }
+
   // ---------------------------------------------------------------------------
   // Enemy 1 — Gloom Slime
   // ---------------------------------------------------------------------------
-  function buildSlime() {
+
+  function buildSlime(hurt) {
     const W = 24, H = 24;
     const a = canvas(W, H);
     const bodyM = blankMask(W, H);
@@ -314,7 +331,7 @@
     // cheek pixels
     a[16][4] = 'p'; a[16][19] = 'p';
 
-    return matrixToSvg(a, {
+    return portrait(a, hurt, {
       K: '#07140f', m: '#36c972', l: '#94f58e', d: '#17794f',
       W: '#f5ffe4', E: '#0a1b21', w: '#ffffff', p: '#ff7ca1'
     }, 'enemy-art enemy-art--slime');
@@ -323,7 +340,7 @@
   // ---------------------------------------------------------------------------
   // Enemy 2 — Cinder Bat
   // ---------------------------------------------------------------------------
-  function buildBat() {
+  function buildBat(hurt) {
     const W = 24, H = 24;
     const a = canvas(W, H);
     const bodyM = blankMask(W, H);
@@ -377,7 +394,7 @@
     // Belly embers.
     a[15][11] = 'a'; a[15][12] = 'a'; a[13][10] = 'o'; a[13][13] = 'o';
 
-    return matrixToSvg(a, {
+    return portrait(a, hurt, {
       K: '#160a1f', m: '#7f3ace', l: '#b97dff', d: '#4a2274',
       o: '#ff7b3f', r: '#c94b2c', a: '#ffd05a',
       Y: '#ffe653', W: '#fff7e4', E: '#1a0b22'
@@ -387,7 +404,7 @@
   // ---------------------------------------------------------------------------
   // Enemy 3 — Hexcap
   // ---------------------------------------------------------------------------
-  function buildShroom() {
+  function buildShroom(hurt) {
     const W = 24, H = 24;
     const a = canvas(W, H);
     const stemM = blankMask(W, H);
@@ -441,7 +458,7 @@
     // leaf feet
     a[21][8] = 'm'; a[21][9] = 'm'; a[21][14] = 'm'; a[21][15] = 'm';
 
-    return matrixToSvg(a, {
+    return portrait(a, hurt, {
       K: '#1b0a24', m: '#cf4cbd', l: '#ff8adb', d: '#7f2b9d', W: '#ffe9c4',
       c: '#efbd85', s: '#e8c690', t: '#b18a64', E: '#20102b', w: '#ffffff', p: '#ff7ca4'
     }, 'enemy-art enemy-art--shroom');
@@ -450,7 +467,7 @@
   // ---------------------------------------------------------------------------
   // Enemy 4 — Rift Knight (the recurring boss)
   // ---------------------------------------------------------------------------
-  function buildKnight() {
+  function buildKnight(hurt) {
     const W = 24, H = 24;
     const a = canvas(W, H);
     const mask = blankMask(W, H);
@@ -540,7 +557,7 @@
     overlay(a, [[20, 5], [20, 6], [20, 7]], 'W');
     overlay(a, [[21, 8], [21, 9], [21, 10]], 'c');
 
-    return matrixToSvg(a, {
+    return portrait(a, hurt, {
       K: '#0b0919', m: '#4d3f96', l: '#8e82e8', d: '#2b235f',
       g: '#e2ac3c', a: '#ffe27a', p: '#9d2f8d', e: '#5a1b6f', r: '#ff4b9b',
       c: '#42e1ff', W: '#eefcff', h: '#7a4f32'
@@ -550,7 +567,7 @@
   // ---------------------------------------------------------------------------
   // The Wayfarer — hero portrait
   // ---------------------------------------------------------------------------
-  function buildHero() {
+  function buildHero(hurt) {
     const W = 18, H = 22;
     const a = canvas(W, H);
     const mask = blankMask(W, H);
@@ -583,6 +600,11 @@
     a[5][6] = 'f'; a[5][11] = 'f';
     // cheeks
     a[6][6] = 'p'; a[6][11] = 'p';
+    if (hurt) {
+      // One eye shut, a bandage and a cut.
+      a[5][10] = 'p'; a[6][11] = '!'; a[7][10] = '!';
+      for (let x = 5; x <= 12; x++) a[3][x] = x === 10 ? '!' : 'w';
+    }
     // Cloak body shading.
     fill(a, bodyM, (x, y) => {
       if (y === 8 || y === 9) return 'c';
@@ -607,20 +629,16 @@
 
     outline(a, allM, 'K');
 
-    return matrixToSvg(a, {
+    return portrait(a, hurt, {
       K: '#0f0a20', h: '#533a9c', j: '#7758ce', d: '#2b2467', m: '#3e43a0', l: '#6a72da',
       f: '#ffd0a6', p: '#ff8c93', E: '#19112e', c: '#37d8e7', C: '#aaf8ff',
-      g: '#ffd35a', b: '#8d533c'
+      g: '#ffd35a', b: '#8d533c', w: '#f4ecdc'
     }, 'hero-art');
   }
 
-  const ENEMY_SVG = {
-    slime: buildSlime(),
-    bat: buildBat(),
-    shroom: buildShroom(),
-    knight: buildKnight()
-  };
-  const HERO_SVG = buildHero();
+  const enemies = (hurt) => ({ slime: buildSlime(hurt), bat: buildBat(hurt), shroom: buildShroom(hurt), knight: buildKnight(hurt) });
+  const ENEMY_SVG = enemies(false), HURT_ENEMY_SVG = enemies(true);
+  const HERO_SVG = buildHero(false), HURT_HERO_SVG = buildHero(true);
 
   function tile(color, className) {
     let svg = TILE_SVG[color] || TILE_SVG.fire;
@@ -628,11 +646,12 @@
     return svg;
   }
 
-  function enemy(kind) {
-    return ENEMY_SVG[kind] || ENEMY_SVG.slime;
+  function enemy(kind, hurt) {
+    const art = hurt ? HURT_ENEMY_SVG : ENEMY_SVG;
+    return art[kind] || art.slime;
   }
 
-  function hero() { return HERO_SVG; }
+  function hero(hurt) { return hurt ? HURT_HERO_SVG : HERO_SVG; }
 
   // A row of tiny runes used in empty-state decor and the title lockup.
   function runeRow(cls) {

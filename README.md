@@ -35,6 +35,10 @@ Current Chrome, Edge, Firefox, and Safari are supported. The layout covers deskt
 
 A swap that does nothing is free, but the clock keeps running. Near the end of your time the board points out one possible swap. The turn timer can be switched off in the field guide (`RULES`); hints then suggest a good swap after a pause.
 
+## Learning to play
+
+A first visit offers a six-step practice fight with no clock. Play it again any time with `TUTORIAL` on the title screen.
+
 ## How a duel works
 
 ![A duel in progress, with land and the monster's plan](assets/screenshots/gameplay.png)
@@ -49,15 +53,17 @@ You have **20 seconds** to swap, and camp can add more. The clock pauses while a
 
 | Rune | Effect | Match of 3 / 4 / 5 |
 | --- | --- | --- |
-| Fire | Attack. Burns for 25% of the hit on each of the target's next two turns | 90% / 135% / 198% of attack |
-| Water | Attack. Soaks the target | 80% / 120% / 176% |
-| Lightning | Attack. **Double damage** to a soaked target | 100% / 150% / 220% |
-| Bronze | Attack. Destroys a ward and ignores it | 125% / 188% / 275% |
+| Fire | Attack. May **burn**: 40% of the hit at the start of each of the target's next three turns | 90% / 135% / 198% of attack |
+| Ice | Attack. Frosts the target. May **chill**: half the time for you, missed moves for the monster | 80% / 120% / 176% |
+| Lightning | Attack. **Double damage** to a frosted target. May **stun**: no attack runes next turn | 100% / 150% / 220% |
+| Bronze | Attack. Destroys a ward and ignores it. May **trip**: the target loses its next turn | 125% / 188% / 275% |
 | Ward | Blocks part of the next attack | 40% / 60% / 80% |
 | Power | Boosts your next attack | +75% / +125% / +200% |
 | Heal | Restores part of your max HP | 15% / 23% / 33% |
 
 Matches of 6 and 7 are stronger still. Only the strongest ward and power are kept.
+
+The chance of an attack's effect grows with the match: 15% for 3, 35% for 4, certain for 5 or more. Trip has half those odds. Chains never cause effects, and nobody is stunned or tripped two turns in a row.
 
 ### What makes it tactical
 
@@ -76,8 +82,8 @@ Matches of 6 and 7 are stronger still. Only the strongest ward and power are kep
 | Rift | Monster | Weak to | Tough against |
 | --- | --- | --- | --- |
 | 1 | Gloom Slime | Fire | Bronze |
-| 2 | Cinder Bat | Water | Fire |
-| 3 | Hexcap | Bronze | Water |
+| 2 | Cinder Bat | Ice | Fire |
+| 3 | Hexcap | Bronze | Ice |
 | 4 | Rift Knight (**boss**) | Lightning | Fire |
 
 They rotate forever and grow 40% in health and attack each rift. A boss adds 35% health and 25% attack on top, and opens with a 30% ward and +50% power.
@@ -106,6 +112,7 @@ chroma-clash/
 │   ├── engine.js              # Pure, DOM-free symmetric rules engine + monster/player AI (browser + Node)
 │   ├── sprites.js             # Hand-built pixel matrices → crisp SVG art
 │   ├── audio.js               # Web Audio chiptune + SFX synth
+│   ├── tutorial.js            # The practice fight's six fixed boards
 │   └── game.js                # DOM rendering, input, animation sequencing, saves, flows
 ├── assets/
 │   ├── favicon.svg

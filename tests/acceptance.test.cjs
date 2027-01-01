@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const E = require('../js/engine.js');
 const { simulateRun } = require('./simulate.cjs');
+const Tutorial = require('../js/tutorial.js');
 
 let passed = 0;
 function test(name, fn) {
@@ -351,6 +352,31 @@ test('chill halves the player\'s time for one turn, and makes the monster miss m
     if (pick.evaluation.score < best) worse++;
   }
   assert.ok(worse >= 10, 'worse move in only ' + worse + ' of 30');
+});
+
+test('the tutorial teaches six steps with real moves, and the last one wins', () => {
+  const s = E.createRunState(1);
+  Tutorial.begin(s);
+  assert.equal(Tutorial.LESSONS.length, 6);
+  const taught = Tutorial.LESSONS.map((_, i) => {
+    const lesson = Tutorial.setup(s, i), hp = s.enemy.hp, move = lesson.move;
+    assert.ok(E.isValidState(s), lesson.title);
+    assert.equal(E.findClusters(s.board).length, 0, lesson.title + ' starts settled');
+    assert.equal(E.canErupt(s, 'player'), !!move.erupt);
+    let events;
+    if (move.erupt) events = [E.erupt(s, 'player')];
+    else {
+      assert.ok(legal(s, 'player', [move.a, move.b]), lesson.title);
+      events = Array.from(E.resolveTurn(s, 'player', move, E.makeRng(lesson.seed)));
+      assert.ok(events.every((e) => !(e.wave > 1)), lesson.title + ' does not chain');
+    }
+    assert.ok(s.enemy.hp < hp, lesson.title + ' does damage');
+    if (i < 5) assert.ok(s.enemy.hp > 0, lesson.title + ' leaves the slime standing');
+    return events.map((e) => e.type);
+  });
+  assert.equal(s.enemy.hp, 0);
+  assert.equal(s.player.hp, s.player.maxHp);
+  assert.ok(taught[3].includes('blast')); assert.ok(taught[4].includes('burst')); assert.ok(taught[5].includes('erupt'));
 });
 
 test('the monster announces an eruption, and losing the land stops it', () => {
