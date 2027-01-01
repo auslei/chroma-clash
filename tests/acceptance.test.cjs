@@ -167,6 +167,7 @@ for (const [me, foe] of BOTH) {
     const s = run(lineUp('fire'));
     play(s, me, SWAP);
     // Row 4, columns 0-2 is new land. The rival can neither match on it nor move its runes.
+    s.land[at(4, 1)] = 0; // a foothold, so that only the lock can refuse the swap
     s.board = lineUp('bronze');
     assert.equal(legal(s, foe, SWAP), false);
     assert.equal(legal(s, me, SWAP), true, 'its owner may still use it');
@@ -219,6 +220,7 @@ for (const [me, foe] of BOTH) {
     const s = run(lineUp('fire'));
     [0, 1, 2].forEach((c) => { s.land[at(4, c)] = me === 'player' ? 1 : 2; });
     play(s, me, SWAP);
+    s.land[at(4, 1)] = 0; // a foothold, so that only a lock could refuse the swap
     s.board = lineUp('bronze');
     assert.equal(legal(s, foe, SWAP), true);
   });

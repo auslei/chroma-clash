@@ -1177,6 +1177,15 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 .xp-bank strong { color: var(--yellow); font-family: var(--font-display); font-weight: 400; font-size: 22px; line-height: 1.4; text-shadow: 2px 2px 0 #7c4a17; }
 .training-current { flex: 1.35; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px 12px; padding: 7px 10px; background: #0d0a21; border: 1px solid var(--edge-soft); color: var(--dim); font-size: 11px; font-weight: 700; letter-spacing: .03em; }
 .training-current b { color: #fff; font-family: var(--font-display); font-weight: 400; font-size: 10px; letter-spacing: 0; }
+/* Perks: free picks after a fight, then badges beside your health. */
+.camp-heading { margin: 0 0 8px; color: var(--yellow); font-family: var(--font-display); font-size: 9px; font-weight: 400; line-height: 1.5; text-align: left; }
+.perk-choice { margin-bottom: 14px; }
+.perk-card .upgrade-info { padding-right: 0; }
+.perk-card { text-align: left; }
+.perk-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 0; padding: 0; list-style: none; }
+.perk-list li { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 2px; background: #0b0820; border: 1px solid var(--edge-soft); }
+.perk-list svg { width: 14px; height: 14px; }
+.perk-list b { color: #fff; font-family: var(--font-display); font-size: 7px; font-weight: 400; }
 .upgrade-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .upgrade-card {
   --tile-color: var(--red); --tile-glow: rgba(255, 65, 101, .17);

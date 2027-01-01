@@ -67,12 +67,27 @@
   const XP_GROWTH = 1.4;
   const COST_BASE = 45;
   const COST_GROWTH = 1.3;
-  const ENEMY_GROWTH = 1.4;
+  const ENEMY_GROWTH = 1.3;
   // Boss boons sit on top of the normal rift growth.
   const BOSS_HP_MULT = 1.35;
   const BOSS_ATK_MULT = 1.25;
   const BOSS_START_WARD = 0.3;
   const BOSS_START_POWER = 0.5;
+  // Won after a fight. Each rank adds the same again; the ones without a max never run out.
+  // The rune is the perk's icon.
+  const PERKS = {
+    ember: { name: 'Long Embers', rune: 'fire', desc: (r) => 'Your burns last ' + (BURN_TURNS + r) + ' turns.' },
+    hex: { name: 'Cruel Runes', rune: 'water', max: 5, desc: (r) => 'Chill and stun are ' + r * 10 + '% likelier, trip ' + r * 5 + '%.' },
+    vent: { name: 'Thin Crust', rune: 'bronze', max: 2, desc: (r) => 'Erupt from ' + (ERUPT_MIN - 2 * r) + ' land.' },
+    blast: { name: 'Blast Core', rune: 'lightning', desc: (r) => 'Your special runes hit ' + r * 50 + '% harder.' },
+    roots: { name: 'Home Ground', rune: 'power', desc: (r) => 'Each rune matched on your land adds ' + Math.round(landBonus(r) * 100) + '% to an attack.' },
+    spring: { name: 'Wellspring', rune: 'heal', max: 5, desc: (r) => 'Heal ' + r * 3 + '% of your max HP each turn.' },
+    guard: { name: 'First Guard', rune: 'ward', max: 3, desc: (r) => 'Start each fight with a ' + Math.round(startWard(r) * 100) + '% ward.' }
+  };
+  const landBonus = (rank) => LAND_BONUS + 0.06 * rank;
+  const startWard = (rank) => (rank ? 0.1 + 0.2 * rank : 0);
+  /** Only the player has perks. */
+  const perk = (state, actor, id) => (actor === 'player' ? state.player.perks[id] || 0 : 0);
   const AI_TIER_NAMES = { 1: 'Scout', 2: 'Tactician', 3: 'Mastermind' };
   // Fresh refill tiles usually steer away from completing a line; a small
   // random share is left alone so chains can still happen, just less often.
@@ -334,12 +349,17 @@
   /** A stunned duelist cannot use attack runes. */
   const stunBlocks = (state, actor, move) => state[actor].stunned && usesAttack(move);
 
+  /** A match needs at least one tile outside the opponent's land. */
+  const hasFoothold = (state, actor, move) =>
+    move.clusters.flatMap((c) => c.cells).concat(move.square || []).some((i) => state.land[i] !== LAND_ID[opponent(actor)]);
+
   /** Swaps this duelist may play now. */
   function legalMoves(state, actor) {
     const out = [], open = openBoard(state, actor);
     for (const [a, b] of allSwaps(COLS, ROWS)) {
       const move = readMove(state, actor, a, b, open);
-      if ((move.clusters.length || move.square) && !stunBlocks(state, actor, move) && !guardedCells(state, actor, move).length) out.push(move);
+      if ((move.clusters.length || move.square) && hasFoothold(state, actor, move) &&
+        !stunBlocks(state, actor, move) && !guardedCells(state, actor, move).length) out.push(move);
     }
     return out;
   }
@@ -543,7 +563,8 @@
 
   const lockedFor = (state, actor) => (state.guard.by === actor ? [] : state.guard.cells);
 
-  const canErupt = (state, actor) => landCount(state, actor) >= ERUPT_MIN;
+  const eruptMin = (state, actor) => ERUPT_MIN - 2 * perk(state, actor, 'vent');
+  const canErupt = (state, actor) => landCount(state, actor) >= eruptMin(state, actor);
 
   /** Eruption damage before wards, for the land held now. */
   function eruptDamage(state, actor) {
@@ -580,6 +601,7 @@
   function resetCombat(state) {
     Object.assign(state.player, freshConditions());
     Object.assign(state.enemy, freshConditions());
+    state.player.ward = startWard(perk(state, 'player', 'guard'));
     state.land = new Array(SIZE).fill(0);
     state.guard = { by: 'player', cells: [] };
     state.recent = { player: [], enemy: [] };
@@ -608,7 +630,7 @@
     const affinity = color && target.weak === color ? 'weak' : (color && target.resist === color ? 'resist' : null);
     const shocked = color === 'lightning' && target.soaked;
     if (shocked) target.soaked = false;
-    const full = Math.round(raw * (chain ? CHAIN_MULT : 1) * (1 + LAND_BONUS * landTiles) * (1 + power) *
+    const full = Math.round(raw * (chain ? CHAIN_MULT : 1) * (1 + landBonus(perk(state, actor, 'roots')) * landTiles) * (1 + power) *
       (affinity === 'weak' ? WEAK_MULT : affinity === 'resist' ? RESIST_MULT : 1)) * (shocked ? SOAK_MULT : 1);
     const ward = target.ward;
     const smashed = color === 'bronze' && ward > 0;
@@ -619,14 +641,16 @@
     return { damage, blocked: full - reduced, ward: smashed ? 0 : ward, smashed, power, landTiles, affinity, shocked };
   }
 
-  const effectChance = (color, n) => (EFFECT_OF[color] ? EFFECT_CHANCE[n] * (color === 'bronze' ? TRIP_ODDS : 1) : 0);
+  /** hex is the attacker's rank in Cruel Runes. */
+  const effectChance = (color, n, hex = 0) => (EFFECT_OF[color]
+    ? Math.min(1, EFFECT_CHANCE[n] + (color === 'fire' ? 0 : 0.1 * hex)) * (color === 'bronze' ? TRIP_ODDS : 1) : 0);
 
   /** Leave an attack's own effect on the target. Returns its name, or undefined if it cannot land. */
-  function inflict(target, color, damage) {
+  function inflict(target, color, damage, burnTurns) {
     const effect = EFFECT_OF[color];
     if (effect === 'burn') {
       const burn = Math.max(1, Math.round(damage * BURN_SHARE));
-      target.burn = { damage: Math.max(burn, target.burn ? target.burn.damage : 0), turns: BURN_TURNS };
+      target.burn = { damage: Math.max(burn, target.burn ? target.burn.damage : 0), turns: burnTurns };
     } else if (effect === 'chill') {
       target.chilled = true;
     } else {
@@ -658,8 +682,8 @@
       Object.assign(result, strike(state, actor, color, raw, cluster.cells, chain));
       const target = state[opponent(actor)];
       if (color === 'water') target.soaked = true;
-      if (roll && !chain && result.damage > 0 && target.hp > 0 && roll() < effectChance(color, n)) {
-        const effect = inflict(target, color, result.damage);
+      if (roll && !chain && result.damage > 0 && target.hp > 0 && roll() < effectChance(color, n, perk(state, actor, 'hex'))) {
+        const effect = inflict(target, color, result.damage, BURN_TURNS + perk(state, actor, 'ember'));
         if (effect) result.effect = effect;
       }
     } else if (color === 'heal') {
@@ -682,14 +706,19 @@
       strike(state, actor, null, attackOf(state, actor) * BURST_MULT, cells, false));
   }
 
-  /** Burn ticks as a turn begins, ignoring wards. A tripped duelist then has to skipTurn. */
+  /** Burn ticks as a turn begins, ignoring wards, then Wellspring heals. A tripped duelist then has to skipTurn. */
   function startTurn(state, actor) {
     const me = state[actor], tripped = me.tripped;
-    if (!me.burn) return { burn: 0, tripped };
-    const burn = hurt(state, actor, me.burn.damage);
-    me.burn.turns -= 1;
-    if (me.burn.turns <= 0) me.burn = null;
-    return { burn, tripped };
+    let burn = 0;
+    if (me.burn) {
+      burn = hurt(state, actor, me.burn.damage);
+      me.burn.turns -= 1;
+      if (me.burn.turns <= 0) me.burn = null;
+    }
+    const healed = me.hp > 0 ? Math.min(me.maxHp - me.hp, Math.round(me.maxHp * 0.03 * perk(state, actor, 'spring'))) : 0;
+    me.hp += healed;
+    state.stats.healed += healed;
+    return { burn, healed, tripped };
   }
 
   /** Lose a turn to a trip. Unlike a pass, it does not count towards a rift storm. */
@@ -746,7 +775,7 @@
   }
 
   function blastHit(state, actor, tiles, chain) {
-    return hurt(state, opponent(actor), Math.max(1, Math.round(attackOf(state, actor) * BLAST_DAMAGE * tiles * (chain ? CHAIN_MULT : 1))));
+    return hurt(state, opponent(actor), Math.max(1, Math.round(attackOf(state, actor) * BLAST_DAMAGE * (1 + 0.5 * perk(state, actor, 'blast')) * tiles * (chain ? CHAIN_MULT : 1))));
   }
 
   /**
@@ -849,8 +878,8 @@
     const effects = damage <= 0 || lethal ? 0 : move.clusters.reduce((sum, c) => {
       const effect = EFFECT_OF[c.color];
       if (!effect || (steady && (effect === 'stun' || effect === 'trip'))) return sum;
-      const burn = before.foe.burn ? 0 : atk * ELEMENT_MULT.fire * SIZE_MULT[c.n] * BURN_SHARE * BURN_TURNS * 0.8;
-      return sum + effectChance(c.color, c.n) * (effect === 'burn' ? burn : worth[effect]);
+      const burn = before.foe.burn ? 0 : atk * ELEMENT_MULT.fire * SIZE_MULT[c.n] * BURN_SHARE * (BURN_TURNS + perk(state, actor, 'ember')) * 0.8;
+      return sum + effectChance(c.color, c.n, perk(state, actor, 'hex')) * (effect === 'burn' ? burn : worth[effect]);
     }, 0);
     const score = damage + effects +
       healed * (before.me.hp < me.maxHp * 0.5 ? 1.3 : 0.5) +
@@ -967,7 +996,9 @@
     const state = {
       version: 4,
       stage: 1,
-      player: { hp: BASE_HP, maxHp: BASE_HP, atkRank: 0, hpRank: 0, timeRank: 0, xp: 0 },
+      player: { hp: BASE_HP, maxHp: BASE_HP, atkRank: 0, hpRank: 0, timeRank: 0, xp: 0, perks: {} },
+      perkOffer: null,
+      mercy: 0,
       enemy: makeEnemy(1, ENEMY_HP, ENEMY_ATTACK),
       logs: [],
       stats: freshStats()
@@ -991,6 +1022,32 @@
   }
 
   /** Buy one training rank if the player can afford it. Mutates state.player. */
+  /** Put three different perks on offer, skipping any already at their limit. */
+  function offerPerks(state, rng) {
+    const pool = Object.keys(PERKS).filter((id) => (state.player.perks[id] || 0) < (PERKS[id].max || Infinity));
+    state.perkOffer = [];
+    while (state.perkOffer.length < 3) state.perkOffer.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  }
+
+  /** After a loss, a perk once per monster. Returns false if this one has given its perk. */
+  function offerMercy(state, rng) {
+    if (state.mercy === state.stage) return false;
+    offerPerks(state, rng);
+    return true;
+  }
+
+  function choosePerk(state, id) {
+    if (!state.perkOffer || !state.perkOffer.includes(id)) return false;
+    state.perkOffer = null;
+    state.player.perks[id] = (state.player.perks[id] || 0) + 1;
+    if (state.phase === 'defeat') {
+      // A retry goes back to the start of the fight, so the perk has to be there as well.
+      state.stageStart.player.perks = Object.assign({}, state.player.perks);
+      state.mercy = state.stage;
+    }
+    return true;
+  }
+
   function buyUpgrade(state, type) {
     const p = state.player;
     if (!['atk', 'hp', 'time'].includes(type)) return { ok: false, reason: 'unknown' };
@@ -1021,7 +1078,7 @@
       (d.burn === null || (!!d.burn && isCount(d.burn.damage) && isCount(d.burn.turns)));
   }
 
-  const isValidPlayer = (p) => isValidDuelist(p) && ['atkRank', 'hpRank', 'timeRank', 'xp'].every((k) => isCount(p[k]));
+  const isValidPlayer = (p) => isValidDuelist(p) && arePerks(p.perks) && ['atkRank', 'hpRank', 'timeRank', 'xp'].every((k) => isCount(p[k]));
   const isValidEnemy = (e) => isValidDuelist(e) && isCount(e.attack) && typeof e.name === 'string' && !!e.name &&
     typeof e.flavor === 'string' && ATTACK_COLORS.includes(e.weak) && ATTACK_COLORS.includes(e.resist) &&
     ENEMY_TEMPLATES.some((tpl) => tpl.kind === e.kind);
@@ -1036,6 +1093,9 @@
     enemy.hp = enemy.hp > 0 ? Math.min(now.maxHp, Math.max(1, Math.round(now.maxHp * share))) : 0;
   }
 
+  const arePerks = (perks) => !!perks && typeof perks === 'object' && !Array.isArray(perks) &&
+    Object.entries(perks).every(([id, rank]) => Object.hasOwn(PERKS, id) && Number.isInteger(rank) && rank >= 1 && rank <= (PERKS[id].max || 1000));
+
   const TURN_EFFECTS = ['chilled', 'stunned', 'tripped', 'steady'];
 
   /** Fill in what runs saved by earlier versions are missing. */
@@ -1043,15 +1103,21 @@
     if (!s || s.version !== 4 || !s.player || !s.stageStart || !s.stageStart.player) return s;
     if (s.guard === undefined) s.guard = { by: 'player', cells: [] };
     if (s.passes === undefined) s.passes = 0;
-    if (s.specials === undefined) {
-      s.specials = new Array(SIZE).fill(null);
-      // Runs from before special runes met weaker-health, harder-hitting monsters.
+    if (s.specials === undefined || s.player.perks === undefined) {
+      // Runs from before special runes, or before perks, met monsters on other numbers.
       const sane = (e, stage) => !!e && e.maxHp >= 1 && Number.isInteger(stage) && stage >= 1 && stage < 1000;
       if (sane(s.enemy, s.stage)) rebalanceEnemy(s.enemy, s.stage);
       if (sane(s.stageStart.enemy, s.stageStart.stage)) rebalanceEnemy(s.stageStart.enemy, s.stageStart.stage);
     }
+    if (s.specials === undefined) s.specials = new Array(SIZE).fill(null);
     if (s.recent === undefined) s.recent = { player: [], enemy: [] };
     for (const p of [s.player, s.stageStart.player]) if (p.timeRank === undefined) p.timeRank = 0;
+    for (const p of [s.player, s.stageStart.player]) if (p.perks === undefined) p.perks = {};
+    if (s.mercy === undefined) s.mercy = 0;
+    if (s.perkOffer === undefined) {
+      s.perkOffer = null;
+      if ((s.phase === 'training' || s.phase === 'defeat') && arePerks(s.player.perks)) offerPerks(s, makeRng(s.turn));
+    }
     for (const d of [s.player, s.enemy, s.stageStart.player, s.stageStart.enemy]) {
       if (d) TURN_EFFECTS.forEach((k) => { if (d[k] === undefined) d[k] = false; });
     }
@@ -1067,7 +1133,8 @@
       Array.isArray(s.land) && s.land.length === SIZE && s.land.every((v) => v === 0 || v === 1 || v === 2) &&
       !!s.guard && ['player', 'enemy'].includes(s.guard.by) && isCellList(s.guard.cells) &&
       !!s.recent && isCellList(s.recent.player) && isCellList(s.recent.enemy) &&
-      Array.isArray(s.specials) && s.specials.length === SIZE && s.specials.every((k) => k === null || k === 'row' || k === 'bomb') && isCount(s.passes) &&
+      Array.isArray(s.specials) && s.specials.length === SIZE && s.specials.every((k) => k === null || k === 'row' || k === 'bomb') && isCount(s.passes) && isCount(s.mercy) &&
+      (s.perkOffer === null || (Array.isArray(s.perkOffer) && s.perkOffer.length === 3 && new Set(s.perkOffer).size === 3 && s.perkOffer.every((id) => Object.hasOwn(PERKS, id)))) &&
       (s.intent === null || s.intent === 'burst' || s.intent === 'erupt' || COLORS.includes(s.intent)) &&
       isValidPlayer(s.player) && isValidEnemy(s.enemy) &&
       !!s.stats && STAT_KEYS.every((k) => isCount(s.stats[k])) && isCount(s.lastReward) && Array.isArray(s.logs) &&
@@ -1080,9 +1147,9 @@
     SIZE_MULT, ELEMENT_MULT, WARD_BLOCK, POWER_BONUS, HEAL_SHARE, BURST_MULT, LAND_BONUS, CAPTURE_LIMIT,
     BOSS_HP_MULT, BOSS_ATK_MULT, BOSS_START_WARD, BOSS_START_POWER, ENEMY_GROWTH,
     attackForRank, maxHpForRank, upgradeCost, rewardForStage, attackOf, turnSeconds, SECONDS_STEP,
-    makeRng, areAdjacent, findClusters, swapped, findSquare, readSwap, readMove, guardedCells, legalMoves,
+    makeRng, areAdjacent, findClusters, swapped, findSquare, readSwap, readMove, hasFoothold, PERKS, offerPerks, offerMercy, choosePerk, landBonus, guardedCells, legalMoves,
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
-    enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, ERUPT_MIN, ERUPT_FULL,
+    enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, eruptMin, ERUPT_MIN, ERUPT_FULL,
     applyCluster, applyBurst, startTurn, skipTurn, stunBlocks, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,
     makeEnemy, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,
     createRunState, advanceStage, retryStage, buyUpgrade, upgradeSave, isValidBoard, isValidState

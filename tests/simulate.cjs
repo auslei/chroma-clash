@@ -37,6 +37,8 @@ function simulateRun(seed, style, log, options) {
     if (log) log({ type: 'cleared', turn: s.turn }, s);
     s.player.xp += E.rewardForStage(s.stage);
     while (E.buyUpgrade(s, s.player.atkRank <= s.player.hpRank ? 'atk' : 'hp').ok);
+    E.offerPerks(s, rng);
+    E.choosePerk(s, s.perkOffer[0]);
     E.advanceStage(s, rng);
   };
   const choosePlayer = () => {

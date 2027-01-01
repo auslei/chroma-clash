@@ -256,6 +256,7 @@ test('a real save loads, and old or damaged ones are refused', () => {
     (s) => { s.version = 3; }, (s) => { s.board.pop(); }, (s) => { s.board[0] = 'red'; },
     (s) => { s.land[0] = 7; }, (s) => { s.land = null; }, (s) => { s.guard.cells = ['x']; },
     (s) => { s.enemy.ward = 2; }, (s) => { s.enemy.weak = 'heal'; }, (s) => { s.player.hp = 1e9; },
+    (s) => { s.player.perks = { cheat: 1 }; }, (s) => { s.player.perks.vent = 9; }, (s) => { s.perkOffer = ['ember']; },
     (s) => { s.intent = 'nap'; }, (s) => { s.phase = 'enemy'; }, (s) => { delete s.stageStart; }, (s) => { delete s.stats.damage; }
   ];
   breakers.forEach((fn, i) => { const s = copy(); fn(s); assert.equal(E.isValidState(s), false, 'breaker ' + i); });

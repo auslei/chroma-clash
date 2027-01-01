@@ -100,6 +100,7 @@
       'modal-layer', 'title-note', 'enemy-intent', 'enemy-affinity', 'enemy-conditions', 'player-conditions',
       'land-bar', 'land-you', 'land-foe', 'land-fill-you', 'land-fill-foe', 'codex-burst', 'erupt-btn', 'erupt-fill', 'erupt-label',
       'turn-clock', 'turn-clock-bar', 'timer-toggle', 'upgrade-time', 'upgrade-time-icon', 'upgrade-time-desc', 'upgrade-time-rank', 'upgrade-time-cost',
+      'player-perks', 'training-perks', 'defeat-perks',
       'training-modal', 'training-eyebrow', 'training-sub', 'training-xp',
       'training-atk', 'training-hp', 'training-fallen', 'upgrade-atk', 'upgrade-hp',
       'upgrade-atk-icon', 'upgrade-hp-icon', 'upgrade-atk-desc', 'upgrade-hp-desc',
@@ -639,7 +640,18 @@
     dom.statXp.classList.toggle('is-long', dom.statXp.textContent.length > 5);
     updatePowerAndWard(p, dom.statCharge, dom.statWard);
     dom.playerConditions.innerHTML = conditionsHTML(p);
+    renderPerkList();
     dom.levelChip.textContent = 'RIFT ' + pad(state.stage);
+  }
+
+  /** Perks as small rune badges; the full text is in the tooltip and the field guide. */
+  function renderPerkList() {
+    const owned = Object.entries(state.player.perks);
+    dom.playerPerks.hidden = !owned.length;
+    dom.playerPerks.innerHTML = owned.map(([id, rank]) => {
+      const perk = E.PERKS[id], text = perk.name + ' ' + rank + ': ' + perk.desc(rank);
+      return '<li title="' + esc(text) + '" aria-label="' + esc(text) + '">' + P.tile(perk.rune) + '<b aria-hidden="true">' + rank + '</b></li>';
+    }).join('');
   }
 
   function updateEnemyStats() {
@@ -705,11 +717,11 @@
   }
 
   function updateErupt() {
-    const land = E.landCount(state, 'player'), ready = E.canErupt(state, 'player');
+    const land = E.landCount(state, 'player'), need = E.eruptMin(state, 'player'), ready = land >= need;
     dom.eruptBtn.disabled = !ready || state.phase !== 'idle';
     dom.eruptBtn.classList.toggle('is-ready', ready);
-    dom.eruptFill.style.transform = 'scaleX(' + Math.min(1, land / E.ERUPT_MIN) + ')';
-    dom.eruptLabel.textContent = ready ? 'ERUPT · ' + E.eruptDamage(state, 'player') + ' DAMAGE' : 'ERUPT · ' + land + ' / ' + E.ERUPT_MIN + ' LAND';
+    dom.eruptFill.style.transform = 'scaleX(' + Math.min(1, land / need) + ')';
+    dom.eruptLabel.textContent = ready ? 'ERUPT · ' + E.eruptDamage(state, 'player') + ' DAMAGE' : 'ERUPT · ' + land + ' / ' + need + ' LAND';
   }
 
   /** Refresh every number on screen from the current state. */
@@ -945,7 +957,7 @@
       if (ev.effect) notes.push(EFFECT_TEXT[ev.effect].log);
       if (ev.affinity) notes.push(ev.affinity === 'weak' ? 'weak spot' : 'resisted');
       if (ev.power > 0) notes.push('+' + Math.round(ev.power * 100) + '% power');
-      if (ev.landTiles > 0) notes.push('+' + Math.round(ev.landTiles * E.LAND_BONUS * 100) + '% land');
+      if (ev.landTiles > 0) notes.push('+' + Math.round(ev.landTiles * E.landBonus(ev.actor === 'player' ? state.player.perks.roots || 0 : 0) * 100) + '% land');
       if (ev.smashed) notes.push('ward smashed');
       if (ev.blocked > 0) notes.push(ev.blocked + ' blocked');
       pushLog(burst ? 'good' : ev.color, who + ' hit' + s + ' ' + target + ' with ' + (burst ? 'an ELEMENTAL BURST' : E.COLOR_META[ev.color].label + ' ×' + ev.n) +
@@ -1268,7 +1280,14 @@
 
   /** Burn damage as a turn begins. Returns true if the duelist is tripped and loses the turn. */
   async function presentTurnStart(actor) {
-    const { burn, tripped } = E.startTurn(state, actor);
+    const { burn, healed, tripped } = E.startTurn(state, actor);
+    if (healed) {
+      const at = playerCenter();
+      floatText(at.x, at.y + 18, '+' + healed, 'heal', '');
+      pushLog('heal', 'Wellspring heals you for ' + healed + '.');
+      playSfx('heal');
+      updateHud();
+    }
     if (!burn) return tripped;
     const foe = actor === 'enemy', to = foe ? enemyCenter() : playerCenter();
     if (foe) hitEnemy(); else hitPlayer();
@@ -1479,6 +1498,7 @@
   async function handleDefeat() {
     locked = true;
     state.phase = 'defeat';
+    E.offerMercy(state, newRng());
     selected = null;
     dragState = null;
     document.body.classList.remove('is-enemy-turn');
@@ -1505,6 +1525,7 @@
     state.lastReward = reward;
     state.player.xp = (state.player.xp || 0) + reward;
     state.stats.defeats = (state.stats.defeats || 0) + 1;
+    E.offerPerks(state, newRng());
     setBest(stage);
     setTurnPhase('cleared', 'RIFT CLEARED', 'CLAIM YOUR SPOILS');
     setChain(0);
@@ -1535,13 +1556,14 @@
     const matches = move.clusters.length || move.square;
     const stunned = E.stunBlocks(state, 'player', move);
     const taught = tutorial && lessonNow().move;
+    const noFoothold = matches && !E.hasFoothold(state, 'player', move);
     const offScript = !!taught && (taught.a !== Math.min(a, b) || taught.b !== Math.max(a, b));
-    if (!matches || guarded.length || stunned || offScript) {
+    if (!matches || guarded.length || stunned || noFoothold || offScript) {
       playSfx('invalid');
       [a, b].forEach((i) => tileAt(i).classList.add('is-invalid'));
       if (offScript) setTurnPhase('idle', 'PRACTICE', 'TRY THE GLOWING RUNES');
-      const title = !matches ? 'YOUR TURN' : stunned ? 'STUNNED' : 'LAND LOCKED';
-      if (!offScript) setTurnPhase('idle', title, !matches ? 'NO MATCH · TRY AGAIN' : stunned ? 'NO ATTACK RUNES THIS TURN' : 'FREE AGAIN NEXT TURN');
+      const title = !matches ? 'YOUR TURN' : stunned ? 'STUNNED' : guarded.length ? 'LAND LOCKED' : 'ENEMY LAND';
+      if (!offScript) setTurnPhase('idle', title, !matches ? 'NO MATCH · TRY AGAIN' : stunned ? 'NO ATTACK RUNES THIS TURN' : guarded.length ? 'FREE AGAIN NEXT TURN' : 'MATCH ONE TILE OUTSIDE IT');
       await wait(T(440));
       [a, b].forEach((i) => tileAt(i).classList.remove('is-invalid'));
       if (tutorial && tutorial.quit) { leaveTutorial(); return; }
@@ -1598,7 +1620,7 @@
     if (card) {
       setTimeout(() => {
         if (activeModal !== id) return;
-        const target = card.querySelector('[data-autofocus]') || card.querySelector('button:not([disabled]):not([hidden])');
+        const target = card.querySelector('[data-autofocus]:not([disabled])') || card.querySelector('button:not([disabled]):not([hidden])');
         if (target) { try { target.focus({ preventScroll: true }); } catch (err) { /* ignored */ } }
       }, 50);
     }
@@ -1763,6 +1785,9 @@
         '<p class="rule-row-note">' + esc(meta.desc) + '</p>' +
       '</div>';
     }).join('');
+    const owned = state ? Object.entries(state.player.perks) : [];
+    const perksNow = 'Pick one of three after every win, and one after a loss, once per monster. The same perk again makes it stronger.' +
+      (owned.length ? ' Yours: ' + owned.map(([id, rank]) => esc(E.PERKS[id].name + ' ' + rank + '. ' + E.PERKS[id].desc(rank))).join(' ') : '');
     const note = (title, text) => '<p><b>' + title + '</b>' + text + '</p>';
     return '<div class="rules-steps">' +
         '<div class="rule-step"><span>01</span><h3>SWAP</h3><p>Swap two neighbouring runes to line up three or more, in a row, column or diagonal. Four in a square work too. A swap that does nothing is free.</p></div>' +
@@ -1772,10 +1797,12 @@
       '<div class="rules-notes">' +
         note('ELEMENTAL BURST', 'Swap so a 2×2 square holds one fire, one ice, one lightning and one bronze. It deals ' + E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT + ' damage.') +
         note('ATTACK EFFECTS', 'Fire can burn for 3 turns. Ice can chill: half the time for you, missed moves for the monster. Lightning can stun: no attack runes next turn. Bronze can trip: the next turn is lost. The odds are 15% for a match of 3, 35% for 4 and certain for 5, and half that for a trip. Nobody is stunned or tripped two turns in a row.') +
-        note('ERUPTION', 'With ' + E.ERUPT_MIN + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it. The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.') +
+        note('ERUPTION', 'With ' + (state ? E.eruptMin(state, 'player') : E.ERUPT_MIN) + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it. The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.') +
         note('SPECIAL RUNES', 'Matching 4 with a swap leaves a row rune, which clears its whole row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off and claim every tile it clears, except locked ones. Yours is locked to the monster for a turn, then it can steal it.') +
+        note('ENEMY LAND', 'A match needs at least one tile outside your opponent\'s land. Falling runes are exempt.') +
+        note('PERKS', perksNow) +
         note('SHAPES', 'Diagonals and squares only count when your own swap makes them. Falling runes need a straight line.') +
-        note('LAND', 'Tiles you take this turn, chains included, are locked: your opponent cannot move or match the runes on them next turn, whatever their colour. Each rune matched on your own land adds 15% to an attack. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them. Captures deal damage through wards.') +
+        note('LAND', 'Tiles you take this turn, chains included, are locked: your opponent cannot move or match the runes on them next turn, whatever their colour. Each rune matched on your own land adds ' + Math.round(E.landBonus(state ? state.player.perks.roots || 0 : 0) * 100) + '% to an attack. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them. Captures deal damage through wards.') +
         note('TIME', 'You have ' + (state ? E.turnSeconds(state) : 20) + ' seconds to swap, and camp can add more. Out of time or out of moves passes your turn. If you both pass in a row, each of you takes a random attack and the board is recast.') +
         note('CHAINS', 'Falling runes that line up work at half strength and never spend your power.') +
       '</div>' +
@@ -1820,7 +1847,37 @@
     dom.nextBossNote.hidden = !next.isBoss;
     dom.nextBossNote.textContent = bossBoonText(next);
     dom.nextEnemySprite.innerHTML = P.enemy(next.kind);
-    dom.nextRiftBtn.innerHTML = 'FACE RIFT ' + pad(nextStage) + ' <span aria-hidden="true">▶</span>';
+    renderPerkChoice(dom.trainingPerks, 'PICK A PERK · FREE', dom.nextRiftBtn);
+    dom.nextRiftBtn.innerHTML = state.perkOffer ? 'PICK A PERK FIRST' : 'FACE RIFT ' + pad(nextStage) + ' <span aria-hidden="true">▶</span>';
+  }
+
+  /** Three perk cards, or nothing once one is picked. The way on stays shut until then. */
+  function renderPerkChoice(box, title, goBtn) {
+    const offer = state.perkOffer;
+    box.hidden = !offer;
+    goBtn.disabled = !!offer;
+    if (!offer) return;
+    box.innerHTML = '<h3 class="camp-heading">' + title + '</h3><div class="upgrade-grid">' + offer.map((id) => {
+      const perk = E.PERKS[id], rank = state.player.perks[id] || 0;
+      return '<button type="button" class="upgrade-card perk-card is-affordable tone--' + perk.rune + '" data-perk="' + id + '">' +
+        '<span class="upgrade-icon" aria-hidden="true">' + P.tile(perk.rune) + '</span>' +
+        '<span class="upgrade-info"><strong>' + esc(perk.name.toUpperCase()) + '</strong>' +
+        '<span class="upgrade-desc">' + esc(perk.desc(rank + 1)) + '</span>' +
+        '<span class="upgrade-rank">' + (rank ? 'RANK ' + rank + ' → ' + (rank + 1) : 'NEW') + '</span></span></button>';
+    }).join('') + '</div>';
+  }
+
+  function onPerkClick(e) {
+    const card = e.target.closest('[data-perk]');
+    if (!card || !state || !E.choosePerk(state, card.dataset.perk)) return;
+    const perk = E.PERKS[card.dataset.perk];
+    playSfx('upgrade');
+    updateHud();
+    saveState();
+    const lost = state.phase === 'defeat';
+    if (lost) renderDefeat(); else renderTraining();
+    (lost ? dom.retryBtn : dom.nextRiftBtn).focus({ preventScroll: true });
+    showToast(perk.name + ' · ' + perk.desc(state.player.perks[card.dataset.perk]));
   }
 
   function setupUpgradeCard(button, type, rank, cost, descEl, rankEl, costEl) {
@@ -1909,7 +1966,7 @@
   }
 
   function onNextRift() {
-    if (!state || state.phase !== 'training') return;
+    if (!state || state.phase !== 'training' || state.perkOffer) return;
     closeModal(false);
     advanceStage();
     try { const first = tileAt(ui.focusIndex); if (first) first.focus({ preventScroll: true }); } catch (err) { /* ignored */ }
@@ -1918,19 +1975,24 @@
   // ---------------------------------------------------------------------------
   // Defeat / retry
   // ---------------------------------------------------------------------------
-  function openDefeatModal() {
-    if (!state) return;
+  function renderDefeat() {
     dom.defeatEyebrow.textContent = 'RIFT ' + pad(state.stage) + ' · ' + (state.enemy.isBoss ? 'BOSS' : 'WILD');
     dom.defeatStage.textContent = 'RIFT ' + pad(state.stage);
     dom.defeatBest.textContent = 'RIFT ' + pad(Math.max(bestStage, state.stage));
     dom.defeatFallen.textContent = String((state.stats && state.stats.defeats) || 0);
     dom.defeatTipText.textContent = DEFEAT_TIPS[(Math.max(1, state.stage) - 1) % DEFEAT_TIPS.length];
-    dom.retryBtn.textContent = 'RETRY RIFT ' + pad(state.stage);
+    renderPerkChoice(dom.defeatPerks, 'TAKE A PERK FOR THE REMATCH', dom.retryBtn);
+    dom.retryBtn.textContent = state.perkOffer ? 'PICK A PERK FIRST' : 'RETRY RIFT ' + pad(state.stage);
+  }
+
+  function openDefeatModal() {
+    if (!state) return;
+    renderDefeat();
     openModal('defeatModal');
   }
 
   function retryStage() {
-    if (!state || !state.stageStart) return;
+    if (!state || !state.stageStart || state.perkOffer) return;
     hideToast();
     E.retryStage(state, newRng());
     logArrival();
@@ -2063,6 +2125,8 @@
     dom.upgradeTime.addEventListener('click', onUpgradeClick);
     dom.eruptBtn.addEventListener('click', attemptErupt);
     dom.timerToggle.addEventListener('click', function () { playSfx('click'); setTimerOn(!timerOn); });
+    dom.trainingPerks.addEventListener('click', onPerkClick);
+    dom.defeatPerks.addEventListener('click', onPerkClick);
     dom.nextRiftBtn.addEventListener('click', onNextRift);
     dom.retryBtn.addEventListener('click', retryStage);
     dom.defeatNewBtn.addEventListener('click', onDefeatNewRun);

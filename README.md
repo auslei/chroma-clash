@@ -72,6 +72,7 @@ The chance of an attack's effect grows with the match: 15% for 3, 35% for 4, cer
 - **Eruption.** With 10 or more land, spend your turn to blow it all up. It starts at 700% of attack and grows with every tile up to 25. You keep the land you took on your last turn. Wards block it.
 - **Special runes.** Matching 4 with a swap leaves a row rune, which clears its row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off and claim everything it clears, except locked land. Yours is locked to the monster for one turn; after that it can steal it.
 - **Locked land.** Tiles you take in a turn, chains included, are locked to your opponent for their next turn: no moving or matching runes there, whatever their colour. Locked runes sit out of a match; the free ones still count. Use it to deny what they need.
+- **Foothold.** A match needs at least one tile outside your opponent's land. Chains are exempt.
 - **Captures.** Fully enclose up to 8 connected tiles to take them. The board edge counts as a wall. Each tile deals 20% of your attack, straight through wards.
 - **The monster's plan.** It announces the colour it wants next, or an eruption, and does it if it still can. Take those runes first, or cut its land below 10, and you deny it.
 - **Weak spots.** Each monster takes 50% more damage from one element and half from another.
@@ -86,13 +87,25 @@ The chance of an attack's effect grows with the match: 15% for 3, 35% for 4, cer
 | 3 | Hexcap | Bronze | Ice |
 | 4 | Rift Knight (**boss**) | Lightning | Fire |
 
-They rotate forever and grow 40% in health and attack each rift. A boss adds 35% health and 25% attack on top, and opens with a 30% ward and +50% power.
+They rotate forever and grow 30% in health and attack each rift. A boss adds 35% health and 25% attack on top, and opens with a 30% ward and +50% power.
 
 Their play sharpens too. **Scout** (Rift 1) only looks at damage and healing. **Tactician** (Rifts 2–3) weighs everything, including land. **Mastermind** (Rift 4 on, and every boss) also considers your best reply.
 
 ## Camp and saves
 
 Clearing a rift awards 100 XP, rising 40% per rift. Spend it on **+10 attack**, **+70 max HP** or **+3 seconds** of turn time. Each starts at 45 XP and rises 30% per rank. You start every rift at full health.
+
+Every win also offers three **perks**; pick one for free. Taking the same perk again makes it stronger. A loss offers a perk too, once per monster, and the rematch keeps it.
+
+| Perk | Each rank |
+| --- | --- |
+| Long Embers | Burns last 1 turn longer |
+| Cruel Runes | Chill and stun 10% likelier, trip 5% (5 ranks) |
+| Thin Crust | Erupt with 2 less land (2 ranks) |
+| Blast Core | Special runes hit 50% harder |
+| Home Ground | +6% more per rune matched on your land |
+| Wellspring | Heal 3% of max HP each turn (5 ranks) |
+| First Guard | Start fights with a ward: 30%, 50%, 70% |
 
 The run saves after every round. **Retry Rift** restarts a lost fight with your training intact. Runs from before the 9 × 9 board cannot continue, but your best-rift record is kept.
 
