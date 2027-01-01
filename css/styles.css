@@ -1188,7 +1188,6 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 .perk-list b { color: #fff; font-family: var(--font-display); font-size: 7px; font-weight: 400; }
 .upgrade-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .upgrade-card {
-  --tile-color: var(--red); --tile-glow: rgba(255, 65, 101, .17);
   position: relative; overflow: hidden;
   min-height: 132px; padding: 15px 12px 12px;
   display: flex; align-items: center; gap: 12px;
@@ -1199,6 +1198,7 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
   cursor: pointer;
   transition: transform .09s ease-out, border-color .12s, filter .12s, box-shadow .09s;
 }
+.upgrade-card--atk { --tile-color: var(--red); --tile-glow: rgba(255, 65, 101, .17); }
 .upgrade-card--time { --tile-color: var(--yellow); --tile-glow: rgba(255, 211, 72, .16); }
 .upgrade-card--hp { --tile-color: var(--green); --tile-glow: rgba(69, 225, 135, .16); }
 .upgrade-card::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 9% 22%, var(--tile-glow), transparent 58%); pointer-events: none; }
@@ -1644,6 +1644,16 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
   .coach { gap: 10px; padding: 6px 10px; }
   .coach p { font-size: 13px; line-height: 1.25; }
   body.is-tutorial :is(.intent-row, .conditions, .stat-strip) { display: none; }
+}
+
+/* Very small phones: make room for the perk badges. */
+@media (max-width: 360px) {
+  .player-stat-strip { gap: 3px; margin-top: 4px; }
+  .player-stat-strip .stat { min-height: 0; padding: 0 5px; }
+  .perk-list { flex-wrap: nowrap; gap: 1px; margin-top: 2px; }
+  .perk-list li { gap: 1px; padding: 0; border: 0; background: none; }
+  .perk-list svg { width: 10px; height: 10px; }
+  .perk-list b { font-size: 5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

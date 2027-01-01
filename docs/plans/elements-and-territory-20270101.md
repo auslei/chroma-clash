@@ -44,7 +44,7 @@ Second half, step 1b (approved 2027-01-01):
 4b. [x] Attack effects, 20-second turns, new music, low-health look, playable tutorial.
 
 Second half, step 2 (adjusted after the playtest):
-5. [ ] Perks, the foothold rule and gentler monsters (approved 2027-01-01). Pick 1 of 3 after every win; repeats get stronger. XP still buys attack, health and time.
+5. [x] Perks, the foothold rule and gentler monsters (approved 2027-01-01). Pick 1 of 3 after every win; repeats get stronger. XP still buys attack, health and time.
 6. [ ] Items: weapon, armour, charm. Bosses always drop one.
 7. [ ] One charged skill, filled by matches.
 8. [ ] Paths: normal fight, or a harder one with better loot.
@@ -83,13 +83,13 @@ Second half, step 2 (adjusted after the playtest):
 - [x] Saved runs carry on, and careful play still clears at least 3× as many rifts as random play.
 
 ## Acceptance criteria, second half step 2: perks
-- [ ] A swap whose match lies wholly on the opponent's land is refused, with a clear message. One tile outside is enough. The same holds for the monster.
-- [ ] Every win offers three different perks. The pick is shown on screen, saved, and stronger when repeated.
-- [ ] Each perk does what its card says, for the player only.
-- [ ] A loss offers a perk once per monster, and the retry keeps it.
-- [ ] Saved runs carry on, and meet the gentler monsters.
-- [ ] Careful play still clears at least 3× as many rifts as random play.
-- [ ] Checked by hand: the camp, loss and fight screens are readable on a phone.
+- [x] A swap whose match lies wholly on the opponent's land is refused, with a clear message. One tile outside is enough. The same holds for the monster.
+- [x] Every win offers three different perks. The pick is shown on screen, saved, and stronger when repeated.
+- [x] Each perk does what its card says, for the player only.
+- [x] A loss offers a perk once per monster, and the retry keeps it.
+- [x] Saved runs carry on, and meet the gentler monsters.
+- [x] Careful play still clears at least 3× as many rifts as random play.
+- [x] Checked by hand: the camp, loss and fight screens are readable on a phone.
 
 ## Deviations
 - **Longer fights.** At the old health values fights lasted about 3 turns, too short for land to matter. Player health went from 100 to 200 and the first monster from 100 to 240, with 30% growth per rift. Fights now last about 7 to 9 turns.

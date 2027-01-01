@@ -687,7 +687,7 @@
   }
 
   const EFFECT_TEXT = {
-    burn: { label: 'BURN!', color: 'fire', log: 'burning for 3 turns' },
+    burn: { label: 'BURN!', color: 'fire', log: 'burning' },
     chill: { label: 'CHILLED!', color: 'water', log: 'chilled' },
     stun: { label: 'STUNNED!', color: 'lightning', log: 'stunned, no attack runes next turn' },
     trip: { label: 'TRIPPED!', color: 'bronze', log: 'tripped, loses a turn' }
@@ -954,7 +954,7 @@
       const notes = [];
       if (ev.chain) notes.push('chain, half strength');
       if (ev.shocked) notes.push('frosted, double damage');
-      if (ev.effect) notes.push(EFFECT_TEXT[ev.effect].log);
+      if (ev.effect) notes.push(EFFECT_TEXT[ev.effect].log + (ev.effect === 'burn' ? ' for ' + state[ev.actor === 'player' ? 'enemy' : 'player'].burn.turns + ' turns' : ''));
       if (ev.affinity) notes.push(ev.affinity === 'weak' ? 'weak spot' : 'resisted');
       if (ev.power > 0) notes.push('+' + Math.round(ev.power * 100) + '% power');
       if (ev.landTiles > 0) notes.push('+' + Math.round(ev.landTiles * E.landBonus(ev.actor === 'player' ? state.player.perks.roots || 0 : 0) * 100) + '% land');
@@ -1930,7 +1930,8 @@
       : type === 'time' ? 'Focus deepened · you now have ' + E.turnSeconds(state) + ' seconds a turn.'
       : 'Vitality raised · max HP is now ' + state.player.maxHp + '.');
     if (document.activeElement === button && button.disabled) {
-      const next = [dom.upgradeAtk, dom.upgradeHp, dom.upgradeTime].find((el) => !el.disabled) || dom.nextRiftBtn;
+      const next = [dom.upgradeAtk, dom.upgradeHp, dom.upgradeTime].find((el) => !el.disabled) ||
+        (state.perkOffer ? dom.trainingPerks.querySelector('[data-perk]') : dom.nextRiftBtn);
       next.focus({ preventScroll: true });
     }
   }
