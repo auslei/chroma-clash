@@ -6,7 +6,7 @@ Builds on: `docs/plans/elements-and-territory-20270101.md`
 **Goal:** a run passes through four realms with 12 different monsters, and no two realms share a backdrop or a fight tune. The hero and the attacks visibly grow.
 **Usability:** same controls, board and runes. Nothing new to learn before the first fight. Works on desktop and on a 390px-wide phone without scrolling.
 
-Status: approved 2027-01-01. Stays local until a playtest.
+Status: shipped 2027-01-01. Four realms, 12 monsters, new attack shapes and hero looks. Playtest: monster health feels too high at rift 6, which the next plan covers.
 
 ## Decisions
 - **Realms of three rifts:** two monsters, then a boss. Today a boss comes every fourth rift; a shorter cycle brings a new look sooner. After rift 12 the realms repeat with tougher monsters.
