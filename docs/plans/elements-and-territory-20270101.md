@@ -47,7 +47,7 @@ Second half, step 1b (approved 2027-01-01):
 
 Second half, step 2 (adjusted after the playtest):
 5. [x] Perks, the foothold rule and gentler monsters (approved 2027-01-01). Pick 1 of 3 after every win; repeats get stronger. XP still buys attack, health and time.
-5b. [ ] Swept runes do their jobs, and tile cards (approved 2027-01-01).
+5b. [x] Swept runes do their jobs, and tile cards (approved 2027-01-01).
 6. [ ] Items: weapon, armour, charm. Bosses always drop one.
 7. [ ] One charged skill, filled by matches.
 8. [ ] Paths: normal fight, or a harder one with better loot.
@@ -95,11 +95,11 @@ Second half, step 2 (adjusted after the playtest):
 - [x] Checked by hand: the camp, loss and fight screens are readable on a phone.
 
 ## Acceptance criteria, second half step 2: swept runes and tile cards
-- [ ] Each rune cleared by a special rune does its own job at double strength, half of that in a chain, and never leaves an attack effect.
-- [ ] The screen shows what was gained: damage, healing, ward and power.
-- [ ] Casual and careful simulated players get about as far as before (2.8 and 6.5 rifts).
-- [ ] Saved runs carry on, and meet monsters on the new numbers.
-- [ ] Resting the mouse on a rune shows its effects, its special power and whose land it is on, without covering the board.
+- [x] Each rune cleared by a special rune does its own job at double strength, half of that in a chain, and never leaves an attack effect.
+- [x] The screen shows what was gained: damage, healing, ward and power.
+- [x] Casual and careful simulated players get about as far as before (2.8 and 6.5 rifts).
+- [x] Saved runs carry on, and meet monsters on the new numbers.
+- [x] Resting the mouse on a rune shows its effects, its special power and whose land it is on, without covering the board.
 
 ## Deviations
 - **Longer fights.** At the old health values fights lasted about 3 turns, too short for land to matter. Player health went from 100 to 200 and the first monster from 100 to 240, with 30% growth per rift. Fights now last about 7 to 9 turns.
@@ -124,4 +124,4 @@ Second half, step 2 (adjusted after the playtest):
 - Training felt as if it had gone. Flat training steps fell behind 40% monster growth, and a lost fight gave nothing. Hence 30% growth again, perks, and a perk after a loss.
 
 ## Playtest 4 (2027-01-01)
-- Clearing a row felt like it did nothing: 17 damage on average, and the heals, wards and power in the row were wasted. Hence swept runes. The tests of the old flat damage per tile were replaced with tests of this rule.
+- Clearing a row felt like it did nothing: 17 damage on average, and the heals, wards and power in the row were wasted. Hence swept runes. The tests of the old flat damage per tile were replaced with tests of this rule. The first monster went from 340 health and 4 attack to 300 and 3, because monsters use swept runes too. Simulated: casual 3.1 rifts, careful 6.7.

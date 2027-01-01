@@ -24,8 +24,8 @@
       land: [at(4, 3), at(4, 4), at(4, 5)]
     },
     {
-      title: 'SPECIAL RUNES', text: 'Match 4 to leave a row rune, or 5 to leave a bomb. Here is a row rune: match it to clear its whole row.',
-      runes: [[4, 3, 'lightning'], [4, 4, 'lightning'], [5, 5, 'lightning']], move: swap([4, 5], [5, 5]),
+      title: 'SPECIAL RUNES', text: 'Match 4 to leave a row rune, or 5 to leave a bomb. Match this row rune: every rune in its row goes off at double strength.',
+      runes: [[4, 3, 'lightning'], [4, 4, 'lightning'], [5, 5, 'lightning'], [4, 0, 'bronze'], [4, 1, 'fire'], [4, 7, 'water'], [4, 8, 'bronze']], move: swap([4, 5], [5, 5]),
       specials: { [at(4, 3)]: 'row' }
     },
     {
@@ -55,6 +55,7 @@
     state.specials = state.board.map((_, i) => lesson.specials[i] || null);
     state.guard = { by: 'enemy', cells: [] };
     state.recent = { player: [], enemy: [] };
+    state.player.ward = state.player.power = 0;
     return lesson;
   }
 

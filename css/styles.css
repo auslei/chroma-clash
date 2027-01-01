@@ -1312,6 +1312,24 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 .confirm-actions { display: flex; gap: 10px; margin-top: 18px; }
 .confirm-actions .btn { flex: 1; min-height: 44px; padding: 11px 10px; font-size: 9px; }
 
+/* What a rune does, beside the board, for a resting mouse. */
+.tile-card {
+  position: fixed; z-index: 42; width: 236px; padding: 10px 12px; pointer-events: none;
+  background: #150f33; border: 2px solid var(--yellow); box-shadow: 4px 4px 0 #04030c;
+}
+.tile-card-head { display: flex; align-items: center; gap: 8px; }
+.tile-card-head svg { width: 26px; height: 26px; }
+.tile-card b { color: #fff; font-family: var(--font-display); font-size: 9px; font-weight: 400; line-height: 1.5; }
+.tile-card table { width: 100%; margin: 7px 0; border-collapse: collapse; }
+.tile-card th { color: var(--muted); font-family: var(--font-display); font-size: 7px; font-weight: 400; text-align: left; }
+.tile-card td { padding: 3px 0; color: #fff; font-family: var(--font-display); font-size: 9px; text-align: right; }
+.tile-card tr:first-child td { color: var(--muted); }
+.tile-card p { margin: 0; color: var(--text); font-size: 13px; font-weight: 700; line-height: 1.25; }
+.tile-card .tile-card-note { margin-top: 7px; padding-left: 7px; border-left: 3px solid var(--yellow); }
+.tile-card-note--you { border-color: #45d6c0 !important; }
+.tile-card-note--foe { border-color: #ff5fa2 !important; }
+.tile.is-aimed { border-color: #ffb84d; box-shadow: inset 0 0 0 2px #ffb84d; }
+
 .toast {
   position: fixed; left: 50%; bottom: 22px; z-index: 100;
   transform: translateX(-50%);

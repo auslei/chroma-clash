@@ -110,7 +110,7 @@
       'next-rift-btn', 'defeat-modal', 'defeat-eyebrow', 'defeat-art', 'defeat-stage',
       'defeat-best', 'defeat-fallen', 'defeat-tip-text', 'retry-btn', 'defeat-new-btn',
       'rules-modal', 'rules-close', 'rules-eyebrow', 'rules-title', 'rules-body', 'rules-cta',
-      'confirm-modal', 'confirm-title', 'confirm-body', 'confirm-cancel', 'confirm-ok', 'toast'
+      'confirm-modal', 'confirm-title', 'confirm-body', 'confirm-cancel', 'confirm-ok', 'toast', 'tile-card'
     ];
     ids.forEach((id) => { dom[camel(id)] = document.getElementById(id); });
   }
@@ -749,6 +749,7 @@
   }
 
   function lockBoard(locked) {
+    if (locked) hideTileCard();
     dom.board.classList.toggle('is-locked', !!locked);
     dom.board.inert = !!locked;
     if (locked) dom.board.setAttribute('aria-busy', 'true');
@@ -854,6 +855,7 @@
   function renderBoard(opts) {
     if (!state) return;
     opts = opts || {};
+    hideTileCard();
     const hadFocus = dom.board.contains(document.activeElement);
     dom.board.innerHTML = state.board.map((color, i) => {
       const drop = opts.drops ? opts.drops[i] : 0;
@@ -1000,6 +1002,59 @@
       hintTimer = null;
       if (!locked && state && state.phase === 'idle') showHint(E.choosePlayerMove(state));
     }, 6200);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tile card: what a rune does, for a resting mouse
+  // ---------------------------------------------------------------------------
+  let cardTimer = null;
+
+  function hideTileCard() {
+    clearTimeout(cardTimer);
+    dom.tileCard.hidden = true;
+    $$('.tile.is-aimed', dom.board).forEach((el) => el.classList.remove('is-aimed'));
+  }
+
+  function tileCardHTML(i) {
+    const color = state.board[i], meta = E.COLOR_META[color], sizes = [3, 4, 5];
+    const row = (label, cells) => '<tr><th>' + label + '</th>' + cells.map((c) => '<td>' + c + '</td>').join('') + '</tr>';
+    const effect = E.EFFECT_OF[color], hex = state.player.perks.hex || 0;
+    const kind = state.specials[i], owner = state.land[i];
+    const notes = [];
+    if (kind) {
+      notes.push(['gold', kind === 'row' ? 'ROW RUNE' : 'BOMB', 'Match it to clear ' + (kind === 'row' ? 'this row' : 'the tiles around it') + '. Every rune cleared works at double strength.']);
+    }
+    if (E.lockedFor(state, 'player').includes(i)) notes.push(['foe', 'LOCKED', 'Free again next turn.']);
+    else if (owner === 2) notes.push(['foe', 'ENEMY LAND', 'Your match needs one tile outside it.']);
+    if (owner === 1) notes.push(['you', 'YOUR LAND', E.ATTACK_COLORS.includes(color) ? 'Adds ' + Math.round(E.landBonus(state.player.perks.roots || 0) * 100) + '% to an attack matched here.' : 'Counts towards an eruption.']);
+    return '<div class="tile-card-head">' + P.tile(color) + '<b>' + esc(meta.label.toUpperCase()) + '</b></div>' +
+      '<table>' + row('MATCH', sizes) + row(E.ATTACK_COLORS.includes(color) ? 'HITS' : meta.action.toUpperCase(), sizes.map((n) => effectValue(color, n))) +
+      (effect ? row(effect.toUpperCase(), sizes.map((n) => Math.round(E.effectChance(color, n, hex) * 100) + '%')) : '') + '</table>' +
+      '<p>' + esc(meta.desc) + '</p>' +
+      notes.map(([tone, title, text]) => '<p class="tile-card-note tile-card-note--' + tone + '"><b>' + title + '</b> ' + text + '</p>').join('');
+  }
+
+  /** Beside the board, or above it when there is no room, so that no rune is hidden. */
+  function showTileCard(i) {
+    if (!state || activeModal || titleMode || dragState) return;
+    const card = dom.tileCard, frame = dom.boardFrame.getBoundingClientRect(), at = tileCenter(i);
+    card.innerHTML = tileCardHTML(i);
+    card.hidden = false;
+    const w = card.offsetWidth, h = card.offsetHeight, gap = 8;
+    const right = frame.right + gap, left = frame.left - gap - w;
+    const fitsRight = right + w <= window.innerWidth, fitsLeft = left >= 0;
+    const beside = fitsRight || fitsLeft;
+    const onRight = fitsRight && (at.x >= frame.left + frame.width / 2 || !fitsLeft);
+    card.style.left = (beside ? (onRight ? right : left) : clamp(at.x - w / 2, gap, Math.max(gap, window.innerWidth - w - gap))) + 'px';
+    card.style.top = (beside ? clamp(at.y - h / 2, gap, Math.max(gap, window.innerHeight - h - gap)) : Math.max(gap, frame.top - gap - h)) + 'px';
+    if (state.specials[i]) E.blastCells(state.specials, [i], E.lockedFor(state, 'player')).concat(i).forEach((k) => tileAt(k).classList.add('is-aimed'));
+  }
+
+  function onBoardHover(e) {
+    if (e.pointerType !== 'mouse') return;
+    const tile = e.target.closest('.tile');
+    hideTileCard();
+    if (tile) cardTimer = setTimeout(showTileCard, 350, Number(tile.dataset.index));
   }
 
   // ---------------------------------------------------------------------------
@@ -1237,19 +1292,40 @@
   }
 
   /** A special rune goes off and clears more tiles. */
+  /** A special rune goes off: each swept rune fires in turn, then the total lands at once. */
   async function presentBlast(step) {
-    const foe = step.actor === 'enemy', to = foe ? playerCenter() : enemyCenter();
+    const foe = step.actor === 'enemy', target = foe ? playerCenter() : enemyCenter(), self = foe ? enemyCenter() : playerCenter();
     step.cells.forEach((i) => tileAt(i).classList.add('is-matched'));
     playSfx('super');
     shake('sm');
-    await wait(T(200));
-    if (foe) hitPlayer(); else hitEnemy();
+    await wait(T(160));
+    for (const i of step.cells) {
+      const color = state.board[i], at = tileCenter(i), palette = COLOR_PARTICLE[color];
+      tileAt(i).classList.add('is-firing');
+      burstAt(at.x, at.y, palette, 6, 0.7);
+      beamFx(at, E.ATTACK_COLORS.includes(color) ? target : self, palette[0]);
+      playSfx('select');
+      await wait(T(55));
+    }
+    const won = [];
+    if (step.damage) won.push([step.damage + ' DAMAGE', 'white']);
+    if (step.healed) won.push(['+' + step.healed + ' HP', 'heal']);
+    if (step.ward) won.push(['WARD ' + Math.round(step.ward * 100) + '%', 'ward']);
+    if (step.power) won.push(['POWER +' + Math.round(step.power * 100) + '%', 'power']);
+    if (step.damage) {
+      if (foe) hitPlayer(); else hitEnemy();
+      shake('lg');
+      burstAt(target.x, target.y, ['#ffffff', '#ffd348', '#ff8a3d'], 30, 1.4);
+      floatText(target.x, target.y - 22, '-' + step.damage, 'white', 'big');
+    }
+    won.filter(([, tone]) => tone !== 'white').forEach(([text, tone], k) => floatText(self.x, self.y - 14 + k * 20, text, tone, 'sm'));
+    if (step.ward) { if (foe) enemyWardFlash(); else wardFlash(); }
     updateHud();
-    burstAt(to.x, to.y, ['#ffffff', '#ffd348', '#ff8a3d'], 24, 1.2);
-    floatText(to.x, to.y - 22, '-' + step.damage, 'white', '');
-    showCallout('BLAST!', foe ? 'fire' : 'gold', (foe ? state.enemy.name + ' · ' : '') + step.cells.length + ' extra tiles · ' + step.damage + ' damage');
-    pushLog(foe ? 'enemy' : 'good', (foe ? state.enemy.name + ' sets' : 'You set') + ' off a special rune: ' + step.cells.length + ' extra tiles, ' + step.damage + ' damage.');
-    await wait(T(380));
+    const total = won.map(([text]) => text).join(' · ') || 'Nothing more to gain';
+    showCallout('BLAST ×' + step.cells.length + '!', foe ? 'fire' : 'gold', (foe ? state.enemy.name + ' · ' : '') + total);
+    pushLog(foe ? 'enemy' : 'good', (foe ? state.enemy.name + ' sets' : 'You set') + ' off ' + step.cells.length + ' more runes: ' + total.toLowerCase() + '.');
+    await wait(T(620));
+    step.cells.forEach((i) => tileAt(i).classList.remove('is-firing'));
   }
 
   /** All of a duelist's land goes up in one hit. */
@@ -1611,6 +1687,7 @@
 
   function openModal(id) {
     modalReturnFocus = document.activeElement && document.activeElement.focus ? document.activeElement : null;
+    hideTileCard();
     MODAL_KEYS.forEach((key) => { if (dom[key]) dom[key].hidden = (key !== id); });
     dom.modalLayer.hidden = false;
     activeModal = id;
@@ -1798,7 +1875,7 @@
         note('ELEMENTAL BURST', 'Swap so a 2×2 square holds one fire, one ice, one lightning and one bronze. It deals ' + E.attackForRank(state ? state.player.atkRank : 0) * E.BURST_MULT + ' damage.') +
         note('ATTACK EFFECTS', 'Fire can burn for 3 turns. Ice can chill: half the time for you, missed moves for the monster. Lightning can stun: no attack runes next turn. Bronze can trip: the next turn is lost. The odds are 15% for a match of 3, 35% for 4 and certain for 5, and half that for a trip. Nobody is stunned or tripped two turns in a row.') +
         note('ERUPTION', 'With ' + (state ? E.eruptMin(state, 'player') : E.ERUPT_MIN) + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it. The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.') +
-        note('SPECIAL RUNES', 'Matching 4 with a swap leaves a row rune, which clears its whole row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off and claim every tile it clears, except locked ones. Yours is locked to the monster for a turn, then it can steal it.') +
+        note('SPECIAL RUNES', 'Matching 4 with a swap leaves a row rune, which clears its whole row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off: every rune it clears does its own job at double strength, and its tile becomes yours. Locked tiles are spared. Yours is locked to the monster for a turn, then it can steal it.') +
         note('ENEMY LAND', 'A match needs at least one tile outside your opponent\'s land. Falling runes are exempt.') +
         note('PERKS', perksNow) +
         note('SHAPES', 'Diagonals and squares only count when your own swap makes them. Falling runes need a straight line.') +
@@ -2098,6 +2175,9 @@
     dom.btnSound.addEventListener('click', toggleSound);
     dom.btnNew.addEventListener('click', function () { playSfx('click'); requestNewRun(); });
 
+    dom.board.addEventListener('pointerdown', hideTileCard);
+    dom.board.addEventListener('pointerover', onBoardHover);
+    dom.board.addEventListener('pointerleave', hideTileCard);
     dom.board.addEventListener('pointerdown', onBoardPointerDown);
     dom.board.addEventListener('pointermove', onBoardPointerMove);
     dom.board.addEventListener('pointerup', onBoardPointerEnd);

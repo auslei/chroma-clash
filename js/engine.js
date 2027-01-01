@@ -48,7 +48,7 @@
   const CAPTURE_DAMAGE = 0.2;
   // Special runes, by how many runes the swap matched, and damage per extra tile they clear.
   const SPECIAL_FOR = { 4: 'row', 5: 'bomb', 6: 'bomb', 7: 'bomb' };
-  const BLAST_DAMAGE = 0.15;
+  const SWEPT = 2;
   const ERUPT_MIN = 10;
   const ERUPT_FULL = 25; // land beyond this adds nothing
   const ERUPT_BASE = 7;
@@ -61,8 +61,8 @@
   const HP_STEP = 70;
   const BASE_SECONDS = 20;
   const SECONDS_STEP = 3;
-  const ENEMY_HP = 340;
-  const ENEMY_ATTACK = 4;
+  const ENEMY_HP = 300;
+  const ENEMY_ATTACK = 3;
   const XP_BASE = 100;
   const XP_GROWTH = 1.4;
   const COST_BASE = 45;
@@ -79,7 +79,7 @@
     ember: { name: 'Long Embers', rune: 'fire', desc: (r) => 'Your burns last ' + (BURN_TURNS + r) + ' turns.' },
     hex: { name: 'Cruel Runes', rune: 'water', max: 5, desc: (r) => 'Chill and stun are ' + r * 10 + '% likelier, trip ' + r * 5 + '%.' },
     vent: { name: 'Thin Crust', rune: 'bronze', max: 2, desc: (r) => 'Erupt from ' + (ERUPT_MIN - 2 * r) + ' land.' },
-    blast: { name: 'Blast Core', rune: 'lightning', desc: (r) => 'Your special runes hit ' + r * 50 + '% harder.' },
+    blast: { name: 'Blast Core', rune: 'lightning', desc: (r) => 'Runes cleared by your special runes work ' + r * 50 + '% better.' },
     roots: { name: 'Home Ground', rune: 'power', desc: (r) => 'Each rune matched on your land adds ' + Math.round(landBonus(r) * 100) + '% to an attack.' },
     spring: { name: 'Wellspring', rune: 'heal', max: 5, desc: (r) => 'Heal ' + r * 3 + '% of your max HP each turn.' },
     guard: { name: 'First Guard', rune: 'ward', max: 3, desc: (r) => 'Start each fight with a ' + Math.round(startWard(r) * 100) + '% ward.' }
@@ -756,7 +756,9 @@
         yield { type: 'match', wave, cells: cluster.cells, result: applyCluster(state, cluster, actor, wave > 1, rng) };
       }
       if (square && foe.hp > 0) yield { type: 'burst', wave, cells: square, result: applyBurst(state, square, actor) };
-      if (blast.length && foe.hp > 0) yield { type: 'blast', wave, actor, cells: blast, damage: blastHit(state, actor, blast.length, wave > 1) };
+      if (blast.length && foe.hp > 0) {
+        yield Object.assign({ type: 'blast', wave, actor, cells: blast }, blastHit(state, actor, blast.map((i) => state.board[i]), wave > 1));
+      }
       if (foe.hp > 0) yield Object.assign({ type: 'land', wave, cells }, claimLand(state, cells, actor));
       // Specials in the cleared tiles are used up before new ones are left behind.
       cells.forEach((i) => { state.specials[i] = null; });
@@ -774,8 +776,26 @@
     state.guard.cells.push(...made);
   }
 
-  function blastHit(state, actor, tiles, chain) {
-    return hurt(state, opponent(actor), Math.max(1, Math.round(attackOf(state, actor) * BLAST_DAMAGE * (1 + 0.5 * perk(state, actor, 'blast')) * tiles * (chain ? CHAIN_MULT : 1))));
+  /**
+   * Every rune a blast sweeps up does its own job, worth SWEPT times its share of a match of 3.
+   * Attacks go straight through wards and never burn, chill, stun or trip.
+   */
+  function blastHit(state, actor, colors, chain) {
+    const me = state[actor], foe = state[opponent(actor)];
+    const each = SWEPT / 3 * (1 + 0.5 * perk(state, actor, 'blast')) * (chain ? CHAIN_MULT : 1);
+    const count = (color) => colors.filter((c) => c === color).length;
+    const force = ATTACK_COLORS.reduce((sum, c) => sum + count(c) * ELEMENT_MULT[c] * (foe.weak === c ? WEAK_MULT : foe.resist === c ? RESIST_MULT : 1), 0);
+    const result = { damage: force ? hurt(state, opponent(actor), Math.max(1, Math.round(attackOf(state, actor) * force * each))) : 0 };
+    result.healed = Math.min(me.maxHp - me.hp, Math.round(me.maxHp * HEAL_SHARE * count('heal') * each));
+    me.hp += result.healed;
+    state.stats.healed += result.healed;
+    // Ward and power stop where a match of 5 does, and only the strongest is kept.
+    for (const [key, table] of [['ward', WARD_BLOCK], ['power', POWER_BONUS]]) {
+      const gain = Math.min(table[5], table[3] * count(key) * each);
+      result[key] = gain > me[key] ? gain : 0;
+      me[key] = Math.max(me[key], gain);
+    }
+    return result;
   }
 
   /**
@@ -861,7 +881,8 @@
       if (move.square) applyBurst(sim, move.square, actor);
       const matched = Array.from(new Set(move.clusters.flatMap((c) => c.cells).concat(move.square || [])));
       const blast = blastCells(sim.specials, matched, locked), cells = matched.concat(blast);
-      if (blast.length) blastHit(sim, actor, blast.length);
+      const board = swapped(state.board, move.a, move.b);
+      if (blast.length) blastHit(sim, actor, blast.map((i) => board[i]), false);
       claimLand(sim, cells, actor);
       cells.forEach((i) => { sim.specials[i] = null; });
       made = leaveSpecials(sim, move);
@@ -1088,6 +1109,7 @@
     let now = makeEnemy(1, ENEMY_HP, ENEMY_ATTACK);
     for (let s = 2; s <= stage; s++) now = nextEnemy(now, s);
     const share = enemy.hp / enemy.maxHp;
+    if (enemy.maxHp === now.maxHp && enemy.attack === now.attack) return;
     enemy.maxHp = now.maxHp;
     enemy.attack = now.attack;
     enemy.hp = enemy.hp > 0 ? Math.min(now.maxHp, Math.max(1, Math.round(now.maxHp * share))) : 0;
@@ -1103,11 +1125,9 @@
     if (!s || s.version !== 4 || !s.player || !s.stageStart || !s.stageStart.player) return s;
     if (s.guard === undefined) s.guard = { by: 'player', cells: [] };
     if (s.passes === undefined) s.passes = 0;
-    if (s.specials === undefined || s.player.perks === undefined) {
-      // Runs from before special runes, or before perks, met monsters on other numbers.
-      const sane = (e, stage) => !!e && e.maxHp >= 1 && Number.isInteger(stage) && stage >= 1 && stage < 1000;
-      if (sane(s.enemy, s.stage)) rebalanceEnemy(s.enemy, s.stage);
-      if (sane(s.stageStart.enemy, s.stageStart.stage)) rebalanceEnemy(s.stageStart.enemy, s.stageStart.stage);
+    // Saved monsters move to the current numbers.
+    for (const { enemy: e, stage } of [s, s.stageStart]) {
+      if (e && e.maxHp >= 1 && Number.isInteger(stage) && stage >= 1 && stage < 1000) rebalanceEnemy(e, stage);
     }
     if (s.specials === undefined) s.specials = new Array(SIZE).fill(null);
     if (s.recent === undefined) s.recent = { player: [], enemy: [] };
@@ -1149,7 +1169,7 @@
     attackForRank, maxHpForRank, upgradeCost, rewardForStage, attackOf, turnSeconds, SECONDS_STEP,
     makeRng, areAdjacent, findClusters, swapped, findSquare, readSwap, readMove, hasFoothold, PERKS, offerPerks, offerMercy, choosePerk, landBonus, guardedCells, legalMoves,
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
-    enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, eruptMin, ERUPT_MIN, ERUPT_FULL,
+    enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, eruptMin, ERUPT_MIN, ERUPT_FULL, blastCells, lockedFor,
     applyCluster, applyBurst, startTurn, skipTurn, stunBlocks, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,
     makeEnemy, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,
     createRunState, advanceStage, retryStage, buyUpgrade, upgradeSave, isValidBoard, isValidState

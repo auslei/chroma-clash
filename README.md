@@ -30,6 +30,7 @@ Current Chrome, Edge, Firefox, and Safari are supported. The layout covers deskt
 | --- | --- |
 | Click / tap two neighbouring runes | Swap them |
 | Swipe / drag a rune toward a neighbour | Swap them |
+| Rest the mouse on a rune | See what it does, and what a special rune would clear |
 | Arrow keys + Enter / Space | Move focus and select/swap along your board |
 | Escape | Close the field guide (when not in onboarding) |
 
@@ -70,7 +71,7 @@ The chance of an attack's effect grows with the match: 15% for 3, 35% for 4, cer
 - **Elemental Burst.** Swap so a 2×2 square holds one of each attack rune: 300% of attack.
 - **Land.** Runes you match turn their tiles into your land. Each rune matched on your own land adds 15% to an attack.
 - **Eruption.** With 10 or more land, spend your turn to blow it all up. It starts at 700% of attack and grows with every tile up to 25. You keep the land you took on your last turn. Wards block it.
-- **Special runes.** Matching 4 with a swap leaves a row rune, which clears its row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off and claim everything it clears, except locked land. Yours is locked to the monster for one turn; after that it can steal it.
+- **Special runes.** Matching 4 with a swap leaves a row rune, which clears its row. Matching 5 leaves a bomb, which clears the tiles around it. Match one to set it off: every rune it clears does its own job at double strength (half of that in a chain), and its tile becomes yours. Locked land is spared. Yours is locked to the monster for one turn; after that it can steal it.
 - **Locked land.** Tiles you take in a turn, chains included, are locked to your opponent for their next turn: no moving or matching runes there, whatever their colour. Locked runes sit out of a match; the free ones still count. Use it to deny what they need.
 - **Foothold.** A match needs at least one tile outside your opponent's land. Chains are exempt.
 - **Captures.** Fully enclose up to 8 connected tiles to take them. The board edge counts as a wall. Each tile deals 20% of your attack, straight through wards.
@@ -102,7 +103,7 @@ Every win also offers three **perks**; pick one for free. Taking the same perk a
 | Long Embers | Burns last 1 turn longer |
 | Cruel Runes | Chill and stun 10% likelier, trip 5% (5 ranks) |
 | Thin Crust | Erupt with 2 less land (2 ranks) |
-| Blast Core | Special runes hit 50% harder |
+| Blast Core | Runes cleared by special runes work 50% better |
 | Home Ground | +6% more per rune matched on your land |
 | Wellspring | Heal 3% of max HP each turn (5 ranks) |
 | First Guard | Start fights with a ward: 30%, 50%, 70% |
