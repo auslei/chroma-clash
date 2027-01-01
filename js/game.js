@@ -1034,9 +1034,10 @@
       notes.map(([tone, title, text]) => '<p class="tile-card-note tile-card-note--' + tone + '"><b>' + title + '</b> ' + text + '</p>').join('');
   }
 
-  /** Beside the board, or above it when there is no room, so that no rune is hidden. */
+  /** Beside the board, else above or below it. In a tiny window, at the end away from the rune. */
   function showTileCard(i) {
-    if (!state || activeModal || titleMode || dragState) return;
+    // While runes are moving, the state is ahead of what the screen shows.
+    if (!state || state.phase !== 'idle' || locked || activeModal || titleMode || dragState) return;
     const card = dom.tileCard, frame = dom.boardFrame.getBoundingClientRect(), at = tileCenter(i);
     card.innerHTML = tileCardHTML(i);
     card.hidden = false;
@@ -1045,8 +1046,10 @@
     const fitsRight = right + w <= window.innerWidth, fitsLeft = left >= 0;
     const beside = fitsRight || fitsLeft;
     const onRight = fitsRight && (at.x >= frame.left + frame.width / 2 || !fitsLeft);
+    const above = frame.top - gap - h, below = frame.bottom + gap, lowest = window.innerHeight - h - gap;
+    const top = above >= 0 ? above : below <= lowest ? below : at.y > frame.top + frame.height / 2 ? gap : lowest;
     card.style.left = (beside ? (onRight ? right : left) : clamp(at.x - w / 2, gap, Math.max(gap, window.innerWidth - w - gap))) + 'px';
-    card.style.top = (beside ? clamp(at.y - h / 2, gap, Math.max(gap, window.innerHeight - h - gap)) : Math.max(gap, frame.top - gap - h)) + 'px';
+    card.style.top = (beside ? clamp(at.y - h / 2, gap, Math.max(gap, window.innerHeight - h - gap)) : top) + 'px';
     if (state.specials[i]) E.blastCells(state.specials, [i], E.lockedFor(state, 'player')).concat(i).forEach((k) => tileAt(k).classList.add('is-aimed'));
   }
 
