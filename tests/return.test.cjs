@@ -111,7 +111,7 @@ test('Live Wire: each chain adds 2 charge, for the player only', () => {
     return { chains, energy: s.player.hero.energy, own };
   };
   let seen = 0;
-  for (let seed = 1; seed <= 200; seed++) {
+  for (let seed = 1; seed <= 1500; seed++) {
     const on = charge('player', ['wire'], seed), off = charge('player', [], seed);
     assert.equal(on.energy, Math.min(E.POWER_COST, on.own + 2 * on.chains));
     assert.equal(off.energy, Math.min(E.POWER_COST, off.own));

@@ -44,6 +44,7 @@
   const RESIST_MULT = 0.5;
   const LAND_BONUS = 0.15;
   const CAPTURE_LIMIT = 8;
+  const WIDE_CAPTURE = 12; // with Iron Border
   const CAPTURE_DAMAGE = 0.2;
   // Special blocks. 4 in a line leaves a row or column block, 5 or more a bomb. Damage is per extra tile they clear.
   const SPECIAL_KINDS = ['row', 'col', 'bomb'];
@@ -129,6 +130,7 @@
   const BLIZZARD_RUNES = 6;
   const QUAKE_TILES = 6;
   const MELTDOWN_BURN = 0.6;
+  const SCORCH_BURN = 1; // Scorched Earth, as a share of attack each turn
   const SIPHON_MULT = 1.5;
   const STEP_TILES = 4;
   const REGROW_SHARE = 0.12;
@@ -182,8 +184,15 @@
     blast: { name: 'Blast Core', rune: 'lightning', desc: (r) => 'Runes cleared by your special blocks work ' + r * 50 + '% better.' },
     roots: { name: 'Home Ground', rune: 'power', desc: (r) => 'Each rune matched on your land adds ' + Math.round(landBonus(r) * 100) + '% to an attack.' },
     spring: { name: 'Wellspring', rune: 'heal', max: 5, desc: (r) => 'Heal ' + r * 3 + '% of your max HP each turn.' },
-    guard: { name: 'First Guard', rune: 'ward', max: 3, desc: (r) => 'Start each fight with a ' + Math.round(startWard(r) * 100) + '% ward.' }
+    guard: { name: 'First Guard', rune: 'ward', max: 3, desc: (r) => 'Start each fight with a ' + Math.round(startWard(r) * 100) + '% ward.' },
+    // Earned for good by beating the last realm on a path.
+    scorch: { name: 'Scorched Earth', rune: 'fire', max: 1, path: 'flame', desc: () => 'Your eruptions set the monster burning for 3 turns.' },
+    rime: { name: 'Deep Frost', rune: 'water', max: 1, path: 'frost', desc: () => 'Lightning no longer uses up the frost on the monster.' },
+    wire: { name: 'Live Wire', rune: 'lightning', max: 1, path: 'storm', desc: () => 'Each chain adds ' + WIRE_CHARGE + ' charge to your path\'s power.' },
+    border: { name: 'Iron Border', rune: 'bronze', max: 1, path: 'steel', desc: () => 'You can capture areas of up to ' + WIDE_CAPTURE + ' tiles, not ' + CAPTURE_LIMIT + '.' }
   };
+  const WIRE_CHARGE = 2;
+  const rewardOf = (path) => Object.keys(PERKS).find((id) => PERKS[id].path === path);
   const landBonus = (rank) => LAND_BONUS + 0.06 * rank;
   const startWard = (rank) => (rank ? 0.1 + 0.2 * rank : 0);
   /** Only the player has perks. */
@@ -620,10 +629,10 @@
 
   /**
    * Areas the owner has fully enclosed: connected tiles that are not theirs,
-   * walled in by their land and the board edge. Areas above CAPTURE_LIMIT are
+   * walled in by their land and the board edge. Areas above the limit are
    * too big to take, so one capture can never swallow the whole board.
    */
-  function enclosedCells(land, owner) {
+  function enclosedCells(land, owner, limit = CAPTURE_LIMIT) {
     const seen = new Set(), out = [];
     for (let i = 0; i < SIZE; i++) {
       if (land[i] === owner || seen.has(i)) continue;
@@ -634,7 +643,7 @@
           if (land[j] !== owner && !seen.has(j)) { seen.add(j); area.push(j); }
         }
       }
-      if (area.length <= CAPTURE_LIMIT) out.push(...area);
+      if (area.length <= limit) out.push(...area);
     }
     return out;
   }
@@ -647,7 +656,7 @@
     const owner = LAND_ID[actor];
     const taken = cells.filter((i) => state.land[i] !== owner);
     cells.forEach((i) => { state.land[i] = owner; });
-    const captured = enclosedCells(state.land, owner);
+    const captured = enclosedCells(state.land, owner, perk(state, actor, 'border') ? WIDE_CAPTURE : CAPTURE_LIMIT);
     captured.forEach((i) => { state.land[i] = owner; });
     state.guard.cells.push(...taken, ...captured);
     state.recent[actor].push(...taken, ...captured);
@@ -705,6 +714,7 @@
     const scorched = scorch(state, actor);
     const hit = me.hp > 0 ? strike(state, actor, null, eruptDamage(state, actor), [], false) : { damage: 0, blocked: 0 };
     me.power = power;
+    if (hit.damage > 0 && perk(state, actor, 'scorch')) setBurning(state, actor, attackOf(state, actor) * SCORCH_BURN);
     beginMove(state, actor);
     cells.forEach((i) => { state.land[i] = 0; });
     state.recent[actor] = [];
@@ -813,7 +823,7 @@
     if (misses(target)) return { damage: 0, blocked: 0, ward: 0, smashed: false, power, landTiles, affinity: null, shocked: false, missed: true };
     const affinity = !has(state, 'insight') ? null : color && target.weak === color ? 'weak' : (color && target.resist === color ? 'resist' : null);
     const shocked = color === 'lightning' && target.soaked;
-    if (shocked) target.soaked = false;
+    if (shocked && !perk(state, actor, 'rime')) target.soaked = false;
     const full = Math.round(raw * (chain ? CHAIN_MULT : 1) * (1 + landBonus(perk(state, actor, 'roots')) * landTiles) * (1 + power) *
       (affinity === 'weak' ? WEAK_MULT : affinity === 'resist' ? RESIST_MULT : 1)) * (shocked ? SOAK_MULT : 1);
     const ward = target.ward;
@@ -828,6 +838,12 @@
   /** hex is the attacker's rank in Cruel Runes. */
   const effectChance = (color, n, hex = 0) => (EFFECT_OF[color]
     ? Math.min(1, EFFECT_CHANCE[n] + (color === 'fire' ? 0 : 0.1 * hex)) * (color === 'bronze' ? TRIP_ODDS : 1) : 0);
+
+  /** Set the other side burning. The stronger of two burns stays. */
+  function setBurning(state, actor, damage) {
+    const foe = state[opponent(actor)];
+    foe.burn = { damage: Math.max(1, Math.round(damage), foe.burn ? foe.burn.damage : 0), turns: BURN_TURNS + perk(state, actor, 'ember') };
+  }
 
   /** Leave an attack's own effect on the target. Returns its name, or undefined if it cannot land. */
   function inflict(target, color, damage, burnTurns) {
@@ -969,6 +985,7 @@
       }
       if (!over()) yield Object.assign({ type: 'land', wave, cells }, claimLand(state, cells, actor));
       gainEnergy(state, actor, cells.map((i) => state.board[i]));
+      if (wave > 1 && me.hero && perk(state, actor, 'wire')) me.hero.energy = Math.min(POWER_COST, me.hero.energy + WIRE_CHARGE);
       // The move that turns a boss does not also take charge off it.
       if (calm && foe.roused) foe.energy = SKILL_COST;
       // Specials in the cleared tiles are used up before new ones are left behind.
@@ -1123,7 +1140,7 @@
       draw(openLand(state, actor), id === 'quake' ? QUAKE_TILES : STEP_TILES);
       cells.forEach((i) => { state.land[i] = id === 'quake' ? 0 : LAND_ID[actor]; });
     } else if (id === 'meltdown') {
-      foe.burn = { damage: Math.max(1, Math.round(attackOf(state, actor) * MELTDOWN_BURN), foe.burn ? foe.burn.damage : 0), turns: BURN_TURNS + perk(state, actor, 'ember') };
+      setBurning(state, actor, attackOf(state, actor) * MELTDOWN_BURN);
     } else if (id === 'siphon') {
       hit = smite(state, actor, attackOf(state, actor) * SIPHON_MULT, true);
       amount = hit.damage;
@@ -1229,7 +1246,7 @@
       // Before the hit: a boss that turns keeps the charge it gets for it.
       if (took(1, 0)) foe.energy = 0;
       hit(force * CONE_MULT * (took(0, 1) ? 1.35 : 1) * (out.shattered ? 3 : 1));
-      if (out.shattered) foe.soaked = false;
+      if (out.shattered && !perk(state, 'player', 'rime')) foe.soaked = false;
       const depth = took(0, 0) ? 4 : 3, top = Math.floor(rng() * (ROWS - depth + 1)), mid = depth - 1 + Math.floor(rng() * (COLS - 2 * depth + 2));
       const locked = lockedFor(state, 'player');
       const cone = state.board.flatMap((_, i) => (rowOf(i) >= top && rowOf(i) < top + depth && Math.abs(colOf(i) - mid) <= rowOf(i) - top && !locked.includes(i) ? [i] : []));
@@ -1338,11 +1355,13 @@
     state.newUnlock = found ? found.id : null;
     if (state.enemy.isBoss) p.forks += 1;
     state.beaten = Math.max(state.beaten, state.stage);
-    if (!has(state, 'skills')) return { coins, skill: null };
+    const path = state.stage === MILESTONE && p.hero ? p.hero.path : null, reward = path && !state.rewards.includes(path) ? rewardOf(path) : null;
+    if (reward) state.rewards = state.rewards.concat(path);
+    if (!has(state, 'skills')) return { coins, reward, skill: null };
     if (own) own.level += 1;
     else if (p.skills.length < SKILL_SLOTS) p.skills.push({ id, level: 1, energy: 0 });
     else state.skillOffer = { id, level: 1, energy: 0 };
-    return { coins, skill: { id, how: own ? 'better' : state.skillOffer ? 'offer' : 'new' } };
+    return { coins, reward, skill: { id, how: own ? 'better' : state.skillOffer ? 'offer' : 'new' } };
   }
 
   /** Exchange the offered skill for one of yours. Doing it again puts it back. */
@@ -1592,7 +1611,7 @@
   }
 
   /** beaten: the furthest rift this player has ever beaten, which decides what is unlocked. legacy: the same, as it was before hero paths. */
-  function createRunState(seed, beaten = ALL_UNLOCKED, legacy = 0) {
+  function createRunState(seed, beaten = ALL_UNLOCKED, legacy = 0, rewards = []) {
     const start = ((Number(seed) || Date.now()) >>> 0) || 1;
     const state = {
       version: 4,
@@ -1600,6 +1619,7 @@
       seed: start,
       beaten,
       legacy,
+      rewards: rewards.slice(), // the paths that have earned their perk, in this run or an earlier one
       replay: null,
       newUnlock: null,
       fury: true,
@@ -1619,6 +1639,23 @@
 
   /** In camp after the last realm's boss, until the player has seen the ending. */
   const gateClosed = (state) => state.phase === 'training' && state.stage === MILESTONE && !state.gateSeen;
+
+  /**
+   * The nearest thing to earn from a rift on: an unlock, a boss, or a path's reward.
+   * view: a run, or { beaten, legacy, rewards } when there is none.
+   */
+  function nextGoal(view, stage) {
+    const hero = view.player && purse(view).hero, path = hero ? hero.path : view.path;
+    const unlock = UNLOCKS.find((u) => u.rift >= stage && !has(view, u.id));
+    const boss = Math.ceil(stage / REALM_RIFTS) * REALM_RIFTS;
+    const open = Object.keys(PATHS).filter((id) => !view.rewards.includes(id));
+    if (unlock && unlock.rift <= boss) return { kind: 'unlock', rift: unlock.rift, id: unlock.id };
+    if (boss === MILESTONE && open.length) {
+      const aim = open.includes(path) ? path : open[0];
+      return { kind: 'path', rift: MILESTONE, path: aim, perk: rewardOf(aim) };
+    }
+    return { kind: 'boss', rift: boss };
+  }
 
   function advanceStage(state, rng) {
     state.stage += 1;
@@ -1662,7 +1699,7 @@
   function offerPerks(state, rng) {
     state.perkOffer = null;
     if (!has(state, 'perks')) return;
-    const open = Object.keys(PERKS).filter((id) => (state.player.perks[id] || 0) < (PERKS[id].max || Infinity));
+    const open = Object.keys(PERKS).filter((id) => (!PERKS[id].path || state.rewards.includes(PERKS[id].path)) && (state.player.perks[id] || 0) < (PERKS[id].max || Infinity));
     const useful = open.filter((id) => has(state, 'effects') || !['ember', 'hex'].includes(id));
     const pool = useful.length >= 3 ? useful : open;
     state.perkOffer = [];
@@ -1768,6 +1805,11 @@
     if (s.seed === undefined) s.seed = 1;
     if (s.replay === undefined) s.replay = null;
     if (s.replay) upgradeSave(s.replay.back);
+    if (s.rewards === undefined) {
+      // A run already past the last realm has earned the reward of its path.
+      const won = s.phase === 'training' ? s.stage : s.stage - 1, hero = s.player.hero;
+      s.rewards = s.replay ? s.replay.back.rewards : won >= MILESTONE && hero && Object.hasOwn(PATHS, hero.path) ? [hero.path] : [];
+    }
     if (s.newUnlock === undefined || s.newUnlock === 'land') s.newUnlock = null;
     if (s.gateSeen === undefined) s.gateSeen = false;
     if (s.guard === undefined) s.guard = { by: 'player', cells: [] };
@@ -1825,6 +1867,7 @@
       Number.isInteger(s.stage) && s.stage >= 1 && Number.isInteger(s.turn) && s.turn >= 1 &&
       ['idle', 'training', 'defeat'].includes(s.phase) &&
       isValidBoard(s.board) && isCount(s.beaten) && isCount(s.legacy) && isCount(s.seed) &&
+      Array.isArray(s.rewards) && new Set(s.rewards).size === s.rewards.length && s.rewards.every((id) => typeof id === 'string' && Object.hasOwn(PATHS, id)) &&
       (s.replay === null || (!!s.replay && !!s.replay.back && s.replay.back.replay === null && s.replay.back.phase !== 'idle' && isValidState(s.replay.back))) && typeof s.gateSeen === 'boolean' &&
       (s.newUnlock === null || UNLOCKS.some((u) => u.id === s.newUnlock)) &&
       Array.isArray(s.land) && s.land.length === SIZE && s.land.every((v) => v === 0 || v === 1 || v === 2) &&
@@ -1852,7 +1895,7 @@
     PATHS, POWER_COST, POWER_CHARGE, powerLevel, canChangePath, pathTree, choosePath, forkOpen, chooseFork, canUsePower, usePower, topReplay, startReplay, finishReplay,
     SKILLS, SKILL_SLOTS, ENEMY_CHARGE, skillOf, coinsFor, skillCost, readSkill, canUseSkill, useSkill, enemySkill, endSwap,
     ITEMS, BAG_SIZE, FLASK_MULT, POTION_SHARE, canUseItem, useItem, purse, canBuyItem, buyItem, collectLoot, swapSkill, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,
-    REALMS, realmOf, heroLook, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,
+    REALMS, realmOf, nextGoal, rewardOf, heroLook, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,
     createRunState, advanceStage, retryStage, buyUpgrade, upgradeSave, isValidBoard, isValidState
   };
 });
