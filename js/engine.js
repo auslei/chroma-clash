@@ -164,6 +164,22 @@
       [{ name: 'Pierce', desc: 'Ignores wards.' }, { name: 'Sweep', desc: 'Trips the monster, but never two turns in a row.' }],
       [{ name: 'Executioner', desc: 'A kill keeps the power charged for the next fight.' }, { name: 'Star Blade', desc: 'Uses up stored power to hit for triple or more.' }]] }
   };
+  // The third pick of every fork strengthens matches instead of the power. They add up.
+  const TALENT = 2;
+  const TALENT_OWN = 0.4, TALENT_ALL = 0.2, TALENT_FINAL = 1;
+  const TALENT_NAMES = { flame: ['Hot Blood', 'War Cry', 'Inferno'], frost: ['Cold Steel', 'Winter\'s Edge', 'Absolute Zero'], storm: ['Live Current', 'Tailwind', 'Thunderlord'], steel: ['Iron Grip', 'Battle Drill', 'Juggernaut'] };
+  for (const [id, path] of Object.entries(PATHS)) {
+    const own = COLOR_META[path.rune].label;
+    [own + ' matches hit ' + TALENT_OWN * 100 + '% harder.', 'All your attack matches hit ' + TALENT_ALL * 100 + '% harder.', own + ' matches hit ' + TALENT_FINAL * 100 + '% harder.']
+      .forEach((desc, k) => path.forks[k].push({ name: TALENT_NAMES[id][k], desc }));
+  }
+  /** How much harder a player's runes of this colour hit, from the damage talents on their path. Eruptions, skills and powers are not matches. */
+  function talentMult(player, color) {
+    const hero = player.hero, took = (k) => hero.picks[k] === TALENT;
+    if (!hero || !ATTACK_COLORS.includes(color)) return 1;
+    const own = PATHS[hero.path].rune === color;
+    return 1 + (own && took(0) ? TALENT_OWN : 0) + (took(1) ? TALENT_ALL : 0) + (own && took(2) ? TALENT_FINAL : 0);
+  }
   const ITEMS = {
     potion: { name: 'Healing Potion', cost: 25, desc: 'Restores 40% of your max HP.' },
     flask: { name: 'Fire Flask', cost: 30, desc: 'Hits for 4 times your attack, straight through a ward.' },
@@ -870,7 +886,7 @@
     state.stats.matches += 1;
 
     if (ATTACK_COLORS.includes(color)) {
-      const raw = attackOf(state, actor) * ELEMENT_MULT[color] * SIZE_MULT[n];
+      const raw = attackOf(state, actor) * ELEMENT_MULT[color] * SIZE_MULT[n] * (actor === 'player' ? talentMult(me, color) : 1);
       Object.assign(result, strike(state, actor, color, raw, cluster.cells, chain));
       const target = state[opponent(actor)];
       const effects = has(state, 'effects');
@@ -1011,7 +1027,7 @@
     const me = state[actor], foe = state[opponent(actor)];
     const each = SWEPT / 3 * (1 + 0.5 * perk(state, actor, 'blast')) * (chain ? CHAIN_MULT : 1);
     const count = (color) => colors.filter((c) => c === color).length;
-    const force = ATTACK_COLORS.reduce((sum, c) => sum + count(c) * ELEMENT_MULT[c] * (!has(state, 'insight') ? 1 : foe.weak === c ? WEAK_MULT : foe.resist === c ? RESIST_MULT : 1), 0);
+    const force = ATTACK_COLORS.reduce((sum, c) => sum + count(c) * ELEMENT_MULT[c] * talentMult(state.player, c) * (!has(state, 'insight') ? 1 : foe.weak === c ? WEAK_MULT : foe.resist === c ? RESIST_MULT : 1), 0);
     const health = me.hp, missed = force > 0 && misses(foe);
     const result = { damage: force && !missed ? land(state, actor, Math.max(1, Math.round(attackOf(state, actor) * force * each))) : 0, missed };
     result.returned = health - me.hp;
@@ -1203,7 +1219,7 @@
   }
 
   function chooseFork(state, side) {
-    if (!canChangePath(state) || forkOpen(state) < 0 || (side !== 0 && side !== 1)) return false;
+    if (!canChangePath(state) || forkOpen(state) < 0 || ![0, 1, TALENT].includes(side)) return false;
     purse(state).hero.picks.push(side);
     return true;
   }
@@ -1760,7 +1776,7 @@
     Array.isArray(p.items) && p.items.length <= BAG_SIZE && p.items.every((id) => Object.hasOwn(ITEMS, id)) && isCount(p.coins) &&
     !!p.used && typeof p.used.skill === 'boolean' && typeof p.used.item === 'boolean' && typeof p.used.power === 'boolean';
   const isHero = (p) => Number.isInteger(p.forks) && p.forks >= 0 && (p.hero === null || (!!p.hero && Object.hasOwn(PATHS, p.hero.path) &&
-    Array.isArray(p.hero.picks) && p.hero.picks.length <= Math.min(3, p.forks) && p.hero.picks.every((side) => side === 0 || side === 1) &&
+    Array.isArray(p.hero.picks) && p.hero.picks.length <= Math.min(3, p.forks) && p.hero.picks.every((side) => [0, 1, TALENT].includes(side)) &&
     isCount(p.hero.energy) && typeof p.hero.kept === 'boolean'));
   const isValidPlayer = (p) => isValidDuelist(p) && arePerks(p.perks) && isBag(p) && isHero(p) && ['atkRank', 'hpRank', 'timeRank', 'xp'].every((k) => isCount(p[k]));
   const isValidEnemy = (e) => isValidDuelist(e) && isCount(e.attack) && isCount(e.energy) && typeof e.name === 'string' && !!e.name &&
@@ -1892,7 +1908,7 @@
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, eruptMin, ERUPT_MIN, ERUPT_FULL, blastCells, lockedFor,
     applyCluster, fury, FURY_AFTER, freshRunes, startTurn, skipTurn, stunBlocks,
-    PATHS, POWER_COST, POWER_CHARGE, powerLevel, canChangePath, pathTree, choosePath, forkOpen, chooseFork, canUsePower, usePower, topReplay, startReplay, finishReplay,
+    PATHS, TALENT, talentMult, POWER_COST, POWER_CHARGE, powerLevel, canChangePath, pathTree, choosePath, forkOpen, chooseFork, canUsePower, usePower, topReplay, startReplay, finishReplay,
     SKILLS, SKILL_SLOTS, ENEMY_CHARGE, skillOf, coinsFor, skillCost, readSkill, canUseSkill, useSkill, enemySkill, endSwap,
     ITEMS, BAG_SIZE, FLASK_MULT, POTION_SHARE, canUseItem, useItem, purse, canBuyItem, buyItem, collectLoot, swapSkill, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,
     REALMS, realmOf, nextGoal, rewardOf, heroLook, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,

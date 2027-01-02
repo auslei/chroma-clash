@@ -111,6 +111,12 @@ Once rift 3 is beaten, follow one of four paths. Each has a power with its own b
 | Storm | **Chain Lightning**: hits once, then again for each lightning rune on the board, up to 5 | Up to 8 jumps, or a stronger first hit | One more swap, or a stun | Jumps clear their runes, or it strikes again next turn |
 | Steel | **Deadly Strike**: one huge hit, doubled on a monster below 30% health | Doubles below 45%, or harder hit | Ignores wards, or trips | A kill keeps the charge, or triple damage when powered up |
 
+Each choice also has a third pick, which strengthens your matches instead of the power. The picks add up, and block blasts get them too:
+
+| Choice 1 | Choice 2 | Final form |
+| --- | --- | --- |
+| Your path's colour hits 40% harder | All attack colours hit 20% harder | Your path's colour hits 100% harder |
+
 A power needs 8 charge: 1 comes each turn, and 1 for each rune of its colour you clear. Your first three bosses each open a choice, and every boss makes the power stronger. Changing path in camp or after a loss is free, and you make the choices you have earned again. A path lasts for one run.
 
 Tap your hero during a fight to see the whole path. All four are also in the `COLLECTION`.

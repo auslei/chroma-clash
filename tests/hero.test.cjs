@@ -60,7 +60,7 @@ console.log('Acceptance: hero paths, skills, Aegis, replays');
 
 test('four paths of three forks; picking one is exclusive, free to change, and follows the bosses beaten', () => {
   assert.deepEqual(Object.keys(E.PATHS), ['flame', 'frost', 'storm', 'steel']);
-  for (const p of Object.values(E.PATHS)) { assert.equal(p.forks.length, 3); p.forks.forEach((f) => assert.equal(f.length, 2)); }
+  for (const p of Object.values(E.PATHS)) { assert.equal(p.forks.length, 3); p.forks.forEach((f) => assert.equal(f.length, 3)); }
   const s = E.createRunState(1);
   assert.equal(E.choosePath(s, 'flame'), true, 'a new run may choose before its first move');
   assert.equal(E.chooseFork(s, 0), false, 'no boss beaten yet');
@@ -82,28 +82,48 @@ test('four paths of three forks; picking one is exclusive, free to change, and f
   assert.equal(E.choosePath(s, 'storm'), true); assert.deepEqual(s.player.hero.picks, []);
   for (let k = 0; k < 3; k++) { assert.equal(E.forkOpen(s), k); E.chooseFork(s, 0); }
   assert.equal(E.forkOpen(s), -1);
-  for (const spoil of [(x) => { x.player.hero.path = 'holy'; }, (x) => { x.player.hero.picks = [2]; }, (x) => { x.player.hero.picks = [0, 0, 0, 0]; }, (x) => { x.player.hero.energy = -1; }, (x) => { x.player.forks = 'many'; }]) {
+  for (const spoil of [(x) => { x.player.hero.path = 'holy'; }, (x) => { x.player.hero.picks = [3]; }, (x) => { x.player.hero.picks = [0, 0, 0, 0]; }, (x) => { x.player.hero.energy = -1; }, (x) => { x.player.forks = 'many'; }]) {
     const bad = copy(s); spoil(bad); assert.equal(E.isValidState(bad), false);
   }
 });
 
 test('the path screen marks every choice taken, passed over, next or ahead, also after a reload', () => {
   const s = E.createRunState(1); const all = () => Object.keys(E.PATHS).map((id) => E.pathTree(s.player, id));
-  const fresh = [['next', 'next'], ['ahead', 'ahead'], ['ahead', 'ahead']];
+  const fresh = [['next', 'next', 'next'], ['ahead', 'ahead', 'ahead'], ['ahead', 'ahead', 'ahead']];
   assert.deepEqual(all(), [fresh, fresh, fresh, fresh]);
   s.phase = 'training'; s.player.forks = 2; E.choosePath(s, 'frost'); assert.deepEqual(all(), [fresh, fresh, fresh, fresh]);
   E.chooseFork(s, 1);
-  const mine = [['passed', 'taken'], ['next', 'next'], ['ahead', 'ahead']];
+  const mine = [['passed', 'taken', 'passed'], ['next', 'next', 'next'], ['ahead', 'ahead', 'ahead']];
   assert.deepEqual(all(), [fresh, mine, fresh, fresh]);
   assert.deepEqual(E.pathTree(E.upgradeSave(copy(s)).player, 'frost'), mine);
   E.chooseFork(s, 0); s.player.forks = 3; E.chooseFork(s, 0);
-  assert.deepEqual(E.pathTree(s.player, 'frost'), [['passed', 'taken'], ['taken', 'passed'], ['taken', 'passed']]);
+  assert.deepEqual(E.pathTree(s.player, 'frost'), [['passed', 'taken', 'passed'], ['taken', 'passed', 'passed'], ['taken', 'passed', 'passed']]);
+});
+
+test('damage talents strengthen matches of the path, add up, and leave the power, eruptions and the monster alone', () => {
+  const COLOR = { flame: 'fire', frost: 'water', storm: 'lightning', steel: 'bronze' };
+  // Trained, so that rounding does not blur the shares.
+  const trained = (path, picks) => { const s = hero(path, picks); s.player.atkRank = 50; return s; };
+  const hit = (path, picks, color, side) => E.applyCluster(trained(path, picks), { color, n: 3, cells: [] }, side || 'player', false).damage;
+  for (const [path, own] of Object.entries(COLOR)) {
+    const other = own === 'fire' ? 'bronze' : 'fire';
+    const more = (picks, color) => hit(path, picks, color) / hit(path, [0, 0, 0], color);
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 0.02, path + ' ' + a + ' against ' + b);
+    near(more([2, 0, 0], own), 1.4); near(more([2, 0, 0], other), 1);
+    near(more([0, 2, 0], own), 1.2); near(more([0, 2, 0], other), 1.2);
+    near(more([0, 0, 2], own), 2); near(more([2, 2, 2], own), 2.6); near(more([2, 2, 2], other), 1.2);
+    assert.equal(hit(path, [2, 2, 2], own, 'enemy'), hit(path, [0, 0, 0], own, 'enemy'));
+    const s = hero(path, [2, 2, 2]), t = hero(path, [0, 0, 0]);
+    s.land.fill(1, 0, 10); t.land.fill(1, 0, 10); assert.equal(E.eruptDamage(s, 'player'), E.eruptDamage(t, 'player'));
+  }
+  const s = E.createRunState(1); s.phase = 'training'; s.player.forks = 1; E.choosePath(s, 'flame');
+  assert.equal(E.chooseFork(s, 3), false); assert.equal(E.chooseFork(s, 2), true); assert.ok(E.isValidState(copy(s)));
 });
 
 test('every power, final form and newer skill, and the Aegis, has a sound of its own', () => {
   require('../js/audio.js');
   const { SFX } = globalThis.ChromaSound;
-  const forms = Object.values(E.PATHS).flatMap((p) => p.forks[2].map((c) => c.name.toLowerCase().replace(' ', ''))).map((n) => (n === 'deepfreeze' ? 'freeze' : n));
+  const forms = Object.values(E.PATHS).flatMap((p) => p.forks[2].slice(0, 2).map((c) => c.name.toLowerCase().replace(' ', ''))).map((n) => (n === 'deepfreeze' ? 'freeze' : n));
   const need = Object.keys(E.PATHS).concat(forms, ['regrow', 'hex', 'shackles', 'spikes', 'screech', 'boulder', 'doom', 'veil', 'aegis']);
   need.forEach((n) => assert.ok(SFX[n] && SFX[n].length, n));
   assert.equal(new Set(need.map((n) => JSON.stringify(SFX[n]))).size, 21);

@@ -1061,7 +1061,7 @@
     }
     if (kind === 'power') {
       const { path: id, picks, energy } = state.player.hero, path = E.PATHS[id], usable = E.canUsePower(state);
-      return { name: path.power, desc: [path.desc].concat(picks.map((side, k) => path.forks[k][side].desc)).join(' '), usable, art: P.path(id), tone: path.rune,
+      return { name: path.power, desc: [path.desc].concat(picks.flatMap((side, k) => (side === E.TALENT ? [] : path.forks[k][side].desc))).join(' '), usable, art: P.path(id), tone: path.rune,
         meter: pips(energy, E.POWER_COST), why: usable ? '' : energy < E.POWER_COST ? energy + ' of ' + E.POWER_COST + ' charged. It gains ' + E.POWER_CHARGE + ' a turn, and ' + E.POWER_CHARGE + ' for each ' + E.COLOR_META[path.rune].label.toLowerCase() + ' rune you clear.' : state.player.used.power ? 'Once a turn.' : 'You already have a second swap.' };
     }
     const { id, energy, cost } = E.readSkill(state, 'player', slot), skill = E.SKILLS[id], usable = E.canUseSkill(state, 'player', slot);
@@ -1233,7 +1233,7 @@
   /** What a match of this size does, for the codex and the field guide. */
   function effectValue(color, n) {
     if (E.ATTACK_COLORS.includes(color)) {
-      return String(Math.round(myAttack() * E.ELEMENT_MULT[color] * E.SIZE_MULT[n]));
+      return String(Math.round(myAttack() * E.ELEMENT_MULT[color] * E.SIZE_MULT[n] * (state ? E.talentMult(state.player, color) : 1)));
     }
     if (color === 'heal') return '+' + Math.round((state ? state.player.maxHp : E.maxHpForRank(0)) * E.HEAL_SHARE * E.SIZE_MULT[n]);
     if (color === 'ward') return Math.round(E.WARD_BLOCK[n] * 100) + '%';
@@ -2033,7 +2033,7 @@
   async function presentPower(ev) {
     const path = E.PATHS[ev.path], tone = path.rune, palette = COLOR_PARTICLE[tone], tier = Math.min(3, ev.level);
     const you = playerCenter(), foe = enemyCenter(), finale = state.player.hero.picks[2];
-    const last = finale === undefined ? '' : path.forks[2][finale].name;
+    const last = finale === undefined || finale === E.TALENT ? '' : path.forks[2][finale].name;
     showCallout(path.power.toUpperCase() + '!', tone, last || 'Level ' + ev.level);
     playSfx(ev.path);
     for (let i = 0; i < tier; i++) setTimeout(ringPulse, T(i * 90), you.x, you.y, palette[i]);
@@ -2776,7 +2776,7 @@
       '<div class="rules-notes">' +
         note('lines', 'ROW AND COLUMN BLOCKS', 'Match 4 in a line to leave a gold-edged block. A sideways swap leaves a row block, an up or down swap a column block. Then swap it into a line with any colour: a heal block and two fires make a fire attack that also heals. What it adds counts as a match of 3. It also clears its whole line, and every rune it clears does its own job at double strength. Only you can make one or set one off. To the monster it is a plain rune.') +
         note('bomb', 'BOMB BLOCK', 'Match 5 in a line, an L or a T to leave a bomb. It matches with any colour too, and clears the tiles around it.') +
-        note('path', 'HERO PATHS', 'Follow one of four paths: ' + Object.values(E.PATHS).map((p) => p.name + ' (' + p.power + ')').join(', ') + '. Its power gains ' + E.POWER_CHARGE + ' charge a turn and ' + E.POWER_CHARGE + ' for each rune of its colour you clear. Full, it costs no turn. Your first three bosses each open a choice, and every boss makes it stronger. Change path for free in camp. Tap your hero in a fight to see the whole path.') +
+        note('path', 'HERO PATHS', 'Follow one of four paths: ' + Object.values(E.PATHS).map((p) => p.name + ' (' + p.power + ')').join(', ') + '. Its power gains ' + E.POWER_CHARGE + ' charge a turn and ' + E.POWER_CHARGE + ' for each rune of its colour you clear. Full, it costs no turn. Your first three bosses each open a choice of three: two shape the power, the third makes your matches hit harder. And every boss makes it stronger. Change path for free in camp. Tap your hero in a fight to see the whole path.') +
         note('skills', 'SKILLS', 'Beat a monster to win its skill. Clear runes of the skill\'s colour to fill it, then use it without losing your turn, one a turn. You carry two. Most monsters know two skills and bring one of them. Beating one with the same skill again makes its skill fill faster. ' + Object.values(E.SKILLS).map((k) => k.name + ' (' + E.COLOR_META[k.rune].label.toLowerCase() + '): ' + k.desc).join(' ')) +
         note('skills', 'MONSTER SKILLS', 'The monster fills its skill the same way, plus ' + E.ENEMY_CHARGE + ' on each of its turns, and uses it at the start of its next turn. Every rune of that colour you clear takes one charge off it, even when it is full.') +
         note('insight', 'WEAK AND TOUGH', 'Each monster takes 50% more damage from one element and half from another. It also shows the colour it wants next: take those runes first.') +
@@ -2867,7 +2867,7 @@
       return '<li class="fork is-' + (choosing ? 'open' : status) + '"><span class="fork-when">BOSS ' + (k + 1) + ' · RIFT ' + 3 * (k + 1) + (k === 2 ? ' · FINAL FORM' : '') + '<b>' + (choosing ? 'CHOOSE ONE' : FORK_TAGS[status]) + '</b></span><div class="fork-cards">' +
         path.forks[k].map((choice, side) => {
           const tag = choosing ? 'button type="button" data-fork="' + side + '"' : 'div';
-          return '<' + tag + ' class="fork-card is-' + (choosing ? 'open' : tree[k][side]) + '"><strong>' + esc(choice.name.toUpperCase()) + '</strong><span>' + esc(choice.desc) + '</span>' +
+          return '<' + tag + ' class="fork-card is-' + (choosing ? 'open' : tree[k][side]) + (side === E.TALENT ? ' fork-card--talent' : '') + '"><strong>' + esc(choice.name.toUpperCase()) + (side === E.TALENT ? ' · DAMAGE' : '') + '</strong><span>' + esc(choice.desc) + '</span>' +
             (tree[k][side] === 'taken' || tree[k][side] === 'passed' ? '<b>' + FORK_TAGS[tree[k][side]] + '</b>' : '') + '</' + (choosing ? 'button' : 'div') + '>';
         }).join('') + '</div></li>';
     };

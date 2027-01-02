@@ -39,6 +39,7 @@ function useBag(s, style, rng, log) {
  * options.beaten: the furthest rift beaten before, which decides what is unlocked. Without it, everything is.
  * options.from: start at this rift, trained for it. options.rifts: stop after clearing this many.
  * options.path: the hero path to follow. Without it, the seed picks one.
+ * options.talents: always take the damage talent on that path. Without it, the seed picks one of the other two.
  * options.rewards: the paths whose reward perk was earned in earlier runs.
  * options.replays: after the first loss, replay the furthest beaten rift this often, train, and return the share of rematches won (0 without a loss).
  * 'careful' plays the same way as the in-game hint; 'random' plays any legal swap.
@@ -51,7 +52,7 @@ function simulateRun(seed, style, log, options) {
   const path = (options && options.path) || Object.keys(E.PATHS)[seed % 4];
   const followPath = () => {
     if (!s.player.hero) E.choosePath(s, path);
-    while (E.forkOpen(s) >= 0 && E.chooseFork(s, (seed >> (2 + E.forkOpen(s))) % 2));
+    while (E.forkOpen(s) >= 0 && E.chooseFork(s, options && options.talents ? E.TALENT : (seed >> (2 + E.forkOpen(s))) % 2));
   };
   const train = () => { for (;;) { const p = E.purse(s); if (!E.buyUpgrade(s, p.atkRank <= p.hpRank ? 'atk' : 'hp').ok) return; } };
   const drain = (gen) => { for (const ev of gen) if (log) log(ev, s); };
