@@ -1188,10 +1188,19 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 .act .pixel-svg { width: 26px; height: 24px; opacity: .5; }
 .act.is-ready { border-color: var(--on); box-shadow: 0 0 10px rgba(255, 211, 72, .25); }
 .act.is-ready .pixel-svg { opacity: 1; }
-.act--skill.is-ready { animation: hintPulse .9s steps(2, end) infinite; }
+.act:is(.act--skill, .act--power).is-ready { animation: readyGlow 1.2s steps(6, end) infinite; }
+.act:is(.act--skill, .act--power).is-ready .pixel-svg { animation: readyHop 1.2s steps(6, end) infinite; }
+/* Ready: a ring leaves the button again and again, while its icon hops. */
+.act:is(.act--skill, .act--power).is-ready::after {
+  content: ''; position: absolute; inset: -2px; border: 2px solid var(--on); pointer-events: none;
+  animation: readyRing 1.2s steps(8, end) infinite;
+}
+@keyframes readyGlow { 0%, 100% { box-shadow: 0 0 6px var(--on); } 40% { box-shadow: 0 0 20px var(--on), inset 0 0 10px var(--on); } }
+@keyframes readyHop { 0%, 60%, 100% { transform: none; filter: none; } 30% { transform: translateY(-4px) scale(1.12); filter: brightness(1.5); } }
+@keyframes readyRing { 0% { transform: scale(1); opacity: 1; } 75%, 100% { transform: scale(1.4); opacity: 0; } }
 .act--power { width: 52px; }
 .act--power .pips i { width: 4px; }
-.act--power.is-ready { animation: hintPulse .9s steps(2, end) infinite; background: linear-gradient(180deg, color-mix(in srgb, var(--tile-color) 45%, #171030), #171030); }
+.act--power.is-ready { background: linear-gradient(180deg, color-mix(in srgb, var(--tile-color) 45%, #171030), #171030); }
 .bag, .bag-items { display: contents; }
 .act--bag { display: none; }
 .act--bag b { position: absolute; right: 2px; bottom: 2px; color: #fff; font-family: var(--font-display); font-size: 7px; font-weight: 400; }
@@ -1217,9 +1226,16 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 .erupt-fill { position: absolute; inset: 0; background: #0e4a4d; transform: scaleX(0); transform-origin: 0 50%; transition: transform .3s steps(6, end); }
 .erupt-btn.is-ready { color: #fff6e9; border-color: #ff8a3d; }
 .erupt-btn.is-ready .erupt-fill { background: linear-gradient(180deg, #b8401f, #7c1f2c); }
-.erupt-btn.is-ready:not(:disabled) { cursor: pointer; box-shadow: 0 0 16px rgba(255, 138, 61, .45); }
+.erupt-btn.is-ready:not(:disabled) { cursor: pointer; box-shadow: 0 0 16px rgba(255, 138, 61, .45); animation: eruptGlow 1.2s steps(6, end) infinite; }
+/* Ready: light sweeps across it. */
+.erupt-btn.is-ready:not(:disabled)::after {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 34%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 226, 150, .6), transparent); animation: eruptSweep 1.8s steps(18, end) infinite;
+}
+@keyframes eruptGlow { 50% { border-color: #ffd05a; box-shadow: 0 0 26px rgba(255, 138, 61, .85); } }
+@keyframes eruptSweep { 0% { transform: translateX(-100%); } 70%, 100% { transform: translateX(300%); } }
 .erupt-btn.is-ready:not(:disabled):hover { filter: brightness(1.15); }
-.erupt-btn.is-hint { border-color: var(--yellow-l); animation: hintPulse .9s steps(2, end) infinite; }
+.erupt-btn.is-ready.is-hint:not(:disabled) { border-color: var(--yellow-l); animation: hintPulse .9s steps(2, end) infinite; }
 .land-bar.is-foe-primed b:last-child { color: #ffd348; animation: blink 1s steps(2, end) infinite; }
 
 /* Special runes: arrows clear a row, a ring clears the tiles around it. */
@@ -2097,6 +2113,8 @@ button.hero-badge:hover:not(:disabled) { border-color: var(--yellow); }
   .special, .erupt-btn, .act, .enemy-skill :is(b, .pips), .land-bar b, body.is-danger::after, .wall-fx i, .has-doom, .player-panel.has-aegis, .fork-card.is-open, .path-link.is-pending, .tile.is-freezing, .pop,
   .turn-bar, .chain-meter, .unlock { animation: none !important; }
   .btn, .tile, .tile-art, .hp-fill { transition-duration: .01ms !important; }
+  .act::after, .act .pixel-svg { animation: none !important; }
+  .erupt-btn::after { display: none; }
   .tile.is-clearing { animation-name: tileClear !important; }
   .callout.is-showing { animation-duration: .45s; }
 }
