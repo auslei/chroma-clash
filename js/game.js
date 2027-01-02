@@ -267,6 +267,15 @@
     void: { colors: ['#e05fd0', '#37e8d8', '#a57bff'], rise: 0.008, drift: -0.03, sway: 0.01, size: 3 }
   };
 
+  // How the pieces of a broken rune are drawn, around their own centre.
+  const SHAPES = {
+    shard: (ctx, size, turn) => { ctx.rotate(turn); ctx.beginPath(); ctx.moveTo(0, -size); ctx.lineTo(size * 0.55, size * 0.7); ctx.lineTo(-size * 0.45, size * 0.5); ctx.fill(); },
+    chunk: (ctx, size, turn) => { ctx.rotate(turn); ctx.fillRect(-size / 2, -size / 2, size, size); },
+    plate: (ctx, size, turn) => { ctx.rotate(turn); ctx.fillRect(-size / 2, -size * 0.3, size, size * 0.6); },
+    plus: (ctx, size) => { ctx.fillRect(-size / 2, -size / 6, size, size / 3); ctx.fillRect(-size / 6, -size / 2, size / 3, size); },
+    orb: (ctx, size) => { ctx.fillRect(-size / 2, -size / 2, size, size); }
+  };
+
   class FxSystem {
     constructor(fxCanvas, starCanvas) {
       this.fxCanvas = fxCanvas;
@@ -379,6 +388,13 @@
       });
     }
 
+    /** Pieces with a shape of their own: see SHAPES. */
+    scatter(pieces) {
+      if (REDUCED) return;
+      for (const p of pieces) this.particles.push(Object.assign({ vx: 0, vy: 0, gravity: 0, turn: 0, spin: 0, maxLife: p.life }, p));
+      if (this.particles.length > 360) this.particles.splice(0, this.particles.length - 360);
+    }
+
     drawParticles(dt) {
       const ctx = this.fxCtx;
       if (!ctx) return;
@@ -388,22 +404,40 @@
       for (const p of this.particles) {
         p.life -= dt;
         if (p.life <= 0) continue;
-        p.vy += p.gravity * dt;
-        p.vx *= 0.985;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
+        if (p.orbit) {
+          // Spirals in on its centre.
+          const left = p.life / p.maxLife;
+          p.turn += p.spin * dt;
+          p.x = p.orbit.x + Math.cos(p.turn) * p.orbit.r * left;
+          p.y = p.orbit.y + Math.sin(p.turn) * p.orbit.r * left;
+        } else {
+          p.vy += p.gravity * dt;
+          p.vx *= 0.985;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.turn += p.spin * dt;
+        }
         const alpha = clamp(p.life / p.maxLife, 0, 1);
-        const s = Math.max(1, Math.round(p.size * (0.45 + alpha * 0.55)));
-        ctx.globalAlpha = alpha * 0.34;
         ctx.fillStyle = p.color;
-        ctx.fillRect(Math.round(p.x - s / 2 - 2), Math.round(p.y - s / 2 - 2), s + 4, s + 4);
-        ctx.globalAlpha = Math.min(1, alpha * 1.2);
-        ctx.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
+        if (p.shape) {
+          ctx.globalAlpha = Math.min(1, alpha * 1.6);
+          ctx.save();
+          ctx.translate(Math.round(p.x), Math.round(p.y));
+          SHAPES[p.shape](ctx, p.size, p.turn);
+          ctx.restore();
+        } else {
+          const s = Math.max(1, Math.round(p.size * (0.45 + alpha * 0.55)));
+          ctx.globalAlpha = alpha * 0.34;
+          ctx.fillRect(Math.round(p.x - s / 2 - 2), Math.round(p.y - s / 2 - 2), s + 4, s + 4);
+          ctx.globalAlpha = Math.min(1, alpha * 1.2);
+          ctx.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
+        }
         alive.push(p);
       }
-      ctx.globalAlpha = 1;
       this.particles = alive;
+      ctx.globalAlpha = 1;
     }
+
   }
 
   function rectCenter(el) {
@@ -484,6 +518,106 @@
     return el;
   }
 
+  /** Jagged bolts, each [from, to, thickness, jitter]. They flicker for ms. */
+  function boltFx(lines, ms) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    el.setAttribute('class', 'bolt');
+    for (const [from, to, scale, jitter] of lines) {
+      const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1, bends = len > 160 ? 9 : 4;
+      const points = Array.from({ length: bends + 1 }, (_, k) => {
+        const off = k === 0 || k === bends ? 0 : (k % 2 ? 1 : -1) * (jitter * 0.6 + Math.random() * jitter);
+        return Math.round(from.x + dx * k / bends - dy / len * off) + ',' + Math.round(from.y + dy * k / bends + dx / len * off);
+      }).join(' ');
+      for (const [stroke, width] of [['#ffae2e', 9], ['#ffffff', 3]]) {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        line.setAttribute('points', points);
+        line.setAttribute('stroke', stroke);
+        line.setAttribute('stroke-width', String(width * scale));
+        el.appendChild(line);
+      }
+    }
+    dom.fxLayer.appendChild(el);
+    const run = el.animate([{ opacity: 1 }, { opacity: 0.25 }, { opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }, { opacity: 0 }], { duration: ms, fill: 'both' });
+    run.onfinish = run.oncancel = () => el.remove();
+  }
+
+  const some = (count, make) => Array.from({ length: count }, (_, k) => make(k, Math.random));
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+  /** Each rune goes to pieces in its own way. cell is the width of its tile. */
+  const BREAKS = {
+    fire: (x, y, cell) => some(9, (k, rnd) => ({ x: x + (rnd() - 0.5) * cell * 0.7, y: y + cell * 0.25, vx: (rnd() - 0.5) * 40, vy: -50 - rnd() * 120, gravity: -60, life: 0.45 + rnd() * 0.4, size: 3 + rnd() * 3, shape: 'chunk', spin: 2, color: pick(['#ff7a2f', '#ffd05a', '#8a6a6a', '#5d4a50']) })),
+    water: (x, y, cell) => some(8, (k, rnd) => ({ x, y, vx: Math.cos(k * 0.79) * cell * (2 + rnd() * 2), vy: Math.sin(k * 0.79) * cell * 2 - 90, gravity: 620, life: 0.5 + rnd() * 0.2, size: cell * (0.1 + rnd() * 0.1), shape: 'shard', turn: rnd() * 6, spin: (rnd() - 0.5) * 16, color: pick(COLOR_PARTICLE.water) })),
+    lightning: (x, y, cell) => some(8, (k, rnd) => ({ x, y, vx: Math.cos(k * 0.79) * cell * 7, vy: Math.sin(k * 0.79) * cell * 7, life: 0.14 + rnd() * 0.16, size: 4, color: pick(COLOR_PARTICLE.lightning) })),
+    bronze: (x, y, cell) => some(6, (k, rnd) => ({ x: x + (k % 3 - 1) * cell * 0.25, y: y + (k < 3 ? -1 : 1) * cell * 0.15, vx: (k % 3 - 1) * 70 + (rnd() - 0.5) * 50, vy: -110 - rnd() * 60, gravity: 900, life: 0.55 + rnd() * 0.15, size: cell * (0.13 + rnd() * 0.1), shape: 'chunk', turn: rnd() * 3, spin: (rnd() - 0.5) * 9, color: pick(COLOR_PARTICLE.bronze) })),
+    ward: (x, y, cell) => some(4, (k) => ({ x, y, vx: (k % 2 ? 1 : -1) * cell * 2.4, vy: (k < 2 ? -1 : 1) * cell * 2, life: 0.5, size: cell * 0.34, shape: 'plate', turn: (k % 2 ? 1 : -1) * (k < 2 ? -0.5 : 0.5), spin: (k % 2 ? 1 : -1) * 3, color: COLOR_PARTICLE.ward[k] })),
+    power: (x, y, cell) => some(8, (k) => ({ orbit: { x, y, r: cell * 0.85 }, x, y, life: 0.55, size: 5, shape: 'orb', turn: k * 0.785, spin: 9, color: COLOR_PARTICLE.power[k % 4] })),
+    heal: (x, y, cell) => some(6, (k, rnd) => ({ x: x + (rnd() - 0.5) * cell * 0.7, y: y + (rnd() - 0.5) * cell * 0.4, vx: (rnd() - 0.5) * 24, vy: -40 - rnd() * 50, life: 0.6 + rnd() * 0.35, size: cell * (0.12 + rnd() * 0.1), shape: 'plus', color: pick(COLOR_PARTICLE.heal) }))
+  };
+
+  const toneOf = (el) => E.COLORS.find((color) => el.classList.contains('tone--' + color));
+
+  /** Lightning jumps along the runes of its match. */
+  function arcFx(cells) {
+    if (REDUCED || cells.length < 2) return;
+    const at = cells.slice().sort((a, b) => a - b).map(tileCenter);
+    boltFx(at.slice(1).map((to, k) => [at[k], to, 0.6, 7]), 380);
+  }
+
+  function pieceFx(cls, stops, ms, delay) {
+    const el = document.createElement('div');
+    el.className = 'piece ' + cls;
+    fly(el, stops, ms, delay, 'ease-out');
+  }
+
+  /** What a match does where it lands. None of it holds up the turn. size runs from 0 to 3. */
+  const LANDINGS = {
+    fire(to, size) {
+      some(4 + size * 2, (k, rnd) => {
+        const x = to.x + (rnd() - 0.5) * (80 + size * 14), y = to.y + 34 - rnd() * 26, tall = 0.8 + rnd() * 0.5 + size * 0.15;
+        pieceFx('piece--flame', [[x, y, 0.1], [x, y - 10, tall], [x + 3, y - 16, tall * 0.75], [x - 2, y - 24, tall], [x, y - 40, 0]], 620, k * 30);
+      });
+    },
+    water(to, size) {
+      const count = 6 + size * 2;
+      some(count, (k) => {
+        const a = k / count * Math.PI * 2, far = 44 + size * 7 + k % 2 * 10, x = to.x + Math.cos(a) * far, y = to.y + Math.sin(a) * far, scale = 0.9 + size * 0.15;
+        fly(shot('ice'), [[to.x, to.y, 0, a], [x, y, scale, a], [x, y, scale, a], [x, y, scale, a], [x, y + 14, 0, a]], 680, k * 12, 'ease-out');
+      });
+      pieceFx('piece--frost', [[to.x, to.y, 0.2], [to.x, to.y, 1 + size * 0.15], [to.x, to.y, 1 + size * 0.15], [to.x, to.y, 0]], 680, 0);
+    },
+    lightning(to, size) {
+      for (let burst = 0; burst < 3; burst++) {
+        setTimeout(() => boltFx(some(2 + size, (k, rnd) => {
+          const a = rnd() * 6.28, b = a + 0.9 + rnd(), far = 38 + rnd() * 24;
+          return [{ x: to.x + Math.cos(a) * far, y: to.y + Math.sin(a) * far }, { x: to.x + Math.cos(b) * far, y: to.y + Math.sin(b) * far }, 0.5, 8];
+        }), 170), burst * 120);
+      }
+    },
+    bronze(to, size) {
+      pieceFx('piece--wave', [[to.x, to.y + 34, 0.2], [to.x, to.y + 34, 1.2 + size * 0.35], [to.x, to.y + 34, 1.5 + size * 0.4]], 420, 0);
+      if (fx) fx.scatter(some(12 + size * 4, (k, rnd) => ({ x: to.x, y: to.y + 32, vx: (k % 2 ? 1 : -1) * (60 + rnd() * 200), vy: -20 - rnd() * 90, gravity: 190, life: 0.4 + rnd() * 0.35, size: 4 + rnd() * 7, shape: 'chunk', spin: 3, color: pick(['#8a4c20', '#a58a74', '#6f5a4c', '#d98746']) })));
+    },
+    ward(to, size) {
+      const gap = 17 + size * 2, scale = 1 + size * 0.14;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const near = [to.x + sx * gap, to.y + sy * gap, scale];
+        pieceFx('piece--plate', [[to.x + sx * 90, to.y + sy * 80, 0.4, sx * 0.8], near, near, near, [to.x + sx * gap, to.y + sy * gap, 0]], 640, 0);
+      }
+    },
+    power(to, size) {
+      const count = 4 + size * 2;
+      some(count, (k) => pieceFx('piece--orb', some(13, (n) => {
+        const a = (k / count + n / 12) * Math.PI * 2, far = 58 - n * 2.5;
+        return [to.x + Math.cos(a) * far, to.y + Math.sin(a) * far * 0.6, n === 12 ? 0 : 1];
+      }), 720, 0));
+    },
+    heal(to, size) {
+      if (fx) fx.scatter(some(10 + size * 5, (k, rnd) => ({ x: to.x + (rnd() - 0.5) * 120, y: to.y + 20 + rnd() * 34, vx: (rnd() - 0.5) * 14, vy: -55 - rnd() * 65, life: 0.6 + rnd() * 0.5, size: 9 + rnd() * 9, shape: 'plus', color: pick(COLOR_PARTICLE.heal) })));
+    }
+  };
+  const landFx = (color, to, size) => { if (!REDUCED) LANDINGS[color](to, size); };
+
   /**
    * One attack in the shape of its element. size runs from 0 to 3: more and bigger shots.
    * Returns how long it takes to land, in ms.
@@ -510,24 +644,7 @@
       return 290;
     }
     if (color === 'lightning') {
-      const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      el.setAttribute('class', 'bolt');
-      for (let i = 0; i <= size; i++) {
-        const points = Array.from({ length: 10 }, (_, k) => {
-          const off = side(k === 0 || k === 9 ? 0 : (k % 2 ? 1 : -1) * (10 + Math.random() * (18 + i * 16)));
-          return Math.round(from.x + dx * k / 9 + off.x) + ',' + Math.round(from.y + dy * k / 9 + off.y);
-        }).join(' ');
-        for (const [stroke, width] of [['#ffae2e', 9], ['#ffffff', 3]]) {
-          const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-          line.setAttribute('points', points);
-          line.setAttribute('stroke', stroke);
-          line.setAttribute('stroke-width', String((i ? 0.5 : 1) * width * scale));
-          el.appendChild(line);
-        }
-      }
-      dom.fxLayer.appendChild(el);
-      const run = el.animate([{ opacity: 1 }, { opacity: 0.25 }, { opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }, { opacity: 0 }], { duration: 420, fill: 'both' });
-      run.onfinish = run.oncancel = () => el.remove();
+      boltFx(Array.from({ length: size + 1 }, (_, i) => [from, to, (i ? 0.5 : 1) * scale, 10 + i * 8]), 420);
       return 110;
     }
     // Bronze: a hammer swings up over the target and comes down on it.
@@ -1278,6 +1395,13 @@
     hintCells.forEach((i) => tileAt(i).classList.add('is-hint'));
   }
 
+  /** While the player thinks, a rune here and there makes a small move of its own. */
+  function stirRune() {
+    if (REDUCED || titleMode || activeModal || document.hidden || locked || !state || state.phase !== 'idle' || selected !== null ||
+      hintCells.length || dom.eruptBtn.classList.contains('is-hint')) return;
+    retrigger(tileAt(Math.floor(Math.random() * N)), 'is-idle', 800);
+  }
+
   /** Without the clock, suggest a good swap after a pause. With it, see runClock. */
   function scheduleHint() {
     clearHintTimer();
@@ -1574,6 +1698,7 @@
     const palette = COLOR_PARTICLE[ev.color];
     const big = ev.shocked || ev.n >= 5;
     playSfx(COLOR_SOUND[ev.color]);
+    if (ev.color === 'lightning') arcFx(cells);
     if (foe) retrigger(dom.enemyPortrait, 'is-attacking', 500);
     await wait(launchAttack(ev.color, from, to, attackSize(ev.actor, ev.n)));
     if (foe) hitPlayer(); else hitEnemy();
@@ -1581,7 +1706,8 @@
     shake(big ? 'lg' : 'sm');
     flashScreen(palette[0]);
     updateHud();
-    burstAt(to.x, to.y, palette, big ? 38 : 18, big ? 1.6 : 1);
+    burstAt(to.x, to.y, palette, (big ? 38 : 18) / (REDUCED ? 1 : 2), big ? 1.6 : 1);
+    if (!ev.missed) landFx(ev.color, to, attackSize(ev.actor, ev.n));
     hitText(ev.actor, ev, ev.damage, ev.color, big ? 'big' : '');
     if (ev.blocked > 0) floatText(to.x + (foe ? -46 : 46), to.y + 4, 'BLOCKED ' + ev.blocked, 'ward', 'sm');
     if (ev.effect) {
@@ -1602,8 +1728,9 @@
     const text = ev.color === 'heal' ? (ev.amount > 0 ? '+' + ev.amount + ' HP' : 'HP FULL')
       : ev.color === 'ward' ? 'WARD ' + Math.round(ev.value * 100) + '%' : 'POWER +' + Math.round(ev.value * 100) + '%';
     playSfx(COLOR_SOUND[ev.color]);
-    ringPulse(from.x, from.y, palette[0]);
-    burstAt(from.x, from.y, palette, 18, 0.85);
+    if (REDUCED) ringPulse(from.x, from.y, palette[0]);
+    burstAt(from.x, from.y, palette, REDUCED ? 18 : 8, 0.85);
+    landFx(ev.color, to, Math.min(3, ev.n - 3));
     if (ev.color === 'ward') { if (foe) enemyWardFlash(); else wardFlash(); }
     floatText(to.x, to.y - 8, text, ev.color, ev.color === 'heal' ? '' : 'sm');
     showCallout(E.COLOR_META[ev.color].name + ' ×' + ev.n, ev.color, (foe ? state.enemy.name + ' · ' : '') + text);
@@ -2234,7 +2361,7 @@
         ev.cells.forEach((i) => {
           const el = tileAt(i), at = tileCenter(i);
           el.classList.add('is-clearing');
-          if (!REDUCED) burstAt(at.x, at.y, [window.getComputedStyle(el).getPropertyValue('--tile-color')], 4, 0.6);
+          if (fx) fx.scatter(BREAKS[toneOf(el)](at.x, at.y, el.offsetWidth));
         });
         await wait(T(165));
         renderBoard({ drops: ev.drops });
@@ -3325,6 +3452,7 @@
     if (state) state.legacy = legacy;
     fx = new FxSystem(dom.fxCanvas, dom.starCanvas);
     bindEvents();
+    if (!REDUCED) setInterval(stirRune, 650);
     showTitle();
   }
 

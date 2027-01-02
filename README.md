@@ -66,6 +66,8 @@ Rift 1 has the board, two health bars, and land to take and erupt. Until somethi
 
 Unlocks are yours for good, in every later run. The `COLLECTION` page shows what you have found and what is to come.
 
+The **journey map** on the title, camp and loss screens shows how far you are, with your **next goal** under it: the next unlock, boss or path reward. After a loss you also see how much health the monster had left.
+
 ### Runes
 
 | Rune | Effect | Match of 3 / 4 / 5 |
@@ -113,6 +115,17 @@ A power needs 8 charge: 1 comes each turn, and 1 for each rune of its colour you
 
 Tap your hero during a fight to see the whole path. All four are also in the `COLLECTION`.
 
+### Path rewards
+
+Beat rift 12 on a path and you earn its perk for good. From then on, in every run, it is one of the perks you can be offered. That is one reward per run, so all four take four runs.
+
+| Path | Perk | Effect |
+| --- | --- | --- |
+| Flame | Scorched Earth | Your eruptions set the monster burning for 3 turns |
+| Frost | Deep Frost | Lightning no longer uses up the frost on the monster |
+| Storm | Live Wire | Each chain adds 2 charge to your path's power |
+| Steel | Iron Border | You can capture areas of up to 12 tiles, not 8 |
+
 ## Realms and monsters
 
 A run passes through four realms. Each has its own scenery, music, two monsters and a boss. Beat a realm's boss and your hero earns a new look.
@@ -157,6 +170,8 @@ Once rift 6 is beaten, every win also offers three **perks**; pick one for free.
 | Home Ground | +6% more per rune matched on your land |
 | Wellspring | Heal 3% of max HP each turn (5 ranks) |
 | First Guard | Start fights with a ward: 30%, 50%, 70% |
+
+Four more are earned for good: see [Path rewards](#path-rewards).
 
 Wins also pay **coins**: 30, or 60 from a boss. Once rift 5 is beaten you can spend them in camp or after a loss. The bag holds 3 items, and later runs start with one potion.
 

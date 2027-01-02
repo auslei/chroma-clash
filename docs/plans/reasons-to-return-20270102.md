@@ -43,11 +43,11 @@ Status: approved by the Human on 2027-01-02. In progress.
 - Rejected: daily goals and streaks, another currency, drawn sprite sheets (all art is code, and the game needs no downloads).
 
 ## Sections
-1. [ ] Engine: path rewards, the four perks, the next goal, saves, balance by simulation.
-2. [ ] Screen: journey map, goal line, loss screen, collection.
-3. [ ] Runes on the board: idle moves and seven ways to break.
-4. [ ] Attacks and support: seven ways to land.
-5. [ ] README and screenshots.
+1. [x] Engine: path rewards, the four perks, the next goal, saves, balance by simulation.
+2. [x] Screen: journey map, goal line, loss screen, collection.
+3. [x] Runes on the board: idle moves and seven ways to break.
+4. [x] Attacks and support: seven ways to land.
+5. [x] README and screenshots.
 
 ## Acceptance criteria
 - [ ] Beating rift 12 earns the reward of the path held, once, and it stays after a new run and a reload.
