@@ -1,6 +1,6 @@
 # Realms and growth
 
-Builds on: `docs/plans/elements-and-territory-20270101.md`
+Builds on: `docs/completed/elements-and-territory-20270102.md`
 
 **Motivation:** fights feel repetitive. There are four monsters on a loop, every attack is the same beam in a different colour, and normal fights share one tune and one backdrop.
 **Goal:** a run passes through four realms with 12 different monsters, and no two realms share a backdrop or a fight tune. The hero and the attacks visibly grow.

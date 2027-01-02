@@ -4,7 +4,8 @@
 **Goal:** choices matter more than luck (a careful simulated player clears at least 3× as many rifts as a random one), and each run grows through perks and items.
 **Usability:** same controls and screen layout, in the browser, on desktop and on a 390px-wide phone without scrolling.
 
-Status: first half live. Step 1 of the second half (eruption, new shapes, special runes) approved 2027-01-01, then a playtest before it goes live.
+Status: done 2027-01-02.
+**Outcome:** shipped in steps and since refined by later plans. Step 8 moved to docs/backlog/harder-fights-20270102.md, step 9 to docs/plans/reasons-to-return-20270102.md.
 
 ## Decisions
 - **9×9 board**, a real Go size. Simulated against 13×13 and 19×19: bigger boards had more lucky chains (16% → 24% → 36% of turns), fewer land captures (23% → 14% → 5%) and runes too small to tap on a phone.

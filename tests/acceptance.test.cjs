@@ -1,4 +1,4 @@
-/* Acceptance tests for docs/plans/elements-and-territory-20270101.md (first half). */
+/* Acceptance tests for docs/completed/elements-and-territory-20270102.md (first half). */
 'use strict';
 const assert = require('node:assert/strict');
 const E = require('../js/engine.js');
