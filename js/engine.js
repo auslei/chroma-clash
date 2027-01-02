@@ -147,7 +147,7 @@
   const BLOW_MULT = 4.5, BLOW_BELOW = 0.3, BLOW_EARLY = 0.45;
   const PATHS = {
     flame: { name: 'Flame', rune: 'fire', power: 'Fire Wall', desc: 'For 3 turns the monster burns each time it attacks.', forks: [
-      [{ name: 'Long Burn', desc: 'The wall stands for 5 turns.' }, { name: 'White Heat', desc: 'The wall burns 50% hotter.' }],
+      [{ name: 'Long Burn', desc: 'The wall stands for 5 turns instead of 3.' }, { name: 'White Heat', desc: 'The wall burns 50% hotter.' }],
       [{ name: 'Cleanse', desc: 'Raising the wall burns away the monster\'s ward.' }, { name: 'Kindle', desc: 'Each burn heals you for 6% of your max HP.' }],
       [{ name: 'Shelter', desc: 'While the wall stands, the monster\'s hits are halved.' }, { name: 'Backdraft', desc: 'The wall ends in a big blast.' }]] },
     frost: { name: 'Frost', rune: 'water', power: 'Cone of Cold', desc: 'Hits, chills, and turns a cone of runes to ice.', forks: [
@@ -155,11 +155,11 @@
       [{ name: 'Numb', desc: 'Empties the monster\'s skill charge.' }, { name: 'Ice Armor', desc: 'Raises a 50% ward for you.' }],
       [{ name: 'Deep Freeze', desc: 'The monster misses its next turn, but never two in a row.' }, { name: 'Shatter', desc: 'A frosted monster takes triple damage.' }]] },
     storm: { name: 'Storm', rune: 'lightning', power: 'Chain Lightning', desc: 'Hits once, then again for each lightning rune on the board, up to 5.', forks: [
-      [{ name: 'Long Chain', desc: 'Jumps up to 8 times.' }, { name: 'First Strike', desc: 'The first hit is 2.5 times as strong.' }],
+      [{ name: 'Long Chain', desc: 'Jumps up to 8 times instead of 5.' }, { name: 'First Strike', desc: 'The first hit is 2.5 times as strong.' }],
       [{ name: 'Quicken', desc: 'Gives one more swap this turn.' }, { name: 'Overload', desc: 'Stuns the monster, but never two turns in a row.' }],
       [{ name: 'Conduit', desc: 'Jumps clear their runes, which count towards the next charge.' }, { name: 'Aftershock', desc: 'Strikes again next turn at half strength.' }]] },
     steel: { name: 'Steel', rune: 'bronze', power: 'Deadly Strike', desc: 'One huge hit, doubled on a monster below 30% health.', forks: [
-      [{ name: 'Early Finish', desc: 'Doubles below 45% health.' }, { name: 'Heavy Blade', desc: 'The hit is 30% harder.' }],
+      [{ name: 'Early Finish', desc: 'Doubles below 45% health instead of 30%.' }, { name: 'Heavy Blade', desc: 'The hit is 30% harder.' }],
       [{ name: 'Pierce', desc: 'Ignores wards.' }, { name: 'Sweep', desc: 'Trips the monster, but never two turns in a row.' }],
       [{ name: 'Executioner', desc: 'A kill keeps the power charged for the next fight.' }, { name: 'Star Blade', desc: 'Uses up stored power to hit for triple or more.' }]] }
   };
@@ -1169,6 +1169,15 @@
     return hero && hero.picks.length < Math.min(forks, PATHS[hero.path].forks.length) ? hero.picks.length : -1;
   }
 
+  /**
+   * Where each choice of a path stands for this player: [fork][side] is 'taken', 'passed', 'next' or 'ahead'.
+   * On another path, it shows what a fresh start there would look like.
+   */
+  function pathTree(player, path) {
+    const picks = player.hero && player.hero.path === path ? player.hero.picks : [];
+    return PATHS[path].forks.map((fork, k) => fork.map((_, side) => (k > picks.length ? 'ahead' : k === picks.length ? 'next' : picks[k] === side ? 'taken' : 'passed')));
+  }
+
   function chooseFork(state, side) {
     if (!canChangePath(state) || forkOpen(state) < 0 || (side !== 0 && side !== 1)) return false;
     purse(state).hero.picks.push(side);
@@ -1186,7 +1195,7 @@
     const me = state.player, foe = state.enemy, hero = me.hero;
     const took = (fork, side) => hero.picks[fork] === side;
     const force = attackOf(state, 'player') * (1 + POWER_STEP * (powerLevel(state) - 1));
-    const out = { type: 'power', actor: 'player', path: hero.path, level: powerLevel(state), cells: [], damage: 0 };
+    const out = { type: 'power', actor: 'player', path: hero.path, level: powerLevel(state), cells: [], damage: 0, missed: hero.path !== 'flame' && foe.veil };
     hero.energy = 0;
     hero.kept = false;
     me.used.power = true;
@@ -1805,7 +1814,7 @@
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, eruptMin, ERUPT_MIN, ERUPT_FULL, blastCells, lockedFor,
     applyCluster, skillWorks, freshRunes, startTurn, skipTurn, stunBlocks,
-    PATHS, POWER_COST, POWER_CHARGE, powerLevel, canChangePath, choosePath, forkOpen, chooseFork, canUsePower, usePower, topReplay, startReplay, finishReplay,
+    PATHS, POWER_COST, POWER_CHARGE, powerLevel, canChangePath, pathTree, choosePath, forkOpen, chooseFork, canUsePower, usePower, topReplay, startReplay, finishReplay,
     SKILLS, SKILL_SLOTS, ENEMY_CHARGE, skillOf, coinsFor, skillCost, readSkill, canUseSkill, useSkill, enemySkill, endSwap,
     ITEMS, BAG_SIZE, FLASK_MULT, POTION_SHARE, canUseItem, useItem, purse, canBuyItem, buyItem, collectLoot, swapSkill, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,
     REALMS, realmOf, heroLook, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,

@@ -87,6 +87,28 @@ test('four paths of three forks; picking one is exclusive, free to change, and f
   }
 });
 
+test('the path screen marks every choice taken, passed over, next or ahead, also after a reload', () => {
+  const s = E.createRunState(1); const all = () => Object.keys(E.PATHS).map((id) => E.pathTree(s.player, id));
+  const fresh = [['next', 'next'], ['ahead', 'ahead'], ['ahead', 'ahead']];
+  assert.deepEqual(all(), [fresh, fresh, fresh, fresh]);
+  s.phase = 'training'; s.player.forks = 2; E.choosePath(s, 'frost'); assert.deepEqual(all(), [fresh, fresh, fresh, fresh]);
+  E.chooseFork(s, 1);
+  const mine = [['passed', 'taken'], ['next', 'next'], ['ahead', 'ahead']];
+  assert.deepEqual(all(), [fresh, mine, fresh, fresh]);
+  assert.deepEqual(E.pathTree(E.upgradeSave(copy(s)).player, 'frost'), mine);
+  E.chooseFork(s, 0); s.player.forks = 3; E.chooseFork(s, 0);
+  assert.deepEqual(E.pathTree(s.player, 'frost'), [['passed', 'taken'], ['taken', 'passed'], ['taken', 'passed']]);
+});
+
+test('every power, final form and newer skill, and the Aegis, has a sound of its own', () => {
+  require('../js/audio.js');
+  const { SFX } = globalThis.ChromaSound;
+  const forms = Object.values(E.PATHS).flatMap((p) => p.forks[2].map((c) => c.name.toLowerCase().replace(' ', ''))).map((n) => (n === 'deepfreeze' ? 'freeze' : n));
+  const need = Object.keys(E.PATHS).concat(forms, ['regrow', 'hex', 'shackles', 'spikes', 'screech', 'boulder', 'doom', 'veil', 'aegis']);
+  need.forEach((n) => assert.ok(SFX[n] && SFX[n].length, n));
+  assert.equal(new Set(need.map((n) => JSON.stringify(SFX[n]))).size, 21);
+});
+
 test('a power charges on its own colour only, works once full, and then starts again', () => {
   const s = hero('steel', [], lineUp('bronze')); s.player.hero.energy = 0;
   assert.equal(E.usePower(s, rng()), null);

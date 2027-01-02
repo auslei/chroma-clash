@@ -805,14 +805,26 @@
   const ENEMY_SVG = enemies(false), HURT_ENEMY_SVG = enemies(true);
   const HERO_SVG = HERO_LOOKS.map((_, look) => buildHero(false, look)), HURT_HERO_SVG = HERO_LOOKS.map((_, look) => buildHero(true, look));
 
-  const ITEM_PALETTE = { K: '#0a0717', g: '#9aa7c7', w: '#ffffff', c: '#a9713c', r: '#ff4165', p: '#ff8b94', o: '#ff8a3d', y: '#ffd348', t: '#f0d9a8', d: '#b98b4e', b: '#3f6fd8' };
+  const ITEM_PALETTE = { K: '#0a0717', g: '#9aa7c7', w: '#ffffff', c: '#a9713c', r: '#ff4165', p: '#ff8b94', o: '#ff8a3d', y: '#ffd348', t: '#f0d9a8', d: '#b98b4e', b: '#3f6fd8', i: '#8ce5ff', B: '#2ca9ff' };
   const ITEM_SVG = {
+    aegis: ['...KKKKKK...', '.KKyyyyyyKK.', 'KyyowwwwoyyK', 'KyowyyyywoyK', 'KyowyrryyoyK', 'KyowyrryyoyK', 'KyyoyyyyoyyK', '.KyyoyyoyyK.', '.KoyyooyyoK.', '..KoyyyyoK..', '...KoyyoK...', '....KKKK....'],
+    bag: ['....KKKK....', '...KdttdK...', '....KccK....', '...KKyyKK...', '..KccccccK..', '.KcddccccwK.', 'KcdccccccccK', 'KcdccyyccccK', 'KcdccyyccccK', 'KccccccccccK', '.KccccccccK.', '..KKKKKKKK..'],
     potion: ['....KKKK....', '....KccK....', '...KKggKK...', '....KwgK....', '...KgwggK...', '..KgwgggwK..', '.KrrrrrrrrK.', '.KrprrrrrrK.', '.KrprrrrrrK.', '.KrrrrrrrrK.', '..KrrrrrrK..', '...KKKKKK...'],
     flask: ['......Ky....', '.....KoyK...', '....KoK.....', '....KccK....', '...KKggKK...', '..KoooyooK..', '.KooyyyoooK.', '.KoyywyyooK.', '.KoyywwyyoK.', '.KooyyyyooK.', '..KooooooK..', '...KKKKKK...'],
     scroll: ['.KKKKKKKKKK.', 'KdttttttttdK', '.KKKKKKKKKK.', '..KttttttK..', '..KtbbtttK..', '..KtttbbtK..', '..KtbbtttK..', '..KtttbbtK..', '..KttttttK..', '.KKKKKKKKKK.', 'KdttttttttdK', '.KKKKKKKKKK.']
   };
   Object.keys(ITEM_SVG).forEach((id) => { ITEM_SVG[id] = matrixToSvg(ITEM_SVG[id], ITEM_PALETTE); });
   const item = (id) => ITEM_SVG[id];
+
+  // The four hero paths: a wall of fire, a snowflake, a forked bolt and a blade.
+  const PATH_SVG = {
+    flame: ['.....K......', '..K.KoK..K..', '.KoKKooKKoK.', '.KooKoyoKooK', 'KroyooyyooyK', 'KroyyoyyyooK', 'KryyyyywyyoK', 'KrywyywwyyrK', 'KroywwwwwyrK', 'KKKKKKKKKKKK', 'KgKggKggKgKK', 'KKKKKKKKKKKK'],
+    frost: ['.....KK.....', '.KK.KiiK.KK.', 'KiiKKwiKKiiK', 'KiwiKwiKiwiK', '.KiwiwiiwiK.', 'KKKiwwwwiKKK', 'KiiiwwwwiiiK', '.KKiwwwwiKK.', '.KiwiwiiwiK.', 'KiwiKwiKiwiK', 'KiiKKiiKKiiK', '.KK.KKKK.KK.'],
+    storm: ['......KKKKK.', '.....KwyyyK.', '....KwyyyK..', '...KwyyyK...', '..KwyyyKKKK.', '.KwyyyyyyyK.', '.KKKKwyyyK..', '....KwyyK...', '...KwyyK....', '...KyyK.....', '..KyyK......', '..KKK.......'],
+    steel: ['.........KKK', '........KwwK', '.......KwwgK', '......KwwgK.', '.....KwwgK..', '....KwwgK...', '.KKKwwgK....', '.KyKwgK.....', '..KyyKK.....', '.KcKyyK.....', 'KcKKKKK.....', 'KKK.........']
+  };
+  Object.keys(PATH_SVG).forEach((id) => { PATH_SVG[id] = matrixToSvg(PATH_SVG[id], ITEM_PALETTE); });
+  const path = (id) => PATH_SVG[id];
 
   function tile(color, className) {
     let svg = TILE_SVG[color] || TILE_SVG.fire;
@@ -835,7 +847,7 @@
 
   return {
     TILE_PALETTES, TILE_SVG, ENEMY_SVG, HERO_SVG,
-    tile, enemy, hero, item, runeRow, matrixToSvg,
+    tile, enemy, hero, item, path, runeRow, matrixToSvg,
     _debug: { buildTile, buildSlime, buildBat, buildShroom, buildKnight, buildHero }
   };
 });

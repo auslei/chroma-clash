@@ -4,6 +4,32 @@
 
   const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
+  // Hero powers, their final forms, the newer skills and the Aegis. One line per voice:
+  // [wave, start Hz, seconds, volume, end Hz, delay], or ['noise', filter Hz, seconds, volume, filter kind, delay].
+  const SFX = {
+    flame: [['noise', 900, 0.7, 0.15, 'bandpass', 0], ['sawtooth', 90, 0.6, 0.08, 220, 0], ['noise', 2600, 0.35, 0.06, 'bandpass', 0.25]],
+    frost: [['triangle', 1760, 0.3, 0.06, 880, 0], ['triangle', 2093, 0.3, 0.05, 1046, 0.07], ['triangle', 2637, 0.35, 0.05, 1318, 0.14], ['noise', 5200, 0.5, 0.07, 'highpass', 0.05]],
+    storm: [['noise', 3800, 0.1, 0.16, 'highpass', 0], ['sawtooth', 1400, 0.12, 0.07, 180, 0], ['square', 2200, 0.08, 0.05, 300, 0.12], ['square', 1900, 0.08, 0.05, 260, 0.22], ['noise', 400, 0.5, 0.11, 'lowpass', 0.1]],
+    steel: [['noise', 6000, 0.12, 0.08, 'highpass', 0], ['triangle', 2400, 0.5, 0.06, 2300, 0.12], ['square', 120, 0.3, 0.12, 40, 0.14], ['noise', 700, 0.25, 0.16, 'lowpass', 0.14]],
+    shelter: [['triangle', 196, 0.5, 0.08, 294, 0], ['triangle', 294, 0.5, 0.06, 392, 0.1], ['noise', 700, 0.5, 0.05, 'bandpass', 0]],
+    backdraft: [['noise', 300, 0.25, 0.08, 'bandpass', 0], ['noise', 1100, 0.7, 0.22, 'lowpass', 0.18], ['sawtooth', 160, 0.6, 0.12, 32, 0.18]],
+    freeze: [['triangle', 1320, 0.1, 0.07, 1310, 0], ['triangle', 990, 0.1, 0.07, 980, 0.08], ['triangle', 660, 0.4, 0.07, 640, 0.16], ['noise', 4200, 0.2, 0.09, 'highpass', 0.16]],
+    shatter: [['noise', 4800, 0.4, 0.17, 'highpass', 0], ['triangle', 2900, 0.15, 0.05, 1500, 0.04], ['triangle', 2300, 0.18, 0.05, 1100, 0.1], ['triangle', 3300, 0.2, 0.04, 1700, 0.16]],
+    conduit: [['sine', 220, 0.5, 0.1, 1100, 0], ['square', 440, 0.4, 0.03, 1760, 0.1]],
+    aftershock: [['noise', 260, 0.6, 0.18, 'lowpass', 0], ['sawtooth', 900, 0.15, 0.06, 90, 0], ['sine', 70, 0.5, 0.2, 36, 0.06]],
+    executioner: [['triangle', 2200, 0.5, 0.06, 2210, 0], ['square', 392, 0.2, 0.05, null, 0.12], ['square', 587, 0.2, 0.05, null, 0.22], ['square', 784, 0.4, 0.05, null, 0.32]],
+    starblade: [['sawtooth', 330, 0.3, 0.05, 1320, 0], ['triangle', 1568, 0.3, 0.06, 3136, 0.16], ['square', 90, 0.35, 0.11, 36, 0.24]],
+    regrow: [['sine', 160, 0.25, 0.1, 320, 0], ['sine', 200, 0.25, 0.09, 420, 0.14], ['sine', 260, 0.3, 0.08, 560, 0.28]],
+    hex: [['sawtooth', 311, 0.4, 0.05, 220, 0], ['sawtooth', 440, 0.4, 0.05, 311, 0.05], ['sine', 104, 0.5, 0.11, 98, 0]],
+    shackles: [['square', 1245, 0.06, 0.05, 1100, 0], ['square', 988, 0.06, 0.05, 880, 0.09], ['square', 1245, 0.06, 0.05, 1100, 0.18], ['noise', 3000, 0.18, 0.09, 'bandpass', 0.27]],
+    spikes: [['square', 523, 0.05, 0.05, 1046, 0], ['square', 659, 0.05, 0.05, 1318, 0.06], ['square', 784, 0.05, 0.05, 1568, 0.12], ['noise', 5000, 0.12, 0.06, 'highpass', 0.16]],
+    screech: [['sawtooth', 2600, 0.45, 0.05, 1700, 0], ['square', 2750, 0.45, 0.035, 1500, 0.02]],
+    boulder: [['sine', 300, 0.35, 0.08, 60, 0], ['noise', 300, 0.5, 0.24, 'lowpass', 0.32], ['square', 60, 0.3, 0.13, 30, 0.32]],
+    doom: [['sine', 110, 0.9, 0.16, 104, 0], ['triangle', 155, 0.9, 0.08, 147, 0], ['sine', 110, 0.7, 0.14, 98, 0.5]],
+    veil: [['noise', 1400, 0.5, 0.06, 'bandpass', 0], ['sine', 880, 0.5, 0.05, 220, 0]],
+    aegis: [['triangle', 523, 0.7, 0.07, null, 0], ['triangle', 659, 0.7, 0.06, null, 0.08], ['triangle', 784, 0.7, 0.06, null, 0.16], ['triangle', 1046, 0.9, 0.06, null, 0.24], ['noise', 6000, 0.5, 0.03, 'highpass', 0.1]]
+  };
+
   // Themes: one chord and one line of eighth notes per bar ('-' is a rest).
   // Chords are [bass note, chord tones]. Numbers are MIDI notes.
   const Am = [45, [57, 60, 64]], F = [41, [57, 60, 65]], C = [48, [55, 60, 64]], G = [43, [55, 59, 62]];
@@ -410,10 +436,14 @@
           this._noise(0.16, 0.05, null, 1600, 'bandpass');
           this._osc(330, 0.22, 'triangle', 0.045, 660); break;
         default:
-          break;
+          for (const [wave, hz, dur, vol, end, delay] of SFX[name] || []) {
+            const when = this.ctx.currentTime + delay;
+            if (wave === 'noise') this._noise(dur, vol, when, hz, end);
+            else this._osc(hz, dur, wave, vol, end, when);
+          }
       }
     }
   }
 
-  root.ChromaSound = { SoundEngine, THEMES, midi };
+  root.ChromaSound = { SoundEngine, THEMES, SFX, midi };
 })(typeof window !== 'undefined' ? window : globalThis);

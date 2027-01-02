@@ -13,6 +13,7 @@
   const SOUND_KEY = 'chroma-clash-sound-v1';
   const TIMER_KEY = 'chroma-clash-timer-v1';
   const TUTORIAL_KEY = 'chroma-clash-tutorial-v1';
+  const LEGACY_KEY = 'chroma-clash-legacy-v1';
   const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -36,7 +37,7 @@
     ward: 'ward', power: 'charge', heal: 'green'
   };
   const MAX_FIT_CELL = 60;
-  const MODAL_KEYS = ['trainingModal', 'defeatModal', 'rulesModal', 'confirmModal', 'collectionModal', 'gateModal'];
+  const MODAL_KEYS = ['trainingModal', 'defeatModal', 'rulesModal', 'confirmModal', 'collectionModal', 'gateModal', 'pathModal'];
   /** Each tip waits for the thing it is about to be unlocked. */
   const DEFEAT_TIPS = [
     ['', 'Look for a match of 4. It hits half again as hard as a match of 3.'],
@@ -48,6 +49,8 @@
     ['bomb', 'Match 5 to leave a bomb, then match it next to a lot of attack runes.'],
     ['insight', 'The monster shows the colour it wants next. Take those runes first and its plan falls apart.'],
     ['insight', 'Before a big hit, check what the monster is weak to.'],
+    ['path', 'Your hero power costs no turn. Clear runes of its colour to have it ready sooner.'],
+    ['', 'Stuck? Fight an old rift again for XP. Losing there costs nothing.'],
     ['skills', 'Clear runes of the colour the monster\'s skill charges on. Each one takes charge off it.'],
     ['shop', 'A potion costs no turn. Drink it before you are in danger, not after.'],
     ['land', 'Land you have just taken is locked to the monster for a turn. Take the tiles it needs.'],
@@ -59,6 +62,8 @@
 
   let state = null;
   let bestStage = 0;
+  /** The furthest rift beaten before the unlocks moved. Nothing unlocked by then is taken away. */
+  let legacy = 0;
   let sound = null;
   let locked = true;
   let selected = null;
@@ -117,7 +122,7 @@
       'next-growth-chip', 'next-ai-chip', 'next-boss-note',
       'next-rift-btn', 'defeat-modal', 'defeat-eyebrow', 'defeat-art', 'defeat-stage',
       'defeat-best', 'defeat-fallen', 'defeat-tip-text', 'retry-btn', 'defeat-new-btn',
-      'training-unlock', 'collection-btn', 'title-collection', 'collection-modal', 'collection-body', 'collection-close', 'collection-cta', 'gate-modal', 'gate-hero', 'gate-btn',
+      'training-unlock', 'collection-btn', 'title-collection', 'collection-modal', 'collection-body', 'collection-close', 'collection-cta', 'path-modal', 'path-body', 'path-close', 'path-cta', 'training-path', 'defeat-path', 'training-train', 'defeat-train', 'train-block', 'train-heading', 'training-replay', 'defeat-replay', 'gate-modal', 'gate-hero', 'gate-btn',
       'rules-modal', 'rules-close', 'rules-eyebrow', 'rules-title', 'rules-body', 'rules-cta',
       'confirm-modal', 'confirm-title', 'confirm-body', 'confirm-cancel', 'confirm-ok', 'toast', 'tile-card'
     ];
@@ -140,7 +145,7 @@
   /** The furthest rift ever beaten. Best rift counts the one you are standing at. */
   const everBeaten = () => Math.max(bestStage - 1, 0);
   /** Has this player unlocked it, in this run or an earlier one? */
-  const known = (id) => !id || E.has(state || { beaten: everBeaten() }, id);
+  const known = (id) => !id || E.has(state || { beaten: everBeaten(), legacy }, id);
 
   /** Mark what is still to come. The page hides everything with a matching data-needs. */
   function applyUnlocks() {
@@ -651,7 +656,7 @@
     hideAllModals();
     hideTitle();
     oldRunEnded = false;
-    state = E.createRunState(undefined, everBeaten());
+    state = E.createRunState(undefined, everBeaten(), legacy);
     state.logs = [{ type: 'system', text: 'A wild rift splits the dark. Seven runes hum in the quiet.' }];
     selected = null;
     locked = true;
@@ -675,6 +680,8 @@
     announceRealm();
     openTurn();
     playSfx('click');
+    // A new run can set out on a path at once.
+    if (pathPending()) openPath(closeModal);
   }
 
   function continueRun() {
@@ -707,7 +714,11 @@
   // ---------------------------------------------------------------------------
   function updateHeader() {
     if (!state) return;
-    dom.topStage.textContent = 'RIFT ' + pad(state.stage) + ' · ' + (state.enemy.isBoss ? 'BOSS' : 'WILD');
+    $('.label-long', dom.btnNew).textContent = state.replay ? 'LEAVE' : 'NEW RUN';
+    $('.label-short', dom.btnNew).textContent = state.replay ? 'LEAVE' : 'NEW';
+    dom.btnNew.title = state.replay ? 'Leave the replay' : 'Start a new run';
+    dom.btnNew.setAttribute('aria-label', dom.btnNew.title);
+    dom.topStage.textContent = (state.replay ? 'REPLAY · ' : '') + 'RIFT ' + pad(state.stage) + ' · ' + (state.enemy.isBoss ? 'BOSS' : 'WILD');
     dom.topBest.textContent = pad(bestStage);
   }
 
@@ -840,17 +851,28 @@
     harden: 'Your ward is already this strong.',
     quake: 'The monster has no open land to break.',
     step: 'The monster has no open land to take.',
-    rush: 'You already have a second swap.'
+    rush: 'You already have a second swap.',
+    regrow: 'You are at full health.',
+    hex: 'The monster\'s next hit is already halved.',
+    spikes: 'Your spikes are already out.',
+    veil: 'You are already veiled.',
+    doom: 'Doom already hangs over the monster.',
+    screech: 'The monster has no charge to lose.'
   };
 
-  const NEEDS_LAND = 'It needs land. Beat rift 5 to unlock that.';
+  const NEEDS_LAND = 'It needs land. Beat rift 6 to unlock that.';
 
   /** What one of your skill or item buttons shows and says. */
   function pouchEntry(kind, slot) {
     if (kind === 'item') {
       const item = E.ITEMS[state.player.items[slot]], usable = E.canUseItem(state, slot);
       return { name: item.name, desc: item.desc, usable, art: P.item(state.player.items[slot]),
-        why: usable ? '' : state.player.used.item ? 'One item a turn.' : 'You are at full health.' };
+        why: usable ? '' : state.player.used.item ? 'One item a turn.' : state.player.items[slot] === 'aegis' ? 'One Aegis a fight.' : 'You are at full health.' };
+    }
+    if (kind === 'power') {
+      const { path: id, picks, energy } = state.player.hero, path = E.PATHS[id], usable = E.canUsePower(state);
+      return { name: path.power, desc: [path.desc].concat(picks.map((side, k) => path.forks[k][side].desc)).join(' '), usable, art: P.path(id), tone: path.rune,
+        meter: pips(energy, E.POWER_COST), why: usable ? '' : energy < E.POWER_COST ? energy + ' of ' + E.POWER_COST + ' charged. It gains ' + E.POWER_CHARGE + ' a turn, and ' + E.POWER_CHARGE + ' for each ' + E.COLOR_META[path.rune].label.toLowerCase() + ' rune you clear.' : 'Once a turn.' };
     }
     const { id, energy, cost } = E.readSkill(state, 'player', slot), skill = E.SKILLS[id], usable = E.canUseSkill(state, 'player', slot);
     return { name: skill.name, desc: skill.desc, usable, art: P.enemy(skill.kind), tone: skill.rune, meter: pips(energy, cost),
@@ -858,7 +880,10 @@
         : state.player.used.skill ? 'One skill a turn.' : SKILL_BLOCKED[id] };
   }
 
-  /** Your skills and items, beside the eruption button. */
+  /** On a phone the items share one button, which opens and shuts. */
+  let bagOpen = false;
+
+  /** Your power, skills and items, beside the eruption button. */
   function renderPouch() {
     const mine = state.phase === 'idle' && !tutorial;
     const button = (kind) => (_, slot) => {
@@ -866,7 +891,10 @@
       return '<button type="button" class="act act--' + kind + (entry.tone ? ' tone--' + entry.tone : '') + (ready ? ' is-ready' : '') + '" data-kind="' + kind + '" data-slot="' + slot +
         '" aria-disabled="' + !ready + '" aria-label="' + esc(entry.name + '. ' + entry.desc + ' ' + entry.why) + '">' + entry.art + (entry.meter || '') + '</button>';
     };
-    const html = tutorial ? '' : (known('skills') ? state.player.skills.map(button('skill')) : []).concat(state.player.items.map(button('item'))).join('');
+    const items = state.player.items.map(button('item')), anyItem = mine && state.player.items.some((_, slot) => E.canUseItem(state, slot));
+    const bag = items.length ? '<span class="bag' + (bagOpen ? ' is-open' : '') + '"><button type="button" class="act act--bag' + (anyItem ? ' is-ready' : '') + '" data-kind="bag" data-slot="0" aria-expanded="' + bagOpen +
+      '" aria-label="Your items, ' + items.length + '">' + P.item('bag') + '<b aria-hidden="true">' + items.length + '</b></button><span class="bag-items">' + items.join('') + '</span></span>' : '';
+    const html = tutorial ? '' : (known('path') && state.player.hero ? [button('power')(0, 0)] : []).concat(known('skills') ? state.player.skills.map(button('skill')) : [], bag).join('');
     if (renderPouch.last === html) return;
     renderPouch.last = html;
     const focused = dom.pouch.contains(document.activeElement);
@@ -876,6 +904,14 @@
 
   function conditionsHTML(duelist) {
     let html = '';
+    const turns = (n) => n + (n === 1 ? ' turn' : ' turns'), cond = (tone, title, text) => { html += '<span class="cond cond--' + tone + '" title="' + title + '">' + text + '</span>'; };
+    if (duelist.doom) cond('doom', 'Doom: ' + duelist.doom.damage + ' damage in ' + turns(duelist.doom.turns) + '. A ward softens it', 'DOOM ' + duelist.doom.turns);
+    if (duelist.aegis) cond('aegis', 'Aegis: nothing can hurt you for ' + turns(duelist.aegis), 'AEGIS ' + duelist.aegis);
+    if (duelist.wall) cond('burn', 'Fire Wall: ' + duelist.wall.damage + ' damage when it attacks, for ' + turns(duelist.wall.turns), 'WALL ' + duelist.wall.damage + '×' + duelist.wall.turns);
+    if (duelist.veil) cond('chill', 'Veil: the next hit misses', 'VEIL');
+    if (duelist.spikes) cond('soak', 'Spikes: returns half of the next hit', 'SPIKES');
+    if (duelist.hexed) cond('doom', 'Hex: the next hit is halved', 'HEX');
+    if (duelist.echo) cond('stun', 'Aftershock: strikes again next turn for ' + duelist.echo, 'ECHO');
     if (duelist.burn) html += '<span class="cond cond--burn" title="Burning: ' + duelist.burn.damage +
       ' damage on each of the next ' + duelist.burn.turns + ' turns">BURN ' + duelist.burn.damage + '×' + duelist.burn.turns + '</span>';
     if (duelist.soaked) html += '<span class="cond cond--soak" title="Frosted: the next lightning does double damage">FROST</span>';
@@ -931,6 +967,20 @@
     updateEnemyStats();
     updateLand();
     renderPouch();
+    renderAuras();
+  }
+
+  /** Lasting conditions that show on the fighters themselves. */
+  function renderAuras() {
+    const { player, enemy } = state;
+    for (const [el, d] of [[dom.enemyPortrait, enemy], [dom.playerPanel, player]]) {
+      for (const key of ['veil', 'spikes', 'hexed', 'doom']) el.classList.toggle('has-' + key, !!d[key]);
+    }
+    dom.enemyPortrait.classList.toggle('has-wall', !!enemy.wall);
+    dom.enemyPortrait.dataset.power = String(Math.min(3, E.powerLevel(state)));
+    dom.playerPanel.classList.toggle('has-wall', !!enemy.wall && enemy.wall.shelter);
+    dom.playerPanel.classList.toggle('has-aegis', player.aegis > 0);
+    dom.enemyPortrait.classList.toggle('is-frozen', enemy.tripped && !!player.hero && player.hero.path === 'frost');
   }
 
   const AI_ROMAN = ['', 'I', 'II', 'III'];
@@ -1136,6 +1186,8 @@
     renderCodex();
     renderBoard();
     updateLand();
+    renderAuras();
+    dom.playerSprite.disabled = !known('path') || !!tutorial;
     renderCombatLog();
     if (state.phase === 'training') setTurnPhase('cleared', 'RIFT CLEARED', 'CLAIM YOUR SPOILS');
     else if (state.phase === 'defeat') setTurnPhase('defeat', 'RIFT LOST', 'THE LIGHT ENDURES');
@@ -1172,6 +1224,8 @@
       if (ev.affinity) notes.push(ev.affinity === 'weak' ? 'weak spot' : 'resisted');
       if (ev.power > 0) notes.push('+' + Math.round(ev.power * 100) + '% power');
       if (ev.landTiles > 0) notes.push('+' + Math.round(ev.landTiles * E.landBonus(ev.actor === 'player' ? state.player.perks.roots || 0 : 0) * 100) + '% land');
+      if (ev.missed) notes.push('missed');
+      if (ev.returned) notes.push('spikes return ' + ev.returned);
       if (ev.smashed) notes.push('ward smashed');
       if (ev.blocked > 0) notes.push(ev.blocked + ' blocked');
       pushLog(ev.color, who + ' hit' + s + ' ' + target + ' with ' + E.COLOR_META[ev.color].label + ' ×' + ev.n +
@@ -1285,13 +1339,14 @@
 
   function onPouchHover(e) {
     const button = e.target.closest('.act');
-    if (e.pointerType === 'mouse' && button && armed !== button.dataset.kind + button.dataset.slot) showPouchCard(button);
+    if (e.pointerType === 'mouse' && button && button.dataset.kind !== 'bag' && armed !== button.dataset.kind + button.dataset.slot) showPouchCard(button);
   }
 
   function onPouchClick(e) {
     const button = e.target.closest('.act');
     if (!button) return;
     const { kind, slot } = button.dataset;
+    if (kind === 'bag') { playSfx('click'); hideTileCard(); bagOpen = !bagOpen; renderPouch(); return; }
     if (armed !== kind + slot) { playSfx('select'); showPouchCard(button); return; }
     usePouch(kind, Number(slot));
   }
@@ -1508,13 +1563,22 @@
     flashScreen(palette[0]);
     updateHud();
     burstAt(to.x, to.y, palette, big ? 38 : 18, big ? 1.6 : 1);
-    floatText(to.x, to.y - 22, '-' + ev.damage, ev.color, big ? 'big' : '');
+    const shielded = foe && !ev.damage && state.player.aegis > 0;
+    floatText(to.x, to.y - 22, ev.missed ? 'MISS!' : shielded ? 'AEGIS!' : '-' + ev.damage, shielded ? 'gold' : ev.missed ? 'white' : ev.color, big ? 'big' : '');
+    if (shielded) playSfx('block');
+    if (ev.returned) {
+      const back = foe ? enemyCenter() : playerCenter();
+      if (foe) hitEnemy(); else hitPlayer();
+      playSfx('spikes');
+      burstAt(back.x, back.y, COLOR_PARTICLE.ward, 16, 1);
+      floatText(back.x, back.y - 18, 'SPIKES -' + ev.returned, 'ward', '');
+    }
     if (ev.blocked > 0) floatText(to.x + (foe ? -46 : 46), to.y + 4, 'BLOCKED ' + ev.blocked, 'ward', 'sm');
     if (ev.effect) {
       floatText(to.x, to.y + 26, EFFECT_TEXT[ev.effect].label, EFFECT_TEXT[ev.effect].color, 'sm');
       playSfx(ev.effect);
     }
-    const tag = ev.effect ? EFFECT_TEXT[ev.effect].label : ev.smashed ? 'WARD SMASHED' : ev.shocked ? 'FROSTED: DOUBLE DAMAGE' : ev.affinity === 'weak' ? 'WEAK SPOT' :
+    const tag = ev.missed ? 'MISSED' : ev.effect ? EFFECT_TEXT[ev.effect].label : ev.smashed ? 'WARD SMASHED' : ev.shocked ? 'FROSTED: DOUBLE DAMAGE' : ev.affinity === 'weak' ? 'WEAK SPOT' :
       ev.affinity === 'resist' ? 'RESISTED' : ev.power > 0 ? 'POWERED UP' : ev.landTiles ? 'HOME GROUND' : '';
     showCallout(E.COLOR_META[ev.color].name + ' ×' + ev.n, ev.color,
       (foe ? state.enemy.name + ' · ' : '') + ev.damage + ' damage' + (tag ? ' · ' + tag : ''));
@@ -1591,11 +1655,27 @@
     step.cells.forEach((i) => tileAt(i).classList.remove('is-firing'));
   }
 
+  /** The monster attacks through the Fire Wall. */
+  async function presentScorch(ev) {
+    const foe = enemyCenter(), you = playerCenter();
+    retrigger(dom.enemyPortrait, 'is-scorched', 500);
+    hitEnemy();
+    playSfx('burn');
+    burstAt(foe.x, foe.y + 20, COLOR_PARTICLE.fire, 26, 1.2);
+    floatText(foe.x, foe.y - 22, 'WALL -' + ev.damage, 'fire', '');
+    if (ev.healed) floatText(you.x, you.y - 8, '+' + ev.healed, 'heal', '');
+    pushLog('fire', 'Your Fire Wall burns ' + state.enemy.name + ' for ' + ev.damage + (ev.healed ? ' and heals you for ' + ev.healed : '') + '.');
+    updateHud();
+    await wait(T(420));
+  }
+
   /** All of a duelist's land goes up in one hit. */
   async function playEruption(actor) {
     const foe = actor === 'enemy', to = foe ? playerCenter() : enemyCenter();
     const palette = ['#ff8a3d', '#ff4165', '#ffd348', '#ffffff'];
     const hit = E.erupt(state, actor);
+    if (hit.scorched) await presentScorch(hit.scorched);
+    if (state[actor].hp <= 0) return;
     showCallout('ERUPTION!', 'super', (foe ? state.enemy.name + ' · ' : '') + hit.tiles + ' land');
     playSfx('enemyWarn');
     hit.cells.forEach((i) => tileAt(i).classList.add('is-firing'));
@@ -1619,7 +1699,7 @@
 
   /** Burn damage as a turn begins. Returns true if the duelist is tripped and loses the turn. */
   async function presentTurnStart(actor) {
-    const { burn, healed, tripped } = E.startTurn(state, actor);
+    const wasDoomed = state[actor].doom, start = E.startTurn(state, actor), { burn, healed, tripped } = start;
     if (healed) {
       const at = playerCenter();
       floatText(at.x, at.y + 18, '+' + healed, 'heal', '');
@@ -1627,8 +1707,11 @@
       playSfx('heal');
       updateHud();
     }
-    if (!burn) return tripped;
     const foe = actor === 'enemy', to = foe ? enemyCenter() : playerCenter();
+    if (wasDoomed && !state[actor].doom) await presentDoom(foe, start.doom);
+    if (start.echo) await presentAftershock(start.echo);
+    if (start.blast) await presentBackdraft(start.blast);
+    if (!burn) { updateHud(); return tripped; }
     if (foe) hitEnemy(); else hitPlayer();
     playSfx('hit');
     burstAt(to.x, to.y, COLOR_PARTICLE.fire, 14, 0.8);
@@ -1659,11 +1742,14 @@
       ooze: tiles + ' taken', ignite: n + ' runes turn to fire', drain: 'Ward and power stolen', rush: 'Two swaps this turn',
       bramble: tiles + ' locked to ' + (foe ? 'you' : 'the monster'), snap: foe ? 'You are chilled: half the time' : 'The monster is chilled',
       harden: 'Ward ' + Math.round(state[ev.actor].ward * 100) + '%', blizzard: n + ' runes turn to ice', quake: tiles + ' of land broken',
+      regrow: '+' + ev.amount + ' HP', hex: (foe ? 'Your' : 'The monster\'s') + ' next hit is halved', shackles: 'A row is locked to ' + (foe ? 'you' : 'the monster'),
+      spikes: 'Returns half of the next hit', screech: (foe ? 'Your' : 'The monster\'s') + ' charge is halved', boulder: ev.amount + ' damage, a column smashed',
+      doom: 'Strikes in two turns', veil: 'The next hit misses',
       meltdown: (foe ? 'You are' : 'The monster is') + ' burning', siphon: ev.amount + ' health drained', step: tiles + ' of land stolen'
     }[ev.id];
     showCallout(skill.name.toUpperCase() + '!', foe ? 'fire' : 'gold', who + ' · ' + text);
     pushLog(foe ? 'enemy' : 'good', who + (foe ? ' uses ' : ' use ') + skill.name + ': ' + text.toLowerCase() + '.');
-    playSfx(foe ? 'enemyWarn' : 'super');
+    playSfx(CS.SFX[ev.id] ? ev.id : foe ? 'enemyWarn' : 'super');
     shake('sm');
     burstAt(self.x, self.y, palette, 24, 1.2);
     if (foe) retrigger(dom.enemyPortrait, 'is-attacking', 500);
@@ -1675,6 +1761,23 @@
       if (foe) hitPlayer(); else hitEnemy();
       floatText(rival.x, rival.y - 22, '-' + ev.amount, 'heal', 'big');
     }
+    if (ev.id === 'regrow') {
+      popFx('sprout', self.x, self.y);
+      floatText(self.x, self.y - 14, '+' + ev.amount, 'heal', 'big');
+    }
+    if (ev.id === 'hex') popFx('hex', rival.x, rival.y);
+    if (ev.id === 'screech') [0, 90, 180].forEach((ms) => setTimeout(ringPulse, T(ms), self.x, self.y, palette[1]));
+    if (ev.id === 'doom') popFx('doom', rival.x, rival.y - 30);
+    if (ev.id === 'veil') popFx('mist', self.x, self.y);
+    if (ev.id === 'spikes') popFx('spikes', self.x, self.y);
+    if (ev.id === 'boulder') {
+      const over = tileCenter(ev.cells.length ? ev.cells[0] : 3);
+      fly(shot('boulder'), [[self.x, self.y, 0.5, 0], [over.x, over.y - 90, 1.2, 3], [rival.x, rival.y, 1.4, 7]], T(420));
+      await wait(T(400));
+      if (foe) hitPlayer(); else hitEnemy();
+      shake('lg');
+      floatText(rival.x, rival.y - 22, '-' + ev.amount, 'bronze', 'big');
+    }
     ev.cells.forEach((i) => beamFx(self, tileCenter(i), palette[0]));
     await wait(T(260));
     renderBoard();
@@ -1684,10 +1787,150 @@
     ev.cells.forEach((i) => tileAt(i).classList.remove('is-firing'));
   }
 
+  // ---------------------------------------------------------------------------
+  // Hero powers
+  // ---------------------------------------------------------------------------
+  /** One of the drawn effects in the stylesheet, centred on a point. size 1 to 3. */
+  function popFx(kind, x, y, size) {
+    const el = document.createElement('div');
+    el.className = 'pop pop--' + kind;
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.setProperty('--size', String(0.8 + 0.2 * (size || 1)));
+    dom.fxLayer.appendChild(el);
+    setTimeout(() => el.remove(), 900);
+  }
+
+  /** Damage from a power lands on the monster. */
+  function landPower(ev, tone, tag) {
+    const foe = enemyCenter();
+    hitEnemy();
+    playSfx('hit');
+    shake('lg');
+    flashScreen(COLOR_PARTICLE[tone][0]);
+    burstAt(foe.x, foe.y, COLOR_PARTICLE[tone], 24 + 12 * Math.min(3, ev.level), 1 + 0.25 * Math.min(3, ev.level));
+    floatText(foe.x, foe.y - 22, ev.missed ? 'MISS!' : '-' + ev.damage, tone, 'big');
+    if (tag) floatText(foe.x, foe.y + 26, tag, tone, 'sm');
+  }
+
+  /** The hero's power. It grows with its level, and the last choice adds a flourish of its own. */
+  async function presentPower(ev) {
+    const path = E.PATHS[ev.path], tone = path.rune, palette = COLOR_PARTICLE[tone], tier = Math.min(3, ev.level);
+    const you = playerCenter(), foe = enemyCenter(), finale = state.player.hero.picks[2];
+    const last = finale === undefined ? '' : path.forks[2][finale].name;
+    showCallout(path.power.toUpperCase() + '!', tone, last || 'Level ' + ev.level);
+    playSfx(ev.path);
+    for (let i = 0; i < tier; i++) setTimeout(ringPulse, T(i * 90), you.x, you.y, palette[i]);
+    burstAt(you.x, you.y, palette, 14 * tier, 1);
+    await wait(T(260));
+    let text = ev.damage + ' damage';
+    if (ev.path === 'flame') {
+      await wait(launchAttack('fire', you, { x: foe.x, y: foe.y + 30 }, tier));
+      updateHud();
+      shake('sm');
+      burstAt(foe.x, foe.y + 30, palette, 20 * tier, 1.2);
+      text = state.enemy.wall.damage + ' damage each time it attacks';
+      if (finale === 0) { playSfx('shelter'); popFx('dome', you.x, you.y, tier); }
+      await wait(T(360));
+    } else if (ev.path === 'frost') {
+      ev.cells.forEach((i, k) => { if (!REDUCED) fly(shot('ice'), [[you.x, you.y, 0.3, 0], [tileCenter(i).x, tileCenter(i).y, 0.9, k]], 300, k * 18); });
+      await wait(launchAttack('water', you, foe, tier));
+      renderBoard();
+      ev.cells.forEach((i) => tileAt(i).classList.add('is-freezing'));
+      landPower(ev, tone, ev.shattered ? 'SHATTERED ×3' : 'CHILLED!');
+      if (ev.shattered) { playSfx('shatter'); popFx('shards', foe.x, foe.y, tier); }
+      if (finale === 0 && ev.dazed) { playSfx('freeze'); popFx('iceblock', foe.x, foe.y, tier); }
+      updateHud();
+      await wait(T(560));
+      ev.cells.forEach((i) => tileAt(i).classList.remove('is-freezing'));
+    } else if (ev.path === 'storm') {
+      await wait(launchAttack('lightning', you, foe, tier));
+      for (const i of ev.cells) {
+        tileAt(i).classList.add('is-firing');
+        launchAttack('lightning', tileCenter(i), foe, 0);
+        hitEnemy();
+        playSfx('stun');
+        await wait(T(110));
+      }
+      landPower(ev, tone, ev.dazed ? 'STUNNED!' : ev.cells.length + (ev.cells.length === 1 ? ' JUMP' : ' JUMPS'));
+      if (finale === 0 && ev.cells.length) {
+        const button = $('.act--power', dom.pouch);
+        playSfx('conduit');
+        ev.cells.forEach((i) => { if (button) beamFx(tileCenter(i), rectCenter(button), palette[1]); });
+        await wait(T(240));
+      }
+      if (finale === 1 && state.player.echo) popFx('cloud', foe.x, foe.y - 40, tier);
+      renderBoard();
+      updateHud();
+      await wait(T(480));
+    } else {
+      popFx('slash', foe.x, foe.y, tier + (ev.doubled ? 1 : 0));
+      if (last === 'Star Blade') { playSfx('starblade'); popFx('star', foe.x, foe.y, tier); }
+      await wait(T(200));
+      landPower(ev, tone, ev.doubled ? 'DOUBLED!' : ev.dazed ? 'TRIPPED!' : '');
+      updateHud();
+      if (state.player.hero.kept) {
+        playSfx('executioner');
+        popFx('blade', you.x, you.y, tier);
+        floatText(you.x, you.y - 10, 'CHARGE KEPT', 'gold', '');
+      }
+      await wait(T(560));
+    }
+    showCallout(path.power.toUpperCase() + '!', tone, ev.missed ? 'It missed' : text);
+    pushLog('good', 'You use ' + path.power + ': ' + (ev.missed ? 'it misses' : text) + '.');
+    updateIntent();
+  }
+
+  async function presentAftershock(damage) {
+    const foe = enemyCenter();
+    playSfx('aftershock');
+    launchAttack('lightning', { x: foe.x, y: -20 }, foe, 2);
+    await wait(T(120));
+    hitEnemy();
+    shake('lg');
+    flashScreen(COLOR_PARTICLE.lightning[0]);
+    burstAt(foe.x, foe.y, COLOR_PARTICLE.lightning, 36, 1.4);
+    floatText(foe.x, foe.y - 22, 'AFTERSHOCK -' + damage, 'lightning', '');
+    pushLog('good', 'The aftershock strikes ' + state.enemy.name + ' for ' + damage + '.');
+    updateHud();
+    await wait(T(480));
+  }
+
+  async function presentBackdraft(damage) {
+    const foe = enemyCenter();
+    playSfx('backdraft');
+    popFx('blaze', foe.x, foe.y, 3);
+    await wait(T(200));
+    hitEnemy();
+    shake('lg');
+    flashScreen(COLOR_PARTICLE.fire[0]);
+    burstAt(foe.x, foe.y, COLOR_PARTICLE.fire, 56, 1.9);
+    floatText(foe.x, foe.y - 22, 'BACKDRAFT -' + damage, 'fire', '');
+    pushLog('good', 'Your Fire Wall bursts and hits ' + state.enemy.name + ' for ' + damage + '.');
+    updateHud();
+    await wait(T(520));
+  }
+
+  async function presentDoom(foe, damage) {
+    const to = foe ? enemyCenter() : playerCenter(), saved = !foe && !damage;
+    playSfx('doom');
+    popFx('doom', to.x, to.y, 3);
+    await wait(T(300));
+    if (foe) hitEnemy(); else hitPlayer();
+    if (saved) playSfx('block');
+    shake('lg');
+    burstAt(to.x, to.y, COLOR_PARTICLE.power, 44, 1.6);
+    floatText(to.x, to.y - 22, saved ? 'BLOCKED!' : 'DOOM -' + damage, 'power', 'big');
+    showCallout('DOOM!', foe ? 'gold' : 'fire', damage + ' damage');
+    pushLog(foe ? 'good' : 'enemy', 'Doom strikes ' + (foe ? state.enemy.name : 'you') + ' for ' + damage + '.');
+    updateHud();
+    await wait(T(560));
+  }
+
   async function presentItem(ev) {
     if (ev.failed) { playSfx('invalid'); showToast('No playable board is left to deal. You keep the scroll.'); return; }
     const item = E.ITEMS[ev.id], you = playerCenter(), foe = enemyCenter();
-    const text = { potion: '+' + ev.amount + ' HP', flask: ev.amount + ' damage', scroll: 'Fresh board' }[ev.id];
+    const text = { potion: '+' + ev.amount + ' HP', flask: ev.amount + ' damage', scroll: 'Fresh board', aegis: 'Nothing can hurt you for 2 turns' }[ev.id];
     showCallout(item.name.toUpperCase() + '!', ev.id === 'potion' ? 'green' : 'gold', text);
     pushLog('good', 'You use a ' + item.name + ': ' + text + '.');
     if (ev.id === 'potion') {
@@ -1702,6 +1945,11 @@
       shake('lg');
       burstAt(foe.x, foe.y, COLOR_PARTICLE.fire, 36, 1.5);
       floatText(foe.x, foe.y - 22, '-' + ev.amount, 'fire', 'big');
+    } else if (ev.id === 'aegis') {
+      playSfx('aegis');
+      popFx('dome', you.x, you.y, 3);
+      flashScreen('#ffd35a');
+      burstAt(you.x, you.y, ['#ffd35a', '#fff18a', '#ffffff'], 40, 1.4);
     } else {
       playSfx('shuffle');
       renderBoard({ drops: new Array(N).fill(ROWS) });
@@ -1720,8 +1968,10 @@
     dragState = null;
     locked = true;
     hideTileCard();
+    bagOpen = false;
     const rng = newRng();
-    if (kind === 'skill') await presentSkill(E.useSkill(state, 'player', slot, rng));
+    if (kind === 'power') await presentPower(E.usePower(state, rng));
+    else if (kind === 'skill') await presentSkill(E.useSkill(state, 'player', slot, rng));
     else await presentItem(E.useItem(state, slot, rng));
     if (await fightOver()) return;
     if (!(await dealIfStuck())) return;
@@ -1929,6 +2179,8 @@
         mark('is-firing', false);
       } else if (ev.type === 'blast') {
         await presentBlast(ev);
+      } else if (ev.type === 'scorch') {
+        await presentScorch(ev);
       } else if (ev.type === 'land') {
         await presentLand(ev);
       } else {
@@ -1952,7 +2204,29 @@
     setChain(0);
   }
 
+  /** A replay is over: back to camp or the lost fight, with half the XP for a win. */
+  async function endReplay(won, quit) {
+    locked = true;
+    stopClock();
+    clearHintTimer();
+    selected = null;
+    dragState = null;
+    const stage = state.stage, after = JSON.parse(JSON.stringify(state)), xp = E.finishReplay(after, won);
+    lsSet(SAVE_KEY, JSON.stringify(after)); // before the animation, so closing the page cannot lose the XP
+    setTurnPhase(won ? 'cleared' : 'defeat', won ? 'RIFT CLEARED' : 'RIFT LOST', 'BACK TO WHERE YOU WERE');
+    if (won) await enemyDefeatFx();
+    else if (!quit) { playSfx('defeat'); shake('lg'); }
+    if (!quit) await wait(T(620));
+    state = after;
+    document.body.classList.remove('is-enemy-turn');
+    dom.enemyPortrait.classList.remove('is-defeated', 'is-hit', 'is-attacking');
+    renderAll();
+    if (state.phase === 'training') openTrainingModal(); else openDefeatModal();
+    showToast(won ? 'Rift ' + pad(stage) + ' again · +' + xp + ' XP.' : 'Nothing lost. You are back where you were.', 2600);
+  }
+
   async function handleDefeat() {
+    if (state.replay) { await endReplay(false); return; }
     locked = true;
     state.phase = 'defeat';
     E.offerMercy(state, newRng());
@@ -1974,6 +2248,7 @@
   }
 
   async function handleVictory() {
+    if (state.replay) { await endReplay(true); return; }
     locked = true;
     state.enemy.hp = 0;
     state.phase = 'training';
@@ -2115,6 +2390,14 @@
   }
 
   function requestNewRun() {
+    if (state && state.replay && !titleMode) {
+      if (locked || state.phase !== 'idle') { playSfx('invalid'); return; }
+      openConfirm({
+        eyebrow: 'REPLAY', title: 'LEAVE THIS RIFT?', body: 'You go back to where you were. Nothing is lost, and nothing is won.',
+        okLabel: 'LEAVE', cancelLabel: 'FIGHT ON', onConfirm: function () { endReplay(false, true); }
+      });
+      return;
+    }
     openConfirm({
       title: 'START A NEW RUN?',
       body: 'This erases your current run, XP and training. Your best rift record stays safe.',
@@ -2257,11 +2540,13 @@
       '<div class="rules-notes">' +
         note('lines', 'ROW AND COLUMN BLOCKS', 'Match 4 in a line to leave a gold-edged block. A sideways swap leaves a row block, an up or down swap a column block. Match it again and it clears its whole line: every rune it clears does its own job at double strength. Only you can make one or set one off. To the monster it is a plain rune.') +
         note('bomb', 'BOMB BLOCK', 'Match 5 to leave a bomb. It clears the tiles around it.') +
-        note('skills', 'SKILLS', 'Beat a monster to win its skill. Clear runes of the skill\'s colour to fill it, then use it without losing your turn, one a turn. You carry two. Beating the same kind again makes its skill fill faster. ' + Object.values(E.SKILLS).map((k) => k.name + ' (' + E.COLOR_META[k.rune].label.toLowerCase() + '): ' + k.desc).join(' ')) +
+        note('path', 'HERO PATHS', 'Follow one of four paths: ' + Object.values(E.PATHS).map((p) => p.name + ' (' + p.power + ')').join(', ') + '. Its power gains ' + E.POWER_CHARGE + ' charge a turn and ' + E.POWER_CHARGE + ' for each rune of its colour you clear. Full, it costs no turn. Your first three bosses each open a choice, and every boss makes it stronger. Change path for free in camp. Tap your hero in a fight to see the whole path.') +
+        note('skills', 'SKILLS', 'Beat a monster to win its skill. Clear runes of the skill\'s colour to fill it, then use it without losing your turn, one a turn. You carry two. Most monsters know two skills and bring one of them. Beating one with the same skill again makes its skill fill faster. ' + Object.values(E.SKILLS).map((k) => k.name + ' (' + E.COLOR_META[k.rune].label.toLowerCase() + '): ' + k.desc).join(' ')) +
         note('skills', 'MONSTER SKILLS', 'The monster fills its skill the same way, plus ' + E.ENEMY_CHARGE + ' on each of its turns, and uses it at the start of its next turn. Every rune of that colour you clear takes one charge off it, even when it is full.') +
         note('insight', 'WEAK AND TOUGH', 'Each monster takes 50% more damage from one element and half from another. It also shows the colour it wants next: take those runes first.') +
         note('insight', 'TIME', 'You have ' + (state ? E.turnSeconds(state) : 20) + ' seconds to swap, and camp can add more. Out of time passes your turn. If you both pass in a row, each of you takes a random attack and the board is recast.') +
         note('shop', 'SHOP AND ITEMS', 'Each win pays ' + E.coinsFor({}) + ' coins, a boss double. Spend them in camp or after a loss. Your bag holds ' + E.BAG_SIZE + ', and you can use one item a turn without losing it. A retry gives back what you used.') +
+        note('lines', 'OLD RIFTS', 'In camp or after a loss you can fight a beaten rift again for half its XP. It gives nothing else, and losing there costs nothing.') +
         note('land', 'LAND', 'Tiles you match become your land, and are locked to your opponent for their next turn. Each rune matched on your own land adds ' + Math.round(E.landBonus(state ? state.player.perks.roots || 0 : 0) * 100) + '% to an attack. A match needs at least one tile outside your opponent\'s land. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them for damage.') +
         note('land', 'ERUPTION', 'With ' + (state ? E.eruptMin(state, 'player') : E.ERUPT_MIN) + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it. The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.') +
         note('perks', 'PERKS', 'Pick one of three after every win, and one after a loss, once per monster. The same perk again makes it stronger.' + (owned.length ? ' Yours: ' + owned.map(([id, rank]) => esc(E.PERKS[id].name + ' ' + rank + '. ' + E.PERKS[id].desc(rank))).join(' ') : '')) +
@@ -2278,7 +2563,7 @@
   // ---------------------------------------------------------------------------
   const blockArt = (kind) => '<span class="block-art">' + P.tile('fire') + '<i class="special special--' + kind + '"></i></span>';
   const UNLOCK_ART = {
-    lines: () => blockArt('row') + blockArt('col'), bomb: () => blockArt('bomb'), skills: () => P.enemy('slime'), shop: () => P.item('potion'),
+    lines: () => blockArt('row') + blockArt('col'), bomb: () => blockArt('bomb'), path: () => P.path('flame'), skills: () => P.enemy('slime'), shop: () => P.item('potion'),
     land: () => '<span class="land-art">' + P.tile('bronze') + '</span>', perks: () => P.tile('power'), effects: () => P.tile('water')
   };
 
@@ -2295,9 +2580,10 @@
     const card = (found, rift, art, name, text) => '<li class="find' + (found ? '' : ' is-far') + '"><span class="unlock-art" aria-hidden="true">' + (found ? art() : '?') + '</span>' +
       '<div><b>' + (found ? esc(name.toUpperCase()) : 'TO COME') + '</b><p>' + (found ? esc(text) : 'Beat rift ' + rift + '.') + '</p></div></li>';
     const looks = E.REALMS.map((realm, k) => ({ rift: (k + 1) * 3, name: k === 3 ? 'Gold Wayfarer' : 'Wayfarer ' + ['', 'II', 'III', 'IV'][k + 1], text: 'Earned by freeing ' + realm.name + '.' }));
-    const found = E.UNLOCKS.concat(looks).filter((x) => beaten >= x.rift).length;
+    const found = E.UNLOCKS.filter((u) => E.has({ beaten, legacy }, u.id)).length + looks.filter((l) => beaten >= l.rift).length;
     dom.collectionBody.innerHTML = '<p class="training-sub">Found <strong>' + found + ' of ' + (E.UNLOCKS.length + looks.length) + '</strong>.</p>' +
-      '<h3 class="camp-heading">TOOLS</h3><ul class="finds">' + E.UNLOCKS.map((u) => card(beaten >= u.rift, u.rift, UNLOCK_ART[u.id], u.name, u.text)).join('') + '</ul>' +
+      '<button type="button" class="btn btn-ghost btn-wide" data-open-path>SEE THE FOUR HERO PATHS</button>' +
+      '<h3 class="camp-heading">TOOLS</h3><ul class="finds">' + E.UNLOCKS.map((u) => card(E.has({ beaten, legacy }, u.id), u.rift, UNLOCK_ART[u.id], u.name, u.text)).join('') + '</ul>' +
       '<h3 class="camp-heading">HERO LOOKS</h3><ul class="finds">' + looks.map((l, k) => card(beaten >= l.rift, l.rift, () => P.hero(false, k + 1), l.name, l.text)).join('') + '</ul>';
     openModal('collectionModal');
   }
@@ -2306,6 +2592,107 @@
     playSfx('click');
     if (!titleMode && state && state.phase === 'training') openTrainingModal();
     else closeModal();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hero paths: one tree at a time, growing upwards
+  // ---------------------------------------------------------------------------
+  let pathShown = 'flame';
+  let pathBack = null;
+  const canSetPath = () => !!state && !titleMode && E.canChangePath(state);
+  /** A path, or a choice a boss has opened, is waiting. */
+  const pathPending = () => canSetPath() && (!E.purse(state).hero || E.forkOpen(state) >= 0);
+
+  /** back: what to do when the screen is closed. */
+  function openPath(back) {
+    pathBack = back;
+    const hero = state && E.purse(state).hero;
+    pathShown = hero ? hero.path : 'flame';
+    renderPath();
+    openModal('pathModal');
+  }
+
+  function closePath() {
+    playSfx('click');
+    pathBack();
+  }
+
+  const FORK_TAGS = { taken: 'TAKEN', passed: 'PASSED OVER', next: 'NEXT', ahead: 'STILL AHEAD' };
+
+  function renderPath() {
+    const player = state ? E.purse(state) : { hero: null, forks: 0 }, mine = player.hero && player.hero.path === pathShown;
+    const path = E.PATHS[pathShown], tree = E.pathTree(player, pathShown), open = mine && canSetPath() ? E.forkOpen(state) : -1;
+    const fork = (k) => {
+      const choosing = k === open, status = tree[k][0] === 'passed' ? 'taken' : tree[k][0];
+      return '<li class="fork is-' + (choosing ? 'open' : status) + '"><span class="fork-when">BOSS ' + (k + 1) + ' · RIFT ' + 3 * (k + 1) + (k === 2 ? ' · FINAL FORM' : '') + '<b>' + (choosing ? 'CHOOSE ONE' : FORK_TAGS[status]) + '</b></span><div class="fork-cards">' +
+        path.forks[k].map((choice, side) => {
+          const tag = choosing ? 'button type="button" data-fork="' + side + '"' : 'div';
+          return '<' + tag + ' class="fork-card is-' + (choosing ? 'open' : tree[k][side]) + '"><strong>' + esc(choice.name.toUpperCase()) + '</strong><span>' + esc(choice.desc) + '</span>' +
+            (tree[k][side] === 'taken' || tree[k][side] === 'passed' ? '<b>' + FORK_TAGS[tree[k][side]] + '</b>' : '') + '</' + (choosing ? 'button' : 'div') + '>';
+        }).join('') + '</div></li>';
+    };
+    const note = !known('path') ? 'Beat rift 3 to choose a path.' : mine ? 'This is your path. Every boss makes its power stronger.'
+      : canSetPath() ? (player.hero ? 'Changing is free. You can make the choices you have earned again.' : 'You can change your mind in camp, for free.') : 'You can change path in camp, or after a loss.';
+    dom.pathBody.className = 'tone--' + path.rune;
+    dom.pathBody.innerHTML = '<div class="path-tabs" role="group" aria-label="Paths">' + Object.entries(E.PATHS).map(([id, p]) =>
+      '<button type="button" class="path-tab tone--' + p.rune + '" data-path="' + id + '" aria-pressed="' + (id === pathShown) + '">' + P.path(id) + esc(p.name.toUpperCase()) + (player.hero && player.hero.path === id ? '<b>YOURS</b>' : '') + '</button>').join('') + '</div>' +
+      '<ol class="path-tree" aria-label="' + path.name + ' path, last choice first">' + [2, 1, 0].map(fork).join('') +
+      '<li class="path-root"><span class="unlock-art" aria-hidden="true">' + P.path(pathShown) + '</span><div><strong>' + esc(path.power.toUpperCase()) + (mine ? ' · LEVEL ' + Math.max(1, player.forks) : '') + '</strong><p>' + esc(path.desc) + ' Charges on ' +
+      E.COLOR_META[path.rune].label.toLowerCase() + ' runes.</p></div></li></ol>' +
+      '<p class="camp-note path-note">' + note + '</p>' +
+      (canSetPath() && !mine ? '<button type="button" class="btn btn-primary btn-wide" data-follow>FOLLOW ' + esc(path.name.toUpperCase()) + '</button>' : '');
+    const undecided = pathPending();
+    dom.pathCta.classList.toggle('btn-primary', !undecided);
+    dom.pathCta.classList.toggle('btn-ghost', undecided);
+    dom.pathCta.textContent = !undecided ? 'DONE' : state.phase === 'training' ? 'BACK TO CAMP' : 'DECIDE LATER';
+  }
+
+  function onPathClick(e) {
+    const tab = e.target.closest('[data-path]'), card = e.target.closest('[data-fork]');
+    if (tab) { pathShown = tab.dataset.path; playSfx('select'); }
+    else if (e.target.closest('[data-follow]') && E.choosePath(state, pathShown)) playSfx(pathShown);
+    else if (card && E.chooseFork(state, Number(card.dataset.fork))) playSfx('upgrade');
+    else return;
+    if (!tab) { saveState(); renderPouch(); }
+    renderPath();
+    (tab ? $('[data-path="' + pathShown + '"]', dom.pathBody) : $('[data-fork]', dom.pathBody) || dom.pathCta).focus({ preventScroll: !!tab });
+  }
+
+  /** The hero path in camp and after a loss: one line, and the way to the tree. */
+  function renderPathCard(box) {
+    const { hero, forks } = E.purse(state), path = hero && E.PATHS[hero.path], pending = pathPending();
+    box.innerHTML = '<h3 class="camp-heading">HERO PATH</h3><button type="button" class="upgrade-card perk-card path-link is-affordable' + (pending ? ' is-pending' : '') + (path ? ' tone--' + path.rune : '') + '" data-open-path>' +
+      '<span class="upgrade-icon" aria-hidden="true">' + P.path(hero ? hero.path : 'flame') + '</span><span class="upgrade-info"><strong>' +
+      (path ? esc(path.power.toUpperCase()) + ' · LEVEL ' + Math.max(1, forks) : 'CHOOSE YOUR PATH') + '</strong><span class="upgrade-desc">' +
+      (path ? esc(path.desc) : 'Flame, Frost, Storm or Steel. Each has a power of its own.') + '</span><span class="upgrade-rank">' +
+      (!path ? 'PICK ONE OF FOUR' : pending ? 'A BOSS FELL: CHOOSE HOW IT GROWS' : 'SEE THE WHOLE PATH') + '</span></span></button>';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Replays
+  // ---------------------------------------------------------------------------
+  function renderReplay(box) {
+    const top = E.topReplay(state);
+    box.hidden = !top;
+    if (!top) return;
+    box.innerHTML = '<h3 class="camp-heading">FIGHT AN OLD RIFT AGAIN</h3><p class="camp-note">Half its XP, and nothing else. Losing there costs nothing.</p><div class="replay-row"><select aria-label="Rift to fight again">' +
+      Array.from({ length: top }, (_, k) => top - k).map((n) => '<option value="' + n + '">RIFT ' + pad(n) + ' · ' + esc(E.nextEnemy(n, state.seed).name) + ' · +' + Math.round(E.rewardForStage(n) / 2) + ' XP</option>').join('') +
+      '</select><button type="button" class="btn btn-ghost" data-replay>FIGHT AGAIN</button></div>';
+  }
+
+  function onReplayClick(e) {
+    if (!e.target.closest('[data-replay]') || !E.startReplay(state, Number($('select', e.currentTarget).value), newRng())) return;
+    hideToast();
+    logArrival();
+    selected = null;
+    dragState = null;
+    ui.focusIndex = 0;
+    closeModal(false);
+    dom.enemyPortrait.classList.remove('is-defeated', 'is-hit', 'is-attacking');
+    renderAll();
+    showCallout('REPLAY', 'gold', 'Rift ' + pad(state.stage) + ' · half XP');
+    openTurn();
+    playSfx('clear');
   }
 
   function onGateClosed() {
@@ -2322,7 +2709,7 @@
     if (!state) return;
     const p = state.player;
     const nextStage = state.stage + 1;
-    const next = E.nextEnemy(nextStage);
+    const next = E.nextEnemy(nextStage, state.seed);
     dom.trainingEyebrow.textContent = 'RIFT ' + pad(state.stage) + ' CLEARED';
     dom.trainingSub.innerHTML = 'The rift falls silent. Your spoils: <strong>+' + Number(state.lastReward || 0) + ' XP</strong>' + (known('shop') ? ' and <strong>+' + E.coinsFor(state.enemy) + ' coins</strong>' : '') + '.';
     const freed = state.enemy.isBoss ? E.realmOf(state.stage).name : '';
@@ -2335,12 +2722,9 @@
     dom.trainingHp.textContent = String(p.maxHp);
     dom.trainingFallen.textContent = String(p.hp > 0 ? ((state.stats && state.stats.defeats) || 0) : 0);
 
-    const atkCost = E.upgradeCost(p.atkRank);
-    const hpCost = E.upgradeCost(p.hpRank);
-    setupUpgradeCard(dom.upgradeAtk, 'atk', p.atkRank, atkCost, dom.upgradeAtkDesc, dom.upgradeAtkRank, dom.upgradeAtkCost);
-    setupUpgradeCard(dom.upgradeHp, 'hp', p.hpRank, hpCost, dom.upgradeHpDesc, dom.upgradeHpRank, dom.upgradeHpCost);
-
-    setupUpgradeCard(dom.upgradeTime, 'time', p.timeRank, E.upgradeCost(p.timeRank), dom.upgradeTimeDesc, dom.upgradeTimeRank, dom.upgradeTimeCost);
+    renderTrain(dom.trainingTrain);
+    renderPathCard(dom.trainingPath);
+    renderReplay(dom.trainingReplay);
 
     dom.nextEnemyName.textContent = next.name.toUpperCase();
     dom.nextEnemyHp.textContent = String(next.maxHp);
@@ -2361,7 +2745,7 @@
     renderPerkChoice(dom.trainingPerks, 'PICK A PERK · FREE', dom.nextRiftBtn);
     renderSkills();
     renderShop(dom.trainingShop);
-    dom.nextRiftBtn.innerHTML = state.perkOffer ? 'PICK A PERK FIRST' : 'FACE RIFT ' + pad(nextStage) + ' <span aria-hidden="true">▶</span>';
+    dom.nextRiftBtn.innerHTML = state.perkOffer ? 'PICK A PERK FIRST' : pathPending() ? 'CHOOSE YOUR PATH <span aria-hidden="true">▶</span>' : 'FACE RIFT ' + pad(nextStage) + ' <span aria-hidden="true">▶</span>';
   }
 
   const REALM_COLORS = { gloom: '#5fc46b', frost: '#8fe3ff', ember: '#ff8a3d', void: '#e05fd0' };
@@ -2455,8 +2839,18 @@
     showToast(perk.name + ' · ' + perk.desc(state.player.perks[card.dataset.perk]));
   }
 
+  /** The training cards, shared by camp and the loss screen. */
+  function renderTrain(box) {
+    const p = E.purse(state);
+    box.append(dom.trainBlock);
+    dom.trainHeading.textContent = 'TRAIN WITH XP' + (state.phase === 'defeat' ? ' · YOU HAVE ' + p.xp : '');
+    setupUpgradeCard(dom.upgradeAtk, 'atk', p.atkRank, E.upgradeCost(p.atkRank), dom.upgradeAtkDesc, dom.upgradeAtkRank, dom.upgradeAtkCost);
+    setupUpgradeCard(dom.upgradeHp, 'hp', p.hpRank, E.upgradeCost(p.hpRank), dom.upgradeHpDesc, dom.upgradeHpRank, dom.upgradeHpCost);
+    setupUpgradeCard(dom.upgradeTime, 'time', p.timeRank, E.upgradeCost(p.timeRank), dom.upgradeTimeDesc, dom.upgradeTimeRank, dom.upgradeTimeCost);
+  }
+
   function setupUpgradeCard(button, type, rank, cost, descEl, rankEl, costEl) {
-    const p = state.player;
+    const p = E.purse(state);
     const can = p.xp >= cost;
     const nextAtk = E.attackForRank(p.atkRank + (type === 'atk' ? 1 : 0));
     const nextHp = E.maxHpForRank(p.hpRank + (type === 'hp' ? 1 : 0));
@@ -2469,7 +2863,7 @@
       descEl.textContent = 'Base attack: ' + E.attackForRank(p.atkRank) + ' → ' + nextAtk;
       button.setAttribute('aria-label', 'Train attack for ' + cost + ' XP. Base attack ' + E.attackForRank(p.atkRank) + ' to ' + nextAtk + '. ' + (can ? 'Available.' : 'Not enough XP.'));
     } else if (type === 'time') {
-      const seconds = E.turnSeconds(state);
+      const seconds = E.turnSeconds({ player: p });
       descEl.textContent = 'Turn time: ' + seconds + 's → ' + (seconds + E.SECONDS_STEP) + 's';
       button.setAttribute('aria-label', 'Train focus for ' + cost + ' XP. Turn time ' + seconds + ' to ' + (seconds + E.SECONDS_STEP) + ' seconds. ' + (can ? 'Available.' : 'Not enough XP.'));
     } else {
@@ -2488,7 +2882,8 @@
   function onUpgradeClick(e) {
     const button = e.currentTarget;
     const type = button.getAttribute('data-upgrade');
-    if (!state || state.phase !== 'training') return;
+    if (!state || (state.phase !== 'training' && state.phase !== 'defeat')) return;
+    const lost = state.phase === 'defeat', p = E.purse(state);
     const res = E.buyUpgrade(state, type);
     if (!res.ok) {
       playSfx('invalid');
@@ -2498,16 +2893,16 @@
     renderPlayer();
     renderCodex();
     updateHeader();
-    renderTraining();
+    if (lost) renderDefeat(); else renderTraining();
     retrigger(button, 'is-bought', 420);
     saveState();
     showToast(type === 'atk'
-      ? 'Attack forged · base ATK is now ' + E.attackForRank(state.player.atkRank) + '.'
-      : type === 'time' ? 'Focus deepened · you now have ' + E.turnSeconds(state) + ' seconds a turn.'
-      : 'Vitality raised · max HP is now ' + state.player.maxHp + '.');
+      ? 'Attack forged · base ATK is now ' + E.attackForRank(p.atkRank) + '.'
+      : type === 'time' ? 'Focus deepened · you now have ' + E.turnSeconds({ player: p }) + ' seconds a turn.'
+      : 'Vitality raised · max HP is now ' + p.maxHp + '.');
     if (document.activeElement === button && button.disabled) {
       const next = [dom.upgradeAtk, dom.upgradeHp, dom.upgradeTime].find((el) => !el.disabled && el.offsetParent) ||
-        (state.perkOffer ? dom.trainingPerks.querySelector('[data-perk]') : dom.nextRiftBtn);
+        (state.perkOffer ? (lost ? dom.defeatPerks : dom.trainingPerks).querySelector('[data-perk]') : lost ? dom.retryBtn : dom.nextRiftBtn);
       next.focus({ preventScroll: true });
     }
   }
@@ -2545,6 +2940,7 @@
 
   function onNextRift() {
     if (!state || state.phase !== 'training' || state.perkOffer) return;
+    if (pathPending()) { playSfx('click'); openPath(openTrainingModal); return; }
     closeModal(false);
     advanceStage();
     try { const first = tileAt(ui.focusIndex); if (first) first.focus({ preventScroll: true }); } catch (err) { /* ignored */ }
@@ -2562,6 +2958,11 @@
     dom.defeatTipText.textContent = tips[(state.stage + state.turn) % tips.length][1];
     renderPerkChoice(dom.defeatPerks, 'TAKE A PERK FOR THE REMATCH', dom.retryBtn);
     renderShop(dom.defeatShop);
+    if (known('path')) renderPathCard(dom.defeatPath);
+    renderTrain(dom.defeatTrain);
+    const p = E.purse(state);
+    dom.defeatTrain.hidden = !E.topReplay(state) && p.xp < E.upgradeCost(Math.min(p.atkRank, p.hpRank));
+    renderReplay(dom.defeatReplay);
     dom.retryBtn.textContent = state.perkOffer ? 'PICK A PERK FIRST' : 'RETRY RIFT ' + pad(state.stage);
   }
 
@@ -2644,6 +3045,7 @@
       if (activeModal === 'rulesModal' && !rulesOnboarding) { onRulesClose(); }
       else if (activeModal === 'confirmModal') { cancelConfirm(); }
       else if (activeModal === 'collectionModal') { closeCollection(); }
+      else if (activeModal === 'pathModal') { closePath(); }
       return;
     }
     if (e.key !== 'Tab') return;
@@ -2665,6 +3067,7 @@
     if (activeModal === 'rulesModal' && !rulesOnboarding) onRulesClose();
     else if (activeModal === 'confirmModal') cancelConfirm();
     else if (activeModal === 'collectionModal') closeCollection();
+    else if (activeModal === 'pathModal') closePath();
   }
 
   function bindEvents() {
@@ -2717,12 +3120,27 @@
     dom.defeatShop.addEventListener('click', onShopClick);
     dom.pouch.addEventListener('click', onPouchClick);
     dom.pouch.addEventListener('pointerover', onPouchHover);
-    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.act')) hideTileCard(); });
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.act')) return;
+      hideTileCard();
+      if (bagOpen) { bagOpen = false; if (state) renderPouch(); }
+    });
     // A lifted finger also leaves the button, and must not undo its first tap.
     dom.pouch.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideTileCard(); });
     dom.nextRiftBtn.addEventListener('click', onNextRift);
     [dom.titleCollection, dom.collectionBtn].forEach((el) => el.addEventListener('click', function () { playSfx('click'); openCollection(); }));
     [dom.collectionClose, dom.collectionCta].forEach((el) => el.addEventListener('click', closeCollection));
+    [dom.pathClose, dom.pathCta].forEach((el) => el.addEventListener('click', closePath));
+    dom.pathBody.addEventListener('click', onPathClick);
+    [[dom.trainingPath, openTrainingModal], [dom.defeatPath, openDefeatModal], [dom.collectionBody, openCollection]].forEach(([box, back]) => box.addEventListener('click', function (e) {
+      if (e.target.closest('[data-open-path]')) { playSfx('click'); openPath(back); }
+    }));
+    dom.playerSprite.addEventListener('click', function () {
+      if (!state || state.phase !== 'idle' || locked || tutorial) return;
+      playSfx('click');
+      openPath(closeModal);
+    });
+    [dom.trainingReplay, dom.defeatReplay].forEach((box) => box.addEventListener('click', onReplayClick));
     dom.gateBtn.addEventListener('click', onGateClosed);
     dom.retryBtn.addEventListener('click', retryStage);
     dom.defeatNewBtn.addEventListener('click', onDefeatNewRun);
@@ -2766,13 +3184,16 @@
     updateSoundLabels();
     timerOn = lsGet(TIMER_KEY) !== '0';
     bestStage = loadBest();
-    const saved = loadSavedState();
+    const saved = loadSavedState(), before = parseInt(lsGet(LEGACY_KEY), 10);
     if (saved) {
       state = saved;
       // Earlier versions stored the rift being fought. What was ever beaten stays unlocked.
       bestStage = Math.max(bestStage, state.stage, state.beaten + 1);
       state.beaten = everBeaten();
     }
+    legacy = before >= 0 ? before : everBeaten();
+    lsSet(LEGACY_KEY, legacy);
+    if (state) state.legacy = legacy;
     fx = new FxSystem(dom.fxCanvas, dom.starCanvas);
     bindEvents();
     showTitle();
