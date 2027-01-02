@@ -1344,6 +1344,7 @@
   }
 
   function setTurnPhase(phase, title, sub) {
+    dom.turnBar.classList.remove('is-explaining');
     dom.turnBar.dataset.phase = phase;
     dom.turnTitle.textContent = title;
     dom.turnSub.textContent = sub;
@@ -2513,8 +2514,15 @@
     openTrainingModal();
   }
 
+  let refusalTimer = 0;
+  function clearRefusal() {
+    clearTimeout(refusalTimer);
+    $$('.tile.is-blocked', dom.board).forEach((el) => el.classList.remove('is-blocked'));
+  }
+
   async function attemptSwap(a, b) {
     if (locked || !state || state.phase !== 'idle') return;
+    clearRefusal();
     clearHintTimer();
     dragState = null;
     selected = null;
@@ -2533,14 +2541,19 @@
       [a, b].forEach((i) => tileAt(i).classList.add('is-invalid'));
       if (offScript) setTurnPhase('idle', 'PRACTICE', 'TRY THE GLOWING RUNES');
       const title = !matches ? 'YOUR TURN' : stunned ? 'STUNNED' : guarded.length ? 'LAND LOCKED' : 'ENEMY LAND';
-      if (!offScript) setTurnPhase('idle', title, !matches ? 'NO MATCH · TRY AGAIN' : stunned ? 'NO ATTACK RUNES THIS TURN' : guarded.length ? 'FREE AGAIN NEXT TURN' : 'MATCH ONE TILE OUTSIDE IT');
+      // The whole match is on the monster's land: mark those tiles and leave time to read why.
+      const blocked = title === 'ENEMY LAND' && !offScript ? [...new Set(move.clusters.flatMap((c) => c.cells))] : [];
+      if (!offScript) setTurnPhase('idle', title, !matches ? 'NO MATCH · TRY AGAIN' : stunned ? 'NO ATTACK RUNES THIS TURN' : guarded.length ? 'FREE AGAIN NEXT TURN' : 'ALL ' + blocked.length + ' ARE ON PINK. ADD 1 OUTSIDE IT.');
+      dom.turnBar.classList.toggle('is-explaining', blocked.length > 0);
+      blocked.forEach((i) => tileAt(i).classList.add('is-blocked'));
       await wait(T(440));
       [a, b].forEach((i) => tileAt(i).classList.remove('is-invalid'));
       if (tutorial && tutorial.quit) { leaveTutorial(); return; }
       locked = false;
-      setTimeout(() => {
+      refusalTimer = setTimeout(() => {
+        clearRefusal();
         if (state && state.phase === 'idle' && !locked) showYourTurn();
-      }, T(1400));
+      }, blocked.length ? 4500 : T(1400));
       scheduleHint();
       return;
     }
