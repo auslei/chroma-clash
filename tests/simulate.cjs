@@ -1,5 +1,7 @@
 /* Headless runs, used to check balance. Try: node tests/simulate.cjs */
 'use strict';
+const { Worker, isMainThread, workerData } = require('node:worker_threads');
+const os = require('node:os');
 const E = require('../js/engine.js');
 
 const REMATCHES = 10;
@@ -123,9 +125,24 @@ function simulateRun(seed, style, log, options) {
   return won / REMATCHES;
 }
 
-module.exports = { simulateRun };
+/** simulateRun for every seed from `from` to `to`, shared over several threads. Results come in seed order, the same as one by one. */
+function simulateSeeds(from, to, style, options) {
+  const count = to - from + 1, threads = Math.min(count, Number(process.env.SIM_THREADS) || Math.max(1, Math.min(8, os.cpus().length - 1)));
+  const results = new Float64Array(new SharedArrayBuffer(8 * count)).fill(NaN);
+  const shared = new Int32Array(new SharedArrayBuffer(8)); // the next seed to take, and the threads that are done
+  for (let i = 0; i < threads; i++) new Worker(__filename, { workerData: { from, count, style, options, results, shared } }).unref();
+  for (let done; (done = Atomics.load(shared, 1)) < threads;) Atomics.wait(shared, 1, done);
+  if (results.some(Number.isNaN)) throw new Error('a simulated run failed: try it alone with simulateRun');
+  return Array.from(results);
+}
 
-if (require.main === module) {
+module.exports = { simulateRun, simulateSeeds };
+
+if (!isMainThread && workerData && workerData.shared) {
+  const { from, count, style, options, results, shared } = workerData;
+  try { for (let i; (i = Atomics.add(shared, 0, 1)) < count;) results[i] = simulateRun(from + i, style, null, options); }
+  finally { Atomics.add(shared, 1, 1); Atomics.notify(shared, 1); }
+} else if (require.main === module) {
   const RUNS = 60;
   for (const style of process.argv[2] ? [process.argv[2]] : ['careful', 'casual', 'random']) {
     const cleared = [], lengths = {}, seen = { wave: 0, capture: 0, pass: 0, erupt: 0, skip: 0 };

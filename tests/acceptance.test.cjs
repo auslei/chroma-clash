@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const E = require('../js/engine.js');
-const { simulateRun } = require('./simulate.cjs');
+const { simulateRun, simulateSeeds } = require('./simulate.cjs');
 const Tutorial = require('../js/tutorial.js');
 
 // Simulated fights take a while. `node tests/acceptance.test.cjs 2/4` runs the second of four parts.
@@ -733,11 +733,7 @@ test('older saves get a bag and the skills of the monsters already beaten; bad s
 });
 
 test('a player who saves up and erupts clears more rifts than one who never does', () => {
-  const total = (options) => {
-    let sum = 0;
-    for (let seed = 1; seed <= 120; seed++) sum += simulateRun(seed, 'casual', null, Object.assign({ rifts: 15 }, options));
-    return sum;
-  };
+  const total = (options) => simulateSeeds(1, 120, 'casual', Object.assign({ rifts: 15 }, options)).reduce((a, b) => a + b, 0);
   const erupts = total({ eruptAt: 15 }), never = total({ eruptAt: 99 });
   console.log('    erupting ' + (erupts / 120).toFixed(1) + ' rifts, never ' + (never / 120).toFixed(1));
   assert.ok(erupts > never);

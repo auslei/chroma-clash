@@ -58,11 +58,12 @@ Rift 1 is just the board and two health bars. Until something is unlocked it is 
 | --- | --- |
 | 1 | Row and column blocks |
 | 2 | Bomb block |
-| 3 | Skills, for you and the monsters. The turn timer, the monster's plan and its weak spots also start |
-| 4 | The shop |
-| 5 | Land and eruptions |
-| 6 | Perks |
-| 7 | Attack effects: burn, chill, stun and trip |
+| 3 | Hero paths. The turn timer, the monster's plan and its weak spots also start |
+| 4 | Skills, for you and the monsters |
+| 5 | The shop |
+| 6 | Land and eruptions |
+| 7 | Perks |
+| 8 | Attack effects: burn, chill, stun and trip |
 
 Unlocks are yours for good, in every later run. The `COLLECTION` page shows what you have found and what is to come.
 
@@ -80,7 +81,7 @@ Unlocks are yours for good, in every later run. The `COLLECTION` page shows what
 
 Matches of 6 and 7 are stronger still. Only the strongest ward and power are kept.
 
-Burn, frost, chill, stun and trip start once rift 7 is beaten. Their chance grows with the match: 15% for 3, 35% for 4, certain for 5 or more. Trip has half those odds. Chains never cause effects, and nobody is stunned or tripped two turns in a row.
+Burn, frost, chill, stun and trip start once rift 8 is beaten. Their chance grows with the match: 15% for 3, 35% for 4, certain for 5 or more. Trip has half those odds. Chains never cause effects, and nobody is stunned or tripped two turns in a row.
 
 ### What makes it tactical
 
@@ -95,26 +96,45 @@ Burn, frost, chill, stun and trip start once rift 7 is beaten. Their chance grow
 - **Skills.** Beat a monster to win its skill. Clear runes of its colour to fill it, then use it without losing your turn. The monster fills its own in plain sight: every rune of that colour you clear takes one charge off it, even when it is full.
 - **Chains** work at half strength and never spend your power. So luck matters less than planning.
 
+## Hero paths
+
+![The Flame path, with one choice taken and the next one open](assets/screenshots/path.png)
+
+Once rift 3 is beaten, follow one of four paths. Each has a power with its own button. Using it does not cost your turn.
+
+| Path | Power | Choice 1 (rift 3) | Choice 2 (rift 6) | Final form (rift 9) |
+| --- | --- | --- | --- | --- |
+| Flame | **Fire Wall**: for 3 turns the monster burns each time it attacks | Lasts 5 turns, or burns hotter | Burns away wards, or heals you with each burn | Halves the monster's hits, or ends in a big blast |
+| Frost | **Cone of Cold**: hits, chills, and turns a cone of runes to ice | Wider cone, or harder hit | Drains skill charge, or raises a ward | Freezes the monster for a turn, or triple damage to a frosted target |
+| Storm | **Chain Lightning**: hits once, then again for each lightning rune on the board, up to 5 | Up to 8 jumps, or a stronger first hit | One more swap, or a stun | Jumps clear their runes, or it strikes again next turn |
+| Steel | **Deadly Strike**: one huge hit, doubled on a monster below 30% health | Doubles below 45%, or harder hit | Ignores wards, or trips | A kill keeps the charge, or triple damage when powered up |
+
+A power needs 8 charge: 1 comes each turn, and 1 for each rune of its colour you clear. Your first three bosses each open a choice, and every boss makes the power stronger. Changing path in camp or after a loss is free, and you make the choices you have earned again. A path lasts for one run.
+
+Tap your hero during a fight to see the whole path. All four are also in the `COLLECTION`.
+
 ## Realms and monsters
 
 A run passes through four realms. Each has its own scenery, music, two monsters and a boss. Beat a realm's boss and your hero earns a new look.
 
 | Rift | Realm | Monster | Weak to | Tough against | Skill | Filled by |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Gloomwood | Gloom Slime | Fire | Bronze | **Ooze**: claims 6 random tiles as land | Heal |
-| 2 | Gloomwood | Hexcap | Bronze | Ice | **Drain**: steals the other side's ward and power | Power |
+| 1 | Gloomwood | Gloom Slime | Fire | Bronze | **Ooze**: claims 6 random tiles as land<br>**Regrow**: heals 12% of max health | Heal |
+| 2 | Gloomwood | Hexcap | Bronze | Ice | **Drain**: steals the other side's ward and power<br>**Hex**: the other side's next attack is halved | Power |
 | 3 | Gloomwood | Thornlord (**boss**) | Fire | Lightning | **Bramble**: locks 6 random tiles to the other side for a turn | Bronze |
-| 4 | Frostdeep | Frost Wisp | Bronze | Ice | **Cold Snap**: chills the other side for a turn | Ice |
-| 5 | Frostdeep | Crystal Crab | Lightning | Bronze | **Harden**: raises a 40% ward | Ward |
+| 4 | Frostdeep | Frost Wisp | Bronze | Ice | **Cold Snap**: chills the other side for a turn<br>**Ice Shackles**: locks a whole row to the other side for a turn | Ice |
+| 5 | Frostdeep | Crystal Crab | Lightning | Bronze | **Harden**: raises a 40% ward<br>**Spikes**: returns half of the next hit | Ward |
 | 6 | Frostdeep | Rime Wyrm (**boss**) | Fire | Ice | **Blizzard**: turns 6 random runes into ice and frosts the other side | Ice |
-| 7 | Emberforge | Cinder Bat | Ice | Fire | **Ignite**: turns 4 random runes into fire | Fire |
-| 8 | Emberforge | Slag Golem | Ice | Lightning | **Quake**: breaks up to 6 tiles of the other side's land | Bronze |
+| 7 | Emberforge | Cinder Bat | Ice | Fire | **Ignite**: turns 4 random runes into fire<br>**Screech**: halves the other side's skill charge | Fire |
+| 8 | Emberforge | Slag Golem | Ice | Lightning | **Quake**: breaks up to 6 tiles of the other side's land<br>**Boulder**: hits, and clears a random column | Bronze |
 | 9 | Emberforge | Forge Titan (**boss**) | Lightning | Fire | **Meltdown**: sets the other side burning for 3 turns | Fire |
-| 10 | Void Gate | Void Eye | Bronze | Lightning | **Siphon**: hits for 1.5 times attack, through a ward, and heals as much | Heal |
-| 11 | Void Gate | Echo Shade | Fire | Bronze | **Shadowstep**: takes up to 4 tiles of the other side's land | Lightning |
+| 10 | Void Gate | Void Eye | Bronze | Lightning | **Siphon**: hits for 1.5 times attack, through a ward, and heals as much<br>**Doom**: a heavy hit that lands two turns later | Heal<br>Power |
+| 11 | Void Gate | Echo Shade | Fire | Bronze | **Shadowstep**: takes up to 4 tiles of the other side's land<br>**Veil**: the next hit on it misses | Lightning |
 | 12 | Void Gate | Rift Knight (**boss**) | Lightning | Fire | **Knight's Charge**: a second swap this turn | Ward |
 
-A skill takes 6 runes to fill and starts empty every fight. A monster's also gains 2 on each of its turns, and it uses a full skill at the start of its next turn. Clear runes of that colour to take charge off it. You carry two skills and can trade one for a newly won one in camp. Beating the same kind again makes its skill fill one rune faster, down to 3.
+The eight ordinary monsters know two skills each and bring one of them to a fight.
+
+A skill takes 6 runes to fill and starts empty every fight. A monster's also gains 2 on each of its turns, and it uses a full skill at the start of its next turn. Clear runes of that colour to take charge off it. You carry two skills and can trade one for a newly won one in camp. Beating a monster that brings the same skill again makes it fill one rune faster, down to 3.
 
 After rift 12 you have closed the Void Gate, and your hero wears gold. Then the realms repeat, tougher, for as long as you can go. Monsters grow a little less, as a percentage, each rift. A boss adds 15% health and 10% attack for that fight only, and opens with a 30% ward and +50% power. When it first drops to half health it turns: its skill fills at once.
 
@@ -124,7 +144,9 @@ Their play sharpens too. **Scout** (Rift 1) only looks at damage and healing. **
 
 Clearing a rift awards 100 XP, rising 40% per rift. Spend it on **+10 attack**, **+70 max HP** or **+3 seconds** of turn time. Each starts at 45 XP and rises 30% per rank. You start every rift at full health.
 
-Once rift 6 is beaten, every win also offers three **perks**; pick one for free. Taking the same perk again makes it stronger. A loss offers a perk too, once per monster, and the rematch keeps it.
+**Fight an old rift again.** In camp or after a loss, take on any rift you have beaten in this run for half its XP. It pays nothing else, and losing costs nothing. Afterwards you are back where you were.
+
+Once rift 7 is beaten, every win also offers three **perks**; pick one for free. Taking the same perk again makes it stronger. A loss offers a perk too, once per monster, and the rematch keeps it.
 
 | Perk | Each rank |
 | --- | --- |
@@ -136,15 +158,16 @@ Once rift 6 is beaten, every win also offers three **perks**; pick one for free.
 | Wellspring | Heal 3% of max HP each turn (5 ranks) |
 | First Guard | Start fights with a ward: 30%, 50%, 70% |
 
-Wins also pay **coins**: 30, or 60 from a boss. Once rift 4 is beaten you can spend them in camp or after a loss. The bag holds 3 items, and later runs start with one potion.
+Wins also pay **coins**: 30, or 60 from a boss. Once rift 5 is beaten you can spend them in camp or after a loss. The bag holds 3 items, and later runs start with one potion.
 
 | Item | Cost | Effect |
 | --- | --- | --- |
 | Healing Potion | 25 | Restores 40% of max HP |
 | Fire Flask | 30 | Hits for 4 times your attack, straight through a ward |
 | Shuffle Scroll | 15 | Deals a fresh board; land stays |
+| Aegis Charm | 80 | Nothing can hurt you for 2 monster turns. Once a fight |
 
-Skills and items sit beside the `ERUPT` button. The first tap says what one does, the second uses it. You can use one skill and one item a turn. A retry gives back the items used in the lost fight.
+Your power, skills and items sit beside the `ERUPT` button. On a phone the items share one bag button. The first tap says what one does, the second uses it. You can use your power, one skill and one item a turn. A retry gives back the items used in the lost fight.
 
 The run saves after every round. **Retry Rift** restarts a lost fight with your training intact. Runs saved on the earlier 9 × 9 board carry on with everything but the land, on a fresh 7 × 7 board.
 
@@ -184,7 +207,7 @@ node tests/simpler.test.cjs 1/4   # one of four parts, to run them side by side
 node tests/simulate.cjs   # balance: careful, casual and random play
 ```
 
-In simulation without retries and with everything unlocked, careful play clears about 17 rifts per run, a casual player about 11 and random play about 8. A casual player wins at least 80% of the fights they reach up to rift 11. A typical win takes 6 turns.
+In simulation without retries and with everything unlocked, careful play clears about 19 rifts per run, a casual player about 12 and random play about 8. A casual player on any path wins at least 80% of the fights they reach up to rift 11. A typical win takes 6 turns.
 
 ## Credits & licenses
 

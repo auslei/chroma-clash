@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const E = require('../js/engine.js');
-const { simulateRun } = require('./simulate.cjs');
+const { simulateRun, simulateSeeds } = require('./simulate.cjs');
 
 const [part, parts] = (process.argv[2] || '1/1').split('/').map(Number);
 let passed = 0, index = 0;
@@ -216,9 +216,7 @@ test('a run saved on the 9 by 9 board keeps its progress and gets a fresh board'
 
 /** How often a casual player wins each rift they reach. */
 function winRates(from, to, options) {
-  const wins = [];
-  for (let seed = from; seed <= to; seed++) wins.push(simulateRun(seed, 'casual', null, options));
-  return wins;
+  return simulateSeeds(from, to, 'casual', options);
 }
 const share = (wins, n) => wins.filter((w) => w >= n).length / Math.max(1, wins.filter((w) => w >= n - 1).length);
 
@@ -265,7 +263,7 @@ test('fresh runes keep the land and the special blocks, and only come when there
   assert.equal(E.freshRunes(s, rng), false); assert.equal(s.board.join(), shut);
 });
 test('careful play clears at least twice as many rifts as random play', () => {
-  const total = (style) => { let sum = 0; for (let seed = 1; seed <= 16; seed++) sum += simulateRun(seed, style, null, { rifts: 40 }); return sum; };
+  const total = (style) => simulateSeeds(1, 16, style, { rifts: 40 }).reduce((a, b) => a + b, 0);
   const careful = total('careful'), random = total('random');
   console.log('    careful ' + (careful / 16).toFixed(1) + ' rifts, random ' + (random / 16).toFixed(1));
   assert.ok(careful >= 2 * random);

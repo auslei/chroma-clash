@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const E = require('../js/engine.js');
-const { simulateRun } = require('./simulate.cjs');
+const { simulateRun, simulateSeeds } = require('./simulate.cjs');
 
 const [part, parts] = (process.argv[2] || '1/1').split('/').map(Number);
 let passed = 0, index = 0;
@@ -293,7 +293,7 @@ test('nobody loses an unlock to the new order', () => {
 /** How far runs on each path get. */
 for (const path of ['flame', 'frost', 'storm', 'steel']) {
   test('a casual player on the ' + path + ' path keeps the gentle climb', () => {
-    const wins = []; for (let seed = 1; seed <= 60; seed++) wins.push(simulateRun(seed, 'casual', null, { rifts: 12, path }));
+    const wins = simulateSeeds(1, 60, 'casual', { rifts: 12, path });
     const rates = Array.from({ length: 12 }, (_, i) => wins.filter((w) => w > i).length / Math.max(1, wins.filter((w) => w >= i).length));
     const beat = wins.filter((w) => w >= 12).length / 60;
     console.log('    ' + path + ' ' + rates.map((r, i) => i + 1 + ':' + Math.round(r * 100)).join(' ') + ', beat rift 12: ' + Math.round(beat * 100) + '%');
@@ -304,13 +304,13 @@ for (const path of ['flame', 'frost', 'storm', 'steel']) {
 
 test('no path clears more than 20% more rifts than another', () => {
   const mean = {};
-  for (const path of Object.keys(E.PATHS)) { let sum = 0; for (let seed = 1; seed <= 60; seed++) sum += simulateRun(seed, 'casual', null, { rifts: 20, path }); mean[path] = sum / 60; }
+  for (const path of Object.keys(E.PATHS)) mean[path] = simulateSeeds(1, 60, 'casual', { rifts: 20, path }).reduce((a, b) => a + b, 0) / 60;
   console.log('    mean rifts ' + JSON.stringify(mean));
   assert.ok(Math.max(...Object.values(mean)) <= 1.2 * Math.min(...Object.values(mean)));
 });
 
 test('three replays before a rematch help', () => {
-  const won = (replays) => { let n = 0; for (let seed = 1; seed <= 60; seed++) n += simulateRun(seed, 'casual', null, { rifts: 14, replays }); return n; };
+  const won = (replays) => simulateSeeds(1, 60, 'casual', { rifts: 14, replays }).reduce((a, b) => a + b, 0);
   const none = won(0), three = won(3);
   console.log('    rematches won per loss-prone run: ' + (none / 60).toFixed(2) + ' without, ' + (three / 60).toFixed(2) + ' with');
   assert.ok(three > none);
