@@ -204,8 +204,8 @@
   /** What a run has earned outlives it. Another tab may have stored more since this one opened. */
   function keepRewards() {
     const stored = loadRewards();
-    rewards = Object.keys(E.PATHS).filter((id) => stored.includes(id) || rewards.includes(id) || state.rewards.includes(id));
-    for (const run of [state, state.replay && state.replay.back]) if (run) run.rewards = rewards.slice();
+    rewards = Object.keys(E.PATHS).filter((id) => stored.includes(id) || rewards.includes(id) || (state && state.rewards.includes(id)));
+    for (const run of [state, state && state.replay && state.replay.back]) if (run) run.rewards = rewards.slice();
     lsSet(REWARDS_KEY, JSON.stringify(rewards));
   }
 
@@ -3412,6 +3412,9 @@
     dom.modalLayer.addEventListener('click', onModalLayerClick);
     document.addEventListener('keydown', onGlobalKeyDown);
     dom.toast.addEventListener('click', function () { dom.toast.hidden = true; });
+    window.addEventListener('storage', function (e) {
+      if (e.key === REWARDS_KEY && e.newValue) { keepRewards(); if (titleMode) renderJourney(dom.titleJourney); }
+    });
     window.addEventListener('resize', function () {
       clearTimeout(fitTimer);
       fitTimer = setTimeout(fitMobileBoard, 60);
