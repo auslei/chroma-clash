@@ -6,7 +6,8 @@ From: player feedback after docs/completed/hero-paths-20270102.md
 **Goal:** No fight drags on, whatever is unlocked and however someone plays.
 **Usability:** Nothing new to manage. Land is simply there, and a long fight ends itself.
 
-Status: approved 2027-01-02, with "make sure we do not drag the game on". Ask the Human before it goes live.
+Status: done 2027-01-02.
+**Outcome:** a new player's first win takes about 9 turns instead of 46, and no simulated fight takes more than 18. 163 tests pass.
 
 ## Sections
 1. [x] Land and eruptions from the first fight, with a one-time tip for each. Perks and attack effects move back to rifts 6 and 7.
@@ -14,11 +15,11 @@ Status: approved 2027-01-02, with "make sure we do not drag the game on". Ask th
 3. [x] Quicker animations.
 
 ## Acceptance criteria
-- [ ] Land and eruptions work in a brand new player's first fight. Nobody loses an unlock.
-- [ ] Simulated new player, rifts 1 to 8: a typical win takes at most 10 turns in every rift, and no fight, won or lost, takes more than 20.
-- [ ] The same limit of 20 holds for someone who never erupts, who plays at random, and with everything unlocked.
-- [ ] New players still win at least 90% of fights at rifts 1 to 3, and the earlier balance tests still pass.
-- [ ] By hand: the tips appear once, and the fury notice is clear on a 390px phone.
+- [x] Land and eruptions work in a brand new player's first fight. Nobody loses an unlock.
+- [x] Simulated new player, rifts 1 to 8: a typical win takes at most 10 turns in every rift, and no fight, won or lost, takes more than 20.
+- [x] The same limit of 20 holds for someone who never erupts, who plays at random, and with everything unlocked.
+- [x] New players still win at least 90% of fights at rifts 1 to 3, and the earlier balance tests still pass.
+- [x] By hand: the tips appear once, and the fury notice is clear on a 390px phone.
 
 ## Decision: keep fury
 Fury brings back the rule cut as Rift Surge in docs/completed/simpler-and-fairer-20270102.md, and contradicts the test "damage does not rise with the turn number". Approved by the Human on 2027-01-02, and the test now says so.

@@ -308,6 +308,7 @@ test('a save from before fury resumes calmly, and a camp says what the new order
   assert.equal(s.newUnlock, 'perks'); assert.equal(s.perkOffer.length, 3);
   const offer = ['vent', 'blast', 'roots'];
   s = old(7, 7, 0, 'training', { newUnlock: 'perks', perkOffer: offer }); assert.equal(s.newUnlock, 'effects'); assert.deepEqual(s.perkOffer, offer);
+  s = old(7, 7, 0, 'training', { newUnlock: 'perks', perkOffer: null }); assert.equal(s.newUnlock, 'effects'); assert.equal(s.perkOffer, null, 'this camp gave its perk already');
   s = old(6, 6, 6, 'training', { newUnlock: null, perkOffer: null }); assert.equal(s.newUnlock, null); assert.equal(s.perkOffer, null, 'they had perks already, and have picked');
   s = old(6, 12, 0, 'training', { newUnlock: null, perkOffer: null }); assert.equal(s.newUnlock, null, 'not news in a later run');
 });

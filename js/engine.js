@@ -1813,7 +1813,7 @@
       const now = UNLOCKS.find((u) => u.rift === s.stage && ['perks', 'effects'].includes(u.id));
       if (now && s.phase === 'training' && s.beaten === s.stage && s.legacy < s.stage) {
         s.newUnlock = now.id;
-        if (!s.perkOffer && arePerks(s.player.perks)) offerPerks(s, makeRng(s.seed));
+        if (now.id === 'perks' && !s.perkOffer && arePerks(s.player.perks)) offerPerks(s, makeRng(s.seed));
       }
     }
     return s;
