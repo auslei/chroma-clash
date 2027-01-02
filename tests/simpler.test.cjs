@@ -65,10 +65,10 @@ test('squares, diagonals and mixed squares never match', () => {
   assert.equal(legal(s, 'player', at(4, 2), at(5, 2)), true);
 });
 
-test('damage does not rise with the turn number', () => {
-  const s = E.createRunState(2), then = [E.attackOf(s, 'player'), E.attackOf(s, 'enemy')];
-  s.turn = 30;
-  assert.deepEqual([E.attackOf(s, 'player'), E.attackOf(s, 'enemy')], then);
+test('damage does not rise with the turn number before fury, and then rises the same for both sides', () => {
+  const s = E.createRunState(2), at = (turn) => { s.turn = turn; return [E.attackOf(s, 'player'), E.attackOf(s, 'enemy')]; }, start = at(1);
+  for (let turn = 2; turn <= E.FURY_AFTER; turn++) assert.deepEqual(at(turn), start);
+  assert.deepEqual(at(E.FURY_AFTER + 1), start.map((v) => v * 1.25)); assert.deepEqual(at(E.FURY_AFTER + 4), start.map((v) => v * 2));
 });
 
 test('4 in a line leaves a row or column block by swap direction, 5 a bomb, and only for the player', () => {
@@ -295,6 +295,21 @@ test('fury: both sides hit harder each turn after the seventh', () => {
   for (const side of ['player', 'enemy']) {
     assert.equal(hit(7, side), hit(1, side)); assert.ok(hit(8, side) > hit(7, side)); assert.ok(hit(15, side) >= 2.9 * hit(7, side));
   }
+});
+
+test('a save from before fury resumes calmly, and a camp says what the new order unlocked there', () => {
+  const old = (stage, beaten, legacy, phase, extra) => {
+    const s = E.createRunState(4, beaten, legacy); s.stage = stage; s.phase = phase; Object.assign(s, extra); delete s.fury;
+    return E.upgradeSave(JSON.parse(JSON.stringify(s)));
+  };
+  let s = old(1, 0, 0, 'idle', { turn: 30 }); assert.ok(E.isValidState(s)); assert.equal(E.fury(s), 1);
+  s.turn = 12; assert.equal(E.upgradeSave(JSON.parse(JSON.stringify(s))).turn, 12, 'only once: reloading does not calm a fight');
+  s = old(6, 6, 0, 'training', { newUnlock: 'land', perkOffer: null }); assert.ok(E.isValidState(s));
+  assert.equal(s.newUnlock, 'perks'); assert.equal(s.perkOffer.length, 3);
+  const offer = ['vent', 'blast', 'roots'];
+  s = old(7, 7, 0, 'training', { newUnlock: 'perks', perkOffer: offer }); assert.equal(s.newUnlock, 'effects'); assert.deepEqual(s.perkOffer, offer);
+  s = old(6, 6, 6, 'training', { newUnlock: null, perkOffer: null }); assert.equal(s.newUnlock, null); assert.equal(s.perkOffer, null, 'they had perks already, and have picked');
+  s = old(6, 12, 0, 'training', { newUnlock: null, perkOffer: null }); assert.equal(s.newUnlock, null, 'not news in a later run');
 });
 
 // Whatever is unlocked and however someone plays, a fight must not drag on.

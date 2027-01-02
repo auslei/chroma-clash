@@ -794,7 +794,7 @@
     const danger = low && state.phase !== 'training' && !titleMode;
     document.body.classList.toggle('is-danger', danger);
     if (sound && !titleMode) sound.setScene(E.realmOf(state.stage).id + (state.enemy.isBoss ? '-boss' : ''), danger, document.body.classList.contains('is-roused') && state.enemy.hp > 0);
-    dom.statAttack.textContent = String(Math.round(E.attackOf(state, 'player')));
+    dom.statAttack.textContent = String(E.attackForRank(state.player.atkRank));
     dom.statXp.textContent = String(p.xp);
     dom.statAttack.classList.toggle('is-long', dom.statAttack.textContent.length > 5);
     dom.statXp.classList.toggle('is-long', dom.statXp.textContent.length > 5);
@@ -1038,7 +1038,8 @@
     updatePlayerHud();
   }
 
-  const myAttack = () => (state ? E.attackOf(state, 'player') : E.attackForRank(0));
+  /** Fury counts only while a fight is on. */
+  const myAttack = () => (!state ? E.attackForRank(0) : ['training', 'defeat'].includes(state.phase) ? E.attackForRank(state.player.atkRank) : E.attackOf(state, 'player'));
 
   /** What a match of this size does, for the codex and the field guide. */
   function effectValue(color, n) {
@@ -2072,7 +2073,14 @@
     if (await fightOver()) return;
     state.turn += 1;
     E.planIntent(state);
+    const furious = state.turn === E.FURY_AFTER + 1;
+    if (furious) {
+      playSfx('enemyWarn');
+      showCallout('FURY!', 'super', 'Both sides hit harder every turn');
+      pushLog('system', 'Fury! Both sides hit harder every turn from now on.');
+    }
     if (tripped) {
+      if (furious) await wait(T(900));
       state.phase = 'resolving';
       updateIntent();
       await presentTrip('player');
@@ -2089,11 +2097,6 @@
     updateIntent();
     syncTiles();
     renderCodex();
-    if (state.turn === E.FURY_AFTER + 1) {
-      playSfx('enemyWarn');
-      showCallout('FURY!', 'super', 'Both sides hit harder every turn');
-      pushLog('system', 'Fury! Both sides hit harder every turn from now on.');
-    }
     teach();
     openTurn();
   }

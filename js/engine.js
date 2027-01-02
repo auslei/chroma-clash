@@ -1602,6 +1602,7 @@
       legacy,
       replay: null,
       newUnlock: null,
+      fury: true,
       gateSeen: false,
       player: { hp: BASE_HP, maxHp: BASE_HP, atkRank: 0, hpRank: 0, timeRank: 0, xp: 0, perks: {}, skills: [], items: [], coins: 0, hero: null, forks: 0 },
       perkOffer: null,
@@ -1767,7 +1768,6 @@
     if (s.seed === undefined) s.seed = 1;
     if (s.replay === undefined) s.replay = null;
     if (s.replay) upgradeSave(s.replay.back);
-    // Land used to be an unlock. A camp that was announcing it has nothing to announce.
     if (s.newUnlock === undefined || s.newUnlock === 'land') s.newUnlock = null;
     if (s.gateSeen === undefined) s.gateSeen = false;
     if (s.guard === undefined) s.guard = { by: 'player', cells: [] };
@@ -1805,6 +1805,17 @@
       if (d) for (const [k, v] of Object.entries(freshConditions())) if (d[k] === undefined) d[k] = v;
     }
     if (Array.isArray(s.board) && s.board.length === 81) moveToSmallBoard(s);
+    if (s.fury === undefined) {
+      // From before fury: a long fight gets the same warning as a new one.
+      s.fury = true;
+      s.turn = Math.min(s.turn, FURY_AFTER);
+      // Perks and attack effects came a rift later then. A camp they now belong to says so.
+      const now = UNLOCKS.find((u) => u.rift === s.stage && ['perks', 'effects'].includes(u.id));
+      if (now && s.phase === 'training' && s.beaten === s.stage && s.legacy < s.stage) {
+        s.newUnlock = now.id;
+        if (!s.perkOffer && arePerks(s.player.perks)) offerPerks(s, makeRng(s.seed));
+      }
+    }
     return s;
   }
 

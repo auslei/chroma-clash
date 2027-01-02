@@ -10,7 +10,7 @@ Status: approved 2027-01-02, with "make sure we do not drag the game on". Ask th
 
 ## Sections
 1. [x] Land and eruptions from the first fight, with a one-time tip for each. Perks and attack effects move back to rifts 6 and 7.
-2. [ ] Fury (open question, see below): after turn 7, both sides hit harder every turn. The turn bar says so.
+2. [x] Fury: after turn 7, both sides hit harder every turn. The turn bar says so.
 3. [x] Quicker animations.
 
 ## Acceptance criteria
@@ -20,8 +20,8 @@ Status: approved 2027-01-02, with "make sure we do not drag the game on". Ask th
 - [ ] New players still win at least 90% of fights at rifts 1 to 3, and the earlier balance tests still pass.
 - [ ] By hand: the tips appear once, and the fury notice is clear on a 390px phone.
 
-## Open question
-Fury brings back the rule cut as Rift Surge in docs/completed/simpler-and-fairer-20270102.md, and contradicts the test "damage does not rise with the turn number". The Human decides.
+## Decision: keep fury
+Fury brings back the rule cut as Rift Surge in docs/completed/simpler-and-fairer-20270102.md, and contradicts the test "damage does not rise with the turn number". Approved by the Human on 2027-01-02, and the test now says so.
 
 | Longest simulated fight, 60 runs, turns | Without fury | With fury |
 |---|---|---|
