@@ -4,7 +4,7 @@
 
 **Play online:** <https://auslei.github.io/chroma-clash/>
 
-You and the monster take turns on **one shared 7 × 7 rune board**. Line up three to attack, heal or defend. Each new rift you beat unlocks one more tool, and there is no last rift.
+You and the monster take turns on **one shared 7 × 7 rune board**. Line up three to attack, heal or defend, and every touching rune of that colour joins in. Each new rift you beat unlocks one more tool, and there is no last rift.
 
 ![Chroma Clash title screen](assets/screenshots/title.png)
 
@@ -44,7 +44,7 @@ A first visit offers a three-step practice fight. Play it again any time with `T
 
 ![A duel in Frostdeep, with land, locks and the monster's plan](assets/screenshots/gameplay.png)
 
-1. **Your turn.** Swap two neighbouring runes to line up three or more of a colour, across or down. Falling runes can set off chains.
+1. **Your turn.** Swap two neighbouring runes to line up three or more of a colour, across or down. Every rune of that colour touching the line, side by side, is cleared too and counts towards the size of the match. Falling runes can set off chains.
 2. **The monster's turn.** It swaps on the same board with the same rules.
 3. Drop it to 0 HP to clear the rift.
 
@@ -72,10 +72,10 @@ The **journey map** on the title, camp and loss screens shows how far you are, w
 
 | Rune | Effect | Match of 3 / 4 / 5 |
 | --- | --- | --- |
-| Fire | Attack. May **burn**: 40% of the hit at the start of each of the target's next three turns | 90% / 135% / 198% of attack |
-| Ice | Attack. Frosts the target. May **chill**: half the time for you, missed moves for the monster | 80% / 120% / 176% |
-| Lightning | Attack. **Double damage** to a frosted target. May **stun**: no attack runes next turn | 100% / 150% / 220% |
-| Bronze | Attack. Destroys a ward and ignores it. May **trip**: the target loses its next turn | 125% / 188% / 275% |
+| Fire | Attack. May **burn**: 40% of the hit at the start of each of the target's next three turns | 125% / 188% / 275% of attack |
+| Ice | Attack. Frosts the target. May **chill**: half the time for you, missed moves for the monster | 110% / 165% / 242% |
+| Lightning | Attack. **Double damage** to a frosted target. May **stun**: no attack runes next turn | 135% / 203% / 297% |
+| Bronze | Attack. Destroys a ward and ignores it. May **trip**: the target loses its next turn | 170% / 255% / 374% |
 | Ward | Blocks part of the next attack | 40% / 60% / 80% |
 | Power | Boosts your next attack | +75% / +125% / +200% |
 | Heal | Restores part of your max HP | 15% / 23% / 33% |
@@ -86,9 +86,9 @@ Burn, frost, chill, stun and trip start once rift 7 is beaten. Their chance grow
 
 ### What makes it tactical
 
-- **Special blocks.** Match 4 in a line to leave a gold-edged block: a sideways swap leaves a row block, an up or down swap a column block. Match 5 for a bomb. Match the block again to clear its row, its column or the tiles around it: every rune it clears does its own job at double strength (half of that in a chain). Locked land is spared. Only you can make one or set one off; to the monster it is a plain rune.
+- **Special blocks.** Match 4 in a line to leave a gold-edged block: a sideways swap leaves a row block, an up or down swap a column block. Match 5 in a line, an L or a T for a bomb. Runes that only touch the line do not count towards a block. In your own swap a block **matches with any colour** and adds its own as a match of 3: a heal block and two fires make a fire attack that also heals you. It then clears its row, its column or the tiles around it: every rune it clears does its own job at double strength (half of that in a chain). Locked land is spared. Only you can make one or set one off; to the monster it is a plain rune.
 - **Land.** Runes you match turn their tiles into your land. Each rune matched on your own land adds 15% to an attack.
-- **Eruption.** With 8 or more land, spend your turn to blow it all up. It starts at 700% of attack and grows with every tile up to 20. You keep the land you took on your last turn. Wards block it. Monsters can erupt from rift 4, when you can see their plan.
+- **Eruption.** With 8 or more land, spend your turn to blow it all up. It starts at 350% of attack and grows by 90% with every tile, up to 1430% at 20. So an early blast is small, and saving up pays. You keep the land you took on your last turn. Wards block it. Monsters can erupt from rift 4, when you can see their plan.
 - **Fury.** From turn 8 both sides hit 25% harder, and 25% more each turn after that, so no fight drags on.
 - **Locked land.** Tiles you take in a turn, chains included, are locked to your opponent for their next turn: no moving or matching runes there, whatever their colour. Locked runes sit out of a match; the free ones still count. Use it to deny what they need.
 - **Foothold.** A match needs at least one tile outside your opponent's land. Chains are exempt.
@@ -222,7 +222,7 @@ node tests/simpler.test.cjs 1/4   # one of four parts, to run them side by side
 node tests/simulate.cjs   # balance: careful, casual and random play
 ```
 
-In simulation without retries and with everything unlocked, careful play clears about 19 rifts per run, a casual player about 12 and random play about 8. A casual player on any path wins at least 80% of the fights they reach up to rift 11. A typical win takes 6 turns with everything unlocked and at most 10 for a new player, and no fight took more than 20.
+In simulation without retries and with everything unlocked, careful play clears about 18 rifts per run, a casual player about 14 and random play about 10. A casual player on any path wins at least 80% of the fights they reach up to rift 11. A typical win takes 5 turns with everything unlocked and at most 10 for a new player, and no fight took more than 20.
 
 ## Credits & licenses
 

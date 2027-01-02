@@ -249,6 +249,7 @@ test('no win takes more than 20 turns, and under 1% of turns have no legal swap'
 test('fresh runes keep the land and the special blocks, and only come when there is no swap', () => {
   const s = fight([]), rng = E.makeRng(3);
   s.land[3] = 1; s.specials[10] = 'bomb';
+  s.guard = { by: 'enemy', cells: [10] }; // out of reach, or it would match with any colour
   assert.equal(E.legalMoves(s, 'player').length, 0);
   assert.equal(E.freshRunes(s, rng), true);
   assert.ok(E.legalMoves(s, 'player').length); assert.equal(E.findClusters(s.board).length, 0);
@@ -259,20 +260,21 @@ test('fresh runes keep the land and the special blocks, and only come when there
   const shut = s.board.join();
   assert.equal(E.freshRunes(s, rng), false); assert.equal(s.board.join(), shut);
 });
-test('careful play clears at least twice as many rifts as random play', () => {
+// It was twice as many before a match took every touching rune: lucky groups now help random play a little.
+test('careful play clears at least 1.75 times as many rifts as random play', () => {
   const total = (style) => simulateSeeds(1, 16, style, { rifts: 40 }).reduce((a, b) => a + b, 0);
   const careful = total('careful'), random = total('random');
   console.log('    careful ' + (careful / 16).toFixed(1) + ' rifts, random ' + (random / 16).toFixed(1));
-  assert.ok(careful >= 2 * random);
+  assert.ok(careful >= 1.75 * random);
 });
 
 test('skills about land work as soon as skills do, and no skill does before that', () => {
   const s = fight([[4, 0, 'heal'], [4, 1, 'heal'], [4, 2, 'fire'], [5, 2, 'heal']], 4);
   s.player.skills = [{ id: 'ooze', level: 1, energy: 0 }];
-  play(s, 'player', at(4, 2), at(5, 2)); assert.equal(s.player.skills[0].energy, 3);
+  play(s, 'player', at(4, 2), at(5, 2)); assert.equal(s.player.skills[0].energy, 5, 'the two heals touching the line count too');
   const foes = fight([[4, 0, 'heal'], [4, 1, 'heal'], [4, 2, 'fire'], [5, 2, 'heal']], 4);
   foes.enemy.skill = 'ooze';
-  play(foes, 'enemy', at(4, 2), at(5, 2)); assert.equal(foes.enemy.energy, 3);
+  play(foes, 'enemy', at(4, 2), at(5, 2)); assert.equal(foes.enemy.energy, 5);
   s.enemy.skill = 'ooze'; s.phase = 'training'; s.player.skills = [];
   E.collectLoot(s); assert.equal(s.player.skills[0].id, 'ooze');
   const early = fight([], 1); early.player.skills = [{ id: 'ignite', level: 1, energy: 6 }];

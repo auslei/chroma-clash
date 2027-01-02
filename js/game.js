@@ -45,13 +45,13 @@
   const MODAL_KEYS = ['trainingModal', 'defeatModal', 'rulesModal', 'confirmModal', 'collectionModal', 'gateModal', 'pathModal'];
   /** Each tip waits for the thing it is about to be unlocked. */
   const DEFEAT_TIPS = [
-    ['', 'Look for a match of 4. It hits half again as hard as a match of 3.'],
+    ['', 'Look for runes of the same colour touching your line. They go too, and make the hit stronger.'],
     ['', 'Save a power boost for a big match. It is spent on your very next attack.'],
     ['', 'A ward blocks part of the next hit. Raise one before the monster strikes.'],
     ['', 'Train attack first if fights drag on, and vitality if you fall too soon.'],
     ['', 'Bronze destroys a ward and ignores it. Keep one ready for shielded monsters.'],
-    ['lines', 'Match 4 to leave a row or column block. Only you can set it off.'],
-    ['bomb', 'Match 5 to leave a bomb, then match it next to a lot of attack runes.'],
+    ['lines', 'Match 4 in a line to leave a block. It matches with any colour and adds its own: a heal block makes two fires heal you.'],
+    ['bomb', 'Match 5 in a line, an L or a T to leave a bomb, then match it next to a lot of attack runes.'],
     ['insight', 'The monster shows the colour it wants next. Take those runes first and its plan falls apart.'],
     ['insight', 'Before a big hit, check what the monster is weak to.'],
     ['path', 'Your hero power costs no turn. Clear runes of its colour to have it ready sooner.'],
@@ -1419,10 +1419,10 @@
       if (ev.returned) notes.push('spikes return ' + ev.returned);
       if (ev.smashed) notes.push('ward smashed');
       if (ev.blocked > 0) notes.push(ev.blocked + ' blocked');
-      pushLog(ev.color, who + ' hit' + s + ' ' + target + ' with ' + E.COLOR_META[ev.color].label + ' ×' + ev.n +
+      pushLog(ev.color, who + ' hit' + s + ' ' + target + ' with ' + E.COLOR_META[ev.color].label + (ev.added ? ' from a block' : ' ×' + ev.n) +
         ' for ' + ev.damage + (notes.length ? ' (' + notes.join(', ') + ')' : '') + '.');
     } else if (ev.color === 'heal') {
-      pushLog('heal', who + ' heal' + s + ' ' + ev.amount + ' HP.');
+      pushLog('heal', who + ' heal' + s + ' ' + ev.amount + ' HP' + (ev.added ? ' from a block' : '') + '.');
     } else {
       pushLog(ev.color, who + (ev.improved ? ' raise' : ' keep') + s + ' ' + (ev.color === 'ward' ? 'a ' + Math.round(ev.value * 100) + '% ward.' : '+' + Math.round(ev.value * 100) + '% power.'));
     }
@@ -1489,7 +1489,7 @@
     const kind = state.specials[i], owner = state.land[i];
     const notes = [];
     if (kind) {
-      notes.push(['gold', BLOCKS[kind].name, 'Match it to clear ' + BLOCKS[kind].clears + '. Every rune cleared works at double strength. The monster cannot set it off.']);
+      notes.push(['gold', BLOCKS[kind].name, 'Swap it into a match of any colour. It adds ' + meta.label.toLowerCase() + ' as a match of 3 and clears ' + BLOCKS[kind].clears + ', each rune at double strength. The monster cannot set it off.']);
     }
     if (E.lockedFor(state, 'player').includes(i)) notes.push(['foe', 'LOCKED', 'Free again next turn.']);
     else if (owner === 2) notes.push(['foe', 'ENEMY LAND', 'Your match needs one tile outside it.']);
@@ -1747,6 +1747,8 @@
   // ---------------------------------------------------------------------------
   // Animations for individual effects
   // ---------------------------------------------------------------------------
+  const matchName = (ev) => (ev.added ? 'ADDS ' + E.COLOR_META[ev.color].label.toUpperCase() : E.COLOR_META[ev.color].name + ' ×' + ev.n);
+
   async function presentAttack(cells, ev) {
     const foe = ev.actor === 'enemy';
     const from = clusterCenter(cells), to = foe ? playerCenter() : enemyCenter();
@@ -1772,7 +1774,7 @@
     }
     const tag = ev.missed ? 'MISSED' : ev.effect ? EFFECT_TEXT[ev.effect].label : ev.smashed ? 'WARD SMASHED' : ev.shocked ? 'FROSTED: DOUBLE DAMAGE' : ev.affinity === 'weak' ? 'WEAK SPOT' :
       ev.affinity === 'resist' ? 'RESISTED' : ev.power > 0 ? 'POWERED UP' : ev.landTiles ? 'HOME GROUND' : '';
-    showCallout(E.COLOR_META[ev.color].name + ' ×' + ev.n, ev.color,
+    showCallout(matchName(ev), ev.color,
       (foe ? state.enemy.name + ' · ' : '') + ev.damage + ' damage' + (tag ? ' · ' + tag : ''));
     await wait(T(380));
   }
@@ -1790,7 +1792,7 @@
     landFx(ev.color, to, Math.min(3, ev.n - 3));
     if (ev.color === 'ward') { if (foe) enemyWardFlash(); else wardFlash(); }
     floatText(to.x, to.y - 8, text, ev.color, ev.color === 'heal' ? '' : 'sm');
-    showCallout(E.COLOR_META[ev.color].name + ' ×' + ev.n, ev.color, (foe ? state.enemy.name + ' · ' : '') + text);
+    showCallout(matchName(ev), ev.color, (foe ? state.enemy.name + ' · ' : '') + text);
     updateHud();
     await wait(T(340));
   }
@@ -2309,8 +2311,8 @@
     const seen = lsGet(TIPS_KEY) || '', tip = E.canErupt(state, 'player') ? 'erupt' : E.landCount(state, 'player') ? 'land' : '';
     if (!tip || seen.includes(tip)) return;
     lsSet(TIPS_KEY, seen + tip + ' ');
-    showToast(tip === 'land' ? 'The tiles you match become your land. Hold ' + E.eruptMin(state, 'player') + ' and you can erupt for a huge hit.'
-      : 'You have enough land. Press ERUPT to blow it up: it is your biggest hit.', 5000, true);
+    showToast(tip === 'land' ? 'The tiles you match become your land. Hold ' + E.eruptMin(state, 'player') + ' and you can erupt. The more you hold, the harder it hits.'
+      : 'You have enough land to ERUPT. It is a small blast now, and a huge one if you save up more land.', 5000, true);
   }
 
   /** After the player's swap or eruption: the fight ends, Knight's Charge gives one more, or the monster goes. */
@@ -2426,7 +2428,7 @@
         renderBoard({ drops: ev.drops });
         ev.made.forEach((kind) => {
           const name = BLOCKS[kind].name;
-          showCallout(name + '!', 'gold', 'Match it to clear ' + BLOCKS[kind].clears);
+          showCallout(name + '!', 'gold', 'Match it with any colour');
           pushLog('good', 'You leave a ' + name.toLowerCase() + ' on the board. Only you can set it off.');
         });
         playSfx('fall');
@@ -2766,14 +2768,14 @@
     const step = (n, title, text) => '<div class="rule-step"><span>0' + n + '</span><h3>' + title + '</h3><p>' + text + '</p></div>';
     const next = E.UNLOCKS.find((u) => !known(u.id));
     return '<div class="rules-steps">' +
-        step(1, 'SWAP', 'Swap two neighbouring runes to line up three or more of a colour, across or down. A swap that does nothing is free.') +
+        step(1, 'SWAP', 'Swap two neighbouring runes to line up three or more of a colour, across or down. Every rune of that colour touching the line goes too, and makes it stronger. A swap that does nothing is free.') +
         step(2, 'FIGHT', 'Red, blue, yellow and bronze attack. Purple powers up your next attack, silver blocks, green heals.') +
         step(3, 'WIN', 'You and the monster take turns on the same board. Bring its health to zero first.') +
       '</div>' +
       '<div class="rules-effect" aria-label="Rune effects by match length">' + effects + '</div>' +
       '<div class="rules-notes">' +
-        note('lines', 'ROW AND COLUMN BLOCKS', 'Match 4 in a line to leave a gold-edged block. A sideways swap leaves a row block, an up or down swap a column block. Match it again and it clears its whole line: every rune it clears does its own job at double strength. Only you can make one or set one off. To the monster it is a plain rune.') +
-        note('bomb', 'BOMB BLOCK', 'Match 5 to leave a bomb. It clears the tiles around it.') +
+        note('lines', 'ROW AND COLUMN BLOCKS', 'Match 4 in a line to leave a gold-edged block. A sideways swap leaves a row block, an up or down swap a column block. Then swap it into a line with any colour: a heal block and two fires make a fire attack that also heals. What it adds counts as a match of 3. It also clears its whole line, and every rune it clears does its own job at double strength. Only you can make one or set one off. To the monster it is a plain rune.') +
+        note('bomb', 'BOMB BLOCK', 'Match 5 in a line, an L or a T to leave a bomb. It matches with any colour too, and clears the tiles around it.') +
         note('path', 'HERO PATHS', 'Follow one of four paths: ' + Object.values(E.PATHS).map((p) => p.name + ' (' + p.power + ')').join(', ') + '. Its power gains ' + E.POWER_CHARGE + ' charge a turn and ' + E.POWER_CHARGE + ' for each rune of its colour you clear. Full, it costs no turn. Your first three bosses each open a choice, and every boss makes it stronger. Change path for free in camp. Tap your hero in a fight to see the whole path.') +
         note('skills', 'SKILLS', 'Beat a monster to win its skill. Clear runes of the skill\'s colour to fill it, then use it without losing your turn, one a turn. You carry two. Most monsters know two skills and bring one of them. Beating one with the same skill again makes its skill fill faster. ' + Object.values(E.SKILLS).map((k) => k.name + ' (' + E.COLOR_META[k.rune].label.toLowerCase() + '): ' + k.desc).join(' ')) +
         note('skills', 'MONSTER SKILLS', 'The monster fills its skill the same way, plus ' + E.ENEMY_CHARGE + ' on each of its turns, and uses it at the start of its next turn. Every rune of that colour you clear takes one charge off it, even when it is full.') +
@@ -2782,7 +2784,7 @@
         note('shop', 'SHOP AND ITEMS', 'Each win pays ' + E.coinsFor({}) + ' coins, a boss double. Spend them in camp or after a loss. Your bag holds ' + E.BAG_SIZE + ', and you can use one item a turn without losing it. A retry gives back what you used.') +
         note('lines', 'OLD RIFTS', 'In camp or after a loss you can fight a beaten rift again for half its XP. It gives nothing else, and losing there costs nothing.') +
         note('', 'LAND', 'Tiles you match become your land, and are locked to your opponent for their next turn. Each rune matched on your own land adds ' + Math.round(E.landBonus(state ? state.player.perks.roots || 0 : 0) * 100) + '% to an attack. A match needs at least one tile outside your opponent\'s land. Fully enclose up to ' + (state && state.player.perks.border ? E.WIDE_CAPTURE : E.CAPTURE_LIMIT) + ' tiles (the board edge counts as a wall) to capture them for damage.') +
-        note('', 'ERUPTION', 'With ' + (state ? E.eruptMin(state, 'player') : E.ERUPT_MIN) + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it.' + (known('insight') ? ' The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.' : '')) +
+        note('', 'ERUPTION', 'With ' + (state ? E.eruptMin(state, 'player') : E.ERUPT_MIN) + ' or more land you can spend your turn to blow it all up. At first it is a small blast. Every tile more makes it stronger, up to ' + E.ERUPT_FULL + '. You keep the land you took on your last turn. Wards block it.' + (known('insight') ? ' The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.' : '')) +
         note('', 'FURY', 'From turn ' + (E.FURY_AFTER + 1) + ' both sides hit harder, and harder again every turn, so no fight goes on forever.') +
         note('perks', 'PERKS', 'Pick one of three after every win, and one after a loss, once per monster. The same perk again makes it stronger.' + (owned.length ? ' Yours: ' + owned.map(([id, rank]) => esc(E.PERKS[id].name + ' ' + rank + '. ' + E.PERKS[id].desc(rank))).join(' ') : '')) +
         note('effects', 'ATTACK EFFECTS', 'Fire can burn for 3 turns. Ice can chill: half the time for you, missed moves for the monster. Lightning can stun: no attack runes next turn. Bronze can trip: the next turn is lost. The odds are 15% for a match of 3, 35% for 4 and certain for 5, and half that for a trip. Nobody is stunned or tripped two turns in a row.') +
