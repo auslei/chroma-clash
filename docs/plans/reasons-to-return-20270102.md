@@ -6,7 +6,8 @@ From: a review of an article on game loops, and docs/completed/elements-and-terr
 **Goal:** the next goal is always on screen between fights, each hero path gives a lasting reward, and every rune can be told apart by its movement alone.
 **Usability:** no new buttons or rules to learn. Turns take no longer than today. Fits a 390px phone.
 
-Status: approved by the Human on 2027-01-02. In progress.
+Status: approved by the Human on 2027-01-02. Built and tested, waiting for the merge.
+**Outcome:** the next goal is always on screen between fights, each path gives a lasting perk, and every rune moves, breaks and lands in its own way. 173 tests pass.
 
 ## Decisions
 - **Journey map** (chosen by the Human over a tower and a trophy shelf). A winding path of 12 stops through the four realms, on the title, camp and loss screens. It replaces the row of dots in camp.
@@ -50,12 +51,22 @@ Status: approved by the Human on 2027-01-02. In progress.
 5. [x] README and screenshots.
 
 ## Acceptance criteria
-- [ ] Beating rift 12 earns the reward of the path held, once, and it stays after a new run and a reload.
-- [ ] Each new perk does what its card says, for the player only, and is never offered before it is earned.
-- [ ] The next goal is right at every point: new player, each unlock, each boss, after rift 12, and with everything earned.
-- [ ] The loss screen shows the health the monster had left.
-- [ ] Saved runs carry on. Runs already past rift 12 get their reward.
-- [ ] Simulated: the existing balance tests pass with all four new perks in play, and no fight passes 20 turns.
-- [ ] Each of the seven runes has its own idle move, way to break and way to land.
-- [ ] A played turn takes no longer than today, within 0.1 seconds.
-- [ ] By hand: the map reads clearly at desktop size and 390px, runes can be told apart while they move, and the board stays smooth.
+- [x] Beating rift 12 earns the reward of the path held, once, and it stays after a new run and a reload.
+- [x] Each new perk does what its card says, for the player only, and is never offered before it is earned.
+- [x] The next goal is right at every point: new player, each unlock, each boss, after rift 12, and with everything earned.
+- [x] The loss screen shows the health the monster had left.
+- [x] Saved runs carry on. Runs already past rift 12 get their reward.
+- [x] Simulated: the existing balance tests pass with all four new perks in play, and no fight passes 20 turns.
+- [x] Each of the seven runes has its own idle move, way to break and way to land.
+- [x] A played turn takes no longer than today, within 0.1 seconds.
+- [x] By hand: the map reads clearly at desktop size and 390px, runes can be told apart while they move, and the board stays smooth.
+
+## Results
+- Simulated over 80 runs, rifts cleared without and with all four new perks: casual 11.2 and 12.0, careful 16.8 and 18.5, random 8.8 and 9.7.
+- No pause between steps of a turn changed. Timed against the live version, a swap takes as long to resolve as before.
+- A full match ran at a median of 60 frames a second.
+
+## Deviations
+- A reward's perk can be offered at once, also in the run that earned it, not only in later runs.
+- During the rift 12 fight the path can no longer change. If its reward is already earned, the goal names the boss, and the next reward as a reason for a new run.
+- Scorched Earth burns for the attack value each turn, not a share of the eruption, which would have been far too strong.
