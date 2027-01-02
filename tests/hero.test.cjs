@@ -290,6 +290,61 @@ test('nobody loses an unlock to the new order', () => {
   }
 });
 
+test('locks set between two swaps hold the other side, whether the second swap is played or time runs out', () => {
+  for (const second of [(s) => { s.board = lineUp('water'); s.land.fill(0); play(s, 'player'); E.endSwap(s, 'player'); }, (s) => E.passTurn(s, 'player')]) {
+    const s = hero('storm', [0, 0], lineUp('fire')); cast(s);
+    s.board = lineUp('fire'); play(s, 'player'); assert.equal(E.endSwap(s, 'player'), true);
+    const row = use(s, 'shackles', 'player').cells; second(s);
+    assert.ok(row.every((i) => E.lockedFor(s, 'enemy').includes(i))); assert.deepEqual(s.pending, []);
+  }
+});
+
+test('the monster and the hints plan with a kept unlock too', () => {
+  const s = fight(lineUp('fire')); s.beaten = 5; s.legacy = 0; const without = E.evaluateMove(s, E.legalMoves(s, 'player')[0], 'player').score;
+  s.legacy = 5; assert.ok(E.has(s, 'land'));
+  assert.notEqual(E.evaluateMove(s, E.legalMoves(s, 'player')[0], 'player').score, without);
+});
+
+test('raising a new Fire Wall sets off the Backdraft of the old one', () => {
+  const s = hero('flame', [0, 0, 1]); cast(s); const blast = s.enemy.wall.blast;
+  s.player.hero.energy = E.POWER_COST; s.player.used.power = false;
+  let ev; assert.equal(lost(s, 'enemy', () => { ev = cast(s); }), blast); assert.equal(ev.blast, blast); assert.ok(s.enemy.wall);
+});
+
+test('Quicken is not wasted on a turn that already has a second swap', () => {
+  for (const encore of [1, 2]) {
+    const s = hero('storm', [0, 0]); s.player.encore = encore;
+    assert.equal(E.canUsePower(s), false); assert.equal(E.usePower(s, rng()), null); assert.equal(s.player.hero.energy, E.POWER_COST);
+  }
+  const s = hero('storm', [0, 1]); s.player.encore = 1; assert.equal(E.canUsePower(s), true);
+});
+
+test('Numb does not take the charge a boss gets when it turns', () => {
+  const s = hero('frost', [0, 0]); s.enemy.isBoss = true; s.enemy.hp = 5010; s.enemy.energy = 3; cast(s);
+  assert.equal(s.enemy.roused, true); assert.equal(s.enemy.energy, 6);
+});
+
+test('every kind of hit reports a miss and what Spikes gave back', () => {
+  const blastRow = () => { const s = hero('steel', [], lineUp('fire')); for (let c = 3; c < 7; c++) s.board[at(4, c)] = ['water', 'lightning'][c % 2]; s.specials[at(4, 1)] = 'row'; return s; };
+  const hits = {
+    power: [() => hero('steel', []), cast],
+    skill: [() => fight(), (s) => use(s, 'boulder', 'player')],
+    item: [() => { const s = fight(); s.player.items = ['flask']; return s; }, (s) => E.useItem(s, 0, rng())],
+    erupt: [() => { const s = fight(); for (let i = 0; i < 10; i++) s.land[i] = 1; return s; }, (s) => E.erupt(s, 'player')]
+  };
+  for (const [name, [make, hit]] of Object.entries(hits)) {
+    const veiled = make(); veiled.enemy.veil = true; assert.equal(lost(veiled, 'enemy', () => assert.equal(hit(veiled).missed, true, name)), 0);
+    const spiked = make(); spiked.enemy.spikes = true; let ev;
+    const back = lost(spiked, 'player', () => { ev = hit(spiked); }); assert.ok(back > 0, name); assert.equal(ev.returned, back, name); assert.ok(!ev.missed);
+  }
+  // The match that sets off a blast meets the veil or spikes first, so they are put up between the two.
+  for (const key of ['veil', 'spikes']) {
+    const s = blastRow(); let before, ev;
+    for (const e of E.resolveTurn(s, 'player', SWAP, rng())) { if (e.type === 'match' && !ev) { s.enemy[key] = true; before = s.player.hp; } if (e.type === 'blast' && !ev) { ev = e; if (key === 'spikes') assert.equal(ev.returned, before - s.player.hp); } }
+    assert.ok(ev, 'the blast went off'); if (key === 'veil') { assert.equal(ev.missed, true); assert.equal(ev.damage, 0); } else assert.ok(ev.returned > 0);
+  }
+});
+
 /** How far runs on each path get. */
 for (const path of ['flame', 'frost', 'storm', 'steel']) {
   test('a casual player on the ' + path + ' path keeps the gentle climb', () => {

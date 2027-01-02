@@ -664,12 +664,18 @@
     state.pending = [];
   }
 
+  /** Between two swaps, the locks a skill has just set join those of the first swap. */
+  function addLocks(state) {
+    state.guard = Object.assign({}, state.guard, { cells: [...new Set(state.guard.cells.concat(state.pending))] });
+    state.pending = [];
+  }
+
   /** A swap or eruption begins: what it takes will be locked. Effects that last a turn end with the turn's last one. */
   function beginMove(state, actor) {
     const me = state[actor];
     if (me.encore !== 1) endEffects(me);
     // A second swap adds to what the first one locked.
-    if (me.encore === 2) return;
+    if (me.encore === 2) { addLocks(state); return; }
     const held = lockedFor(state, actor).slice();
     openGuard(state, actor);
     if (me.encore === 1) state.guard.held = held;
@@ -766,13 +772,14 @@
     return dealt;
   }
 
-  /** A hit that is not a match: skills, items and hero powers. It spends a ward unless it goes through. */
+  /** A hit that is not a match: skills, items and hero powers. It spends a ward unless it goes through. `returned` is what Spikes gave back. */
   function smite(state, actor, amount, through) {
-    const foe = state[opponent(actor)];
-    if (misses(foe)) return 0;
+    const me = state[actor], foe = state[opponent(actor)], health = me.hp;
+    if (misses(foe)) return { damage: 0, returned: 0, missed: true };
     const ward = through ? 0 : foe.ward;
     if (!through) foe.ward = 0;
-    return land(state, actor, Math.round(amount * (1 - ward)));
+    const damage = land(state, actor, Math.round(amount * (1 - ward)));
+    return { damage, returned: health - me.hp, missed: false };
   }
 
   /** The monster attacks through a Fire Wall. */
@@ -989,7 +996,9 @@
     const each = SWEPT / 3 * (1 + 0.5 * perk(state, actor, 'blast')) * (chain ? CHAIN_MULT : 1);
     const count = (color) => colors.filter((c) => c === color).length;
     const force = ATTACK_COLORS.reduce((sum, c) => sum + count(c) * ELEMENT_MULT[c] * (!has(state, 'insight') ? 1 : foe.weak === c ? WEAK_MULT : foe.resist === c ? RESIST_MULT : 1), 0);
-    const result = { damage: force && !misses(foe) ? land(state, actor, Math.max(1, Math.round(attackOf(state, actor) * force * each))) : 0 };
+    const health = me.hp, missed = force > 0 && misses(foe);
+    const result = { damage: force && !missed ? land(state, actor, Math.max(1, Math.round(attackOf(state, actor) * force * each))) : 0, missed };
+    result.returned = health - me.hp;
     result.healed = Math.min(me.maxHp - me.hp, Math.round(me.maxHp * HEAL_SHARE * count('heal') * each));
     me.hp += result.healed;
     state.stats.healed += result.healed;
@@ -1093,7 +1102,7 @@
     const draw = (pool, n) => { while (pool.length && cells.length < n) cells.push(pick(pool)); };
     const unlocked = () => state.board.flatMap((_, i) => (locked.includes(i) ? [] : [i]));
     const paint = (color, n) => cells.push(...recolour(state, actor, color, unlocked(), n, rng));
-    let amount = 0;
+    let amount = 0, hit = null;
     if (id === 'ooze') {
       draw(unlocked().filter((i) => state.land[i] !== LAND_ID[actor]), OOZE_TILES);
       cells.forEach((i) => { state.land[i] = LAND_ID[actor]; });
@@ -1114,7 +1123,8 @@
     } else if (id === 'meltdown') {
       foe.burn = { damage: Math.max(1, Math.round(attackOf(state, actor) * MELTDOWN_BURN), foe.burn ? foe.burn.damage : 0), turns: BURN_TURNS + perk(state, actor, 'ember') };
     } else if (id === 'siphon') {
-      amount = smite(state, actor, attackOf(state, actor) * SIPHON_MULT, true);
+      hit = smite(state, actor, attackOf(state, actor) * SIPHON_MULT, true);
+      amount = hit.damage;
       const healed = Math.min(me.maxHp - me.hp, amount);
       me.hp += healed;
       state.stats.healed += healed;
@@ -1131,14 +1141,15 @@
     } else if (id === 'screech') {
       for (const k of actor === 'player' ? [foe] : foe.skills.concat(foe.hero || [])) k.energy = Math.floor(k.energy / 2);
     } else if (id === 'boulder') {
-      amount = smite(state, actor, attackOf(state, actor) * BOULDER_MULT);
+      hit = smite(state, actor, attackOf(state, actor) * BOULDER_MULT);
+      amount = hit.damage;
       const col = Math.floor(rng() * COLS);
       cells.push(...Array.from({ length: ROWS }, (_, y) => y * COLS + col).filter((i) => !locked.includes(i)));
       if (actor === 'enemy') cells.forEach((i) => { state.specials[i] = null; });
       renew(state, cells, rng);
     } else if (id === 'doom') foe.doom = { damage: Math.round(attackOf(state, actor) * DOOM_MULT), turns: DOOM_TURNS };
     else me.encore = 1;
-    return { type: 'skill', actor, id, cells, amount };
+    return Object.assign({ type: 'skill', actor, id, cells, amount }, hit);
   }
 
   // ---------------------------------------------------------------------------
@@ -1184,9 +1195,12 @@
     return true;
   }
 
+  /** Chain Lightning with Quicken gives a second swap, so it waits while there already is one. */
+  const hasSwapAlready = (state) => state.player.hero.path === 'storm' && state.player.hero.picks[1] === 0 && state.player.encore !== 0;
+
   const canUsePower = (state) => {
     const p = state.player;
-    return !!p.hero && has(state, 'path') && p.hero.energy >= POWER_COST && !p.used.power && p.hp > 0 && state.enemy.hp > 0;
+    return !!p.hero && !hasSwapAlready(state) && has(state, 'path') && p.hero.energy >= POWER_COST && !p.used.power && p.hp > 0 && state.enemy.hp > 0;
   };
 
   /** Let the charged power go. It costs no turn. Returns what happened, or null if it cannot be used. */
@@ -1195,33 +1209,37 @@
     const me = state.player, foe = state.enemy, hero = me.hero;
     const took = (fork, side) => hero.picks[fork] === side;
     const force = attackOf(state, 'player') * (1 + POWER_STEP * (powerLevel(state) - 1));
-    const out = { type: 'power', actor: 'player', path: hero.path, level: powerLevel(state), cells: [], damage: 0, missed: hero.path !== 'flame' && foe.veil };
+    const out = { type: 'power', actor: 'player', path: hero.path, level: powerLevel(state), cells: [], damage: 0 };
+    const hit = (amount, through) => Object.assign(out, smite(state, 'player', amount, through));
     hero.energy = 0;
     hero.kept = false;
     me.used.power = true;
     if (hero.path === 'flame') {
       if (took(1, 0)) foe.ward = 0;
+      // An older wall still goes out with its blast.
+      if (foe.wall) out.blast = hurt(state, 'enemy', foe.wall.blast);
       foe.wall = {
         damage: Math.round(force * WALL_MULT * (took(0, 1) ? 1.5 : 1)), turns: took(0, 0) ? 5 : WALL_TURNS,
         heal: took(1, 1), shelter: took(2, 0), blast: took(2, 1) ? Math.round(force * WALL_BLAST) : 0
       };
     } else if (hero.path === 'frost') {
       out.shattered = took(2, 1) && foe.soaked;
-      out.damage = smite(state, 'player', force * CONE_MULT * (took(0, 1) ? 1.35 : 1) * (out.shattered ? 3 : 1));
+      // Before the hit: a boss that turns keeps the charge it gets for it.
+      if (took(1, 0)) foe.energy = 0;
+      hit(force * CONE_MULT * (took(0, 1) ? 1.35 : 1) * (out.shattered ? 3 : 1));
       if (out.shattered) foe.soaked = false;
       const depth = took(0, 0) ? 4 : 3, top = Math.floor(rng() * (ROWS - depth + 1)), mid = depth - 1 + Math.floor(rng() * (COLS - 2 * depth + 2));
       const locked = lockedFor(state, 'player');
       const cone = state.board.flatMap((_, i) => (rowOf(i) >= top && rowOf(i) < top + depth && Math.abs(colOf(i) - mid) <= rowOf(i) - top && !locked.includes(i) ? [i] : []));
       out.cells = recolour(state, 'player', 'water', cone, cone.length, rng);
       foe.chilled = true;
-      if (took(1, 0)) foe.energy = 0;
       if (took(1, 1)) me.ward = Math.max(me.ward, CONE_WARD);
       if (took(2, 0)) out.dazed = daze(foe, 'tripped');
     } else if (hero.path === 'storm') {
       const pool = state.board.flatMap((color, i) => (color === 'lightning' ? [i] : [])), most = took(0, 0) ? MORE_JUMPS : JUMPS;
       while (pool.length && out.cells.length < most) out.cells.push(pluck(pool, rng));
-      out.damage = smite(state, 'player', force * (BOLT_MULT * (took(0, 1) ? 2.5 : 1) + JUMP_MULT * out.cells.length));
-      if (took(1, 0) && me.encore === 0) me.encore = 1;
+      hit(force * (BOLT_MULT * (took(0, 1) ? 2.5 : 1) + JUMP_MULT * out.cells.length));
+      if (took(1, 0)) me.encore = 1;
       if (took(1, 1)) out.dazed = daze(foe, 'stunned');
       if (took(2, 0)) {
         chargeHero(state, out.cells.map(() => 'lightning'));
@@ -1232,7 +1250,7 @@
       out.doubled = foe.hp < foe.maxHp * (took(0, 0) ? BLOW_EARLY : BLOW_BELOW);
       const boost = took(2, 1) && me.power > 0 ? Math.max(3, 1 + me.power) : 1;
       if (boost > 1) me.power = 0;
-      out.damage = smite(state, 'player', Math.round(force * BLOW_MULT * (took(0, 1) ? 1.3 : 1)) * (out.doubled ? 2 : 1) * boost, took(1, 0));
+      hit(Math.round(force * BLOW_MULT * (took(0, 1) ? 1.3 : 1)) * (out.doubled ? 2 : 1) * boost, took(1, 0));
       if (took(1, 1)) out.dazed = daze(foe, 'tripped');
       if (took(2, 0) && foe.hp <= 0) hero.kept = true;
     }
@@ -1264,7 +1282,7 @@
   function useItem(state, slot, rng) {
     if (!canUseItem(state, slot)) return null;
     const p = state.player, id = p.items[slot];
-    let amount = 0;
+    let amount = 0, hit = null;
     if (id === 'scroll') {
       const { board, specials } = state;
       recastBoard(state, rng);
@@ -1281,12 +1299,14 @@
       amount = Math.min(p.maxHp - p.hp, Math.round(p.maxHp * POTION_SHARE));
       p.hp += amount;
       state.stats.healed += amount;
-    } else if (id === 'flask') amount = smite(state, 'player', attackOf(state, 'player') * FLASK_MULT, true);
-    else if (id === 'aegis') {
+    } else if (id === 'flask') {
+      hit = smite(state, 'player', attackOf(state, 'player') * FLASK_MULT, true);
+      amount = hit.damage;
+    } else if (id === 'aegis') {
       p.aegis = AEGIS_TURNS;
       p.charmed = true;
     }
-    return { type: 'item', id, amount };
+    return Object.assign({ type: 'item', id, amount }, hit);
   }
 
   /** After a loss, the shop, training and paths are for the rematch, which starts from the checkpoint. */
@@ -1341,6 +1361,7 @@
     // The first swap of a double turn was played, so this only ends the turn.
     if (state[actor].encore === 2) {
       state[actor].encore = 0;
+      addLocks(state);
       endEffects(state[actor]);
       return false;
     }
@@ -1394,7 +1415,7 @@
 
   function cloneCombat(state) {
     return {
-      stage: state.stage, turn: state.turn, beaten: state.beaten,
+      stage: state.stage, turn: state.turn, beaten: state.beaten, legacy: state.legacy,
       player: Object.assign({}, state.player),
       enemy: Object.assign({}, state.enemy),
       board: state.board, specials: state.specials.slice(), land: state.land.slice(), guard: state.guard, pending: [],

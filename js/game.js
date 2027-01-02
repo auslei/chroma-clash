@@ -872,7 +872,7 @@
     if (kind === 'power') {
       const { path: id, picks, energy } = state.player.hero, path = E.PATHS[id], usable = E.canUsePower(state);
       return { name: path.power, desc: [path.desc].concat(picks.map((side, k) => path.forks[k][side].desc)).join(' '), usable, art: P.path(id), tone: path.rune,
-        meter: pips(energy, E.POWER_COST), why: usable ? '' : energy < E.POWER_COST ? energy + ' of ' + E.POWER_COST + ' charged. It gains ' + E.POWER_CHARGE + ' a turn, and ' + E.POWER_CHARGE + ' for each ' + E.COLOR_META[path.rune].label.toLowerCase() + ' rune you clear.' : 'Once a turn.' };
+        meter: pips(energy, E.POWER_COST), why: usable ? '' : energy < E.POWER_COST ? energy + ' of ' + E.POWER_COST + ' charged. It gains ' + E.POWER_CHARGE + ' a turn, and ' + E.POWER_CHARGE + ' for each ' + E.COLOR_META[path.rune].label.toLowerCase() + ' rune you clear.' : state.player.used.power ? 'Once a turn.' : 'You already have a second swap.' };
     }
     const { id, energy, cost } = E.readSkill(state, 'player', slot), skill = E.SKILLS[id], usable = E.canUseSkill(state, 'player', slot);
     return { name: skill.name, desc: skill.desc, usable, art: P.enemy(skill.kind), tone: skill.rune, meter: pips(energy, cost),
@@ -1215,7 +1215,7 @@
     const s = foe ? 's' : '', target = foe ? 'you' : state.enemy.name;
     if (ev.type === 'erupt') {
       pushLog(foe ? 'enemy' : 'good', who + ' erupt' + s + ' with ' + ev.tiles + ' land and hit' + s + ' ' + target + ' for ' + ev.damage +
-        (ev.blocked > 0 ? ' (' + ev.blocked + ' blocked)' : '') + '.');
+        (ev.missed ? ' (missed)' : ev.blocked > 0 ? ' (' + ev.blocked + ' blocked)' : '') + spikesNote(ev) + '.');
     } else if (E.ATTACK_COLORS.includes(ev.color)) {
       const notes = [];
       if (ev.chain) notes.push('chain, half strength');
@@ -1563,16 +1563,7 @@
     flashScreen(palette[0]);
     updateHud();
     burstAt(to.x, to.y, palette, big ? 38 : 18, big ? 1.6 : 1);
-    const shielded = foe && !ev.damage && state.player.aegis > 0;
-    floatText(to.x, to.y - 22, ev.missed ? 'MISS!' : shielded ? 'AEGIS!' : '-' + ev.damage, shielded ? 'gold' : ev.missed ? 'white' : ev.color, big ? 'big' : '');
-    if (shielded) playSfx('block');
-    if (ev.returned) {
-      const back = foe ? enemyCenter() : playerCenter();
-      if (foe) hitEnemy(); else hitPlayer();
-      playSfx('spikes');
-      burstAt(back.x, back.y, COLOR_PARTICLE.ward, 16, 1);
-      floatText(back.x, back.y - 18, 'SPIKES -' + ev.returned, 'ward', '');
-    }
+    hitText(ev.actor, ev, ev.damage, ev.color, big ? 'big' : '');
     if (ev.blocked > 0) floatText(to.x + (foe ? -46 : 46), to.y + 4, 'BLOCKED ' + ev.blocked, 'ward', 'sm');
     if (ev.effect) {
       floatText(to.x, to.y + 26, EFFECT_TEXT[ev.effect].label, EFFECT_TEXT[ev.effect].color, 'sm');
@@ -1635,22 +1626,22 @@
       await wait(T(55));
     }
     const won = [];
-    if (step.damage) won.push([step.damage + ' DAMAGE', 'white']);
+    if (step.damage || step.missed) won.push([step.missed ? 'MISSED' : step.damage + ' DAMAGE', 'white']);
     if (step.healed) won.push(['+' + step.healed + ' HP', 'heal']);
     if (step.ward) won.push(['WARD ' + Math.round(step.ward * 100) + '%', 'ward']);
     if (step.power) won.push(['POWER +' + Math.round(step.power * 100) + '%', 'power']);
-    if (step.damage) {
+    if (step.damage || step.missed) {
       hitEnemy();
       shake('lg');
       burstAt(target.x, target.y, ['#ffffff', '#ffd348', '#ff8a3d'], 30, 1.4);
-      floatText(target.x, target.y - 22, '-' + step.damage, 'white', 'big');
+      hitText('player', step, step.damage, 'white', 'big');
     }
     won.filter(([, tone]) => tone !== 'white').forEach(([text, tone], k) => floatText(self.x, self.y - 14 + k * 20, text, tone, 'sm'));
     if (step.ward) wardFlash();
     updateHud();
     const total = won.map(([text]) => text).join(' · ') || 'Nothing more to gain';
     showCallout('BLAST ×' + step.cells.length + '!', 'gold', total);
-    pushLog('good', 'You set off ' + step.cells.length + ' more runes: ' + total.toLowerCase() + '.');
+    pushLog('good', 'You set off ' + step.cells.length + ' more runes: ' + total.toLowerCase() + spikesNote(step) + '.');
     await wait(T(620));
     step.cells.forEach((i) => tileAt(i).classList.remove('is-firing'));
   }
@@ -1668,6 +1659,24 @@
     updateHud();
     await wait(T(420));
   }
+
+  /** What a hit says over its target: the damage, or why there was none. */
+  function hitText(actor, ev, amount, tone, size) {
+    const foe = actor === 'enemy', to = foe ? playerCenter() : enemyCenter(), shielded = foe && !amount && !ev.missed && state.player.aegis > 0;
+    floatText(to.x, to.y - 22, ev.missed ? 'MISS!' : shielded ? 'AEGIS!' : '-' + amount, shielded ? 'gold' : ev.missed ? 'white' : tone, size);
+    if (shielded) playSfx('block');
+    if (ev.returned) spikesBack(actor, ev.returned);
+  }
+
+  /** Spikes give part of a hit back to whoever struck. */
+  function spikesBack(actor, damage) {
+    const foe = actor === 'enemy', back = foe ? enemyCenter() : playerCenter();
+    if (foe) hitEnemy(); else hitPlayer();
+    playSfx('spikes');
+    burstAt(back.x, back.y, COLOR_PARTICLE.ward, 16, 1);
+    floatText(back.x, back.y - 18, 'SPIKES -' + damage, 'ward', '');
+  }
+  const spikesNote = (ev) => (ev.returned ? ', and spikes return ' + ev.returned : '');
 
   /** All of a duelist's land goes up in one hit. */
   async function playEruption(actor) {
@@ -1690,9 +1699,9 @@
     syncTiles();
     updateHud();
     burstAt(to.x, to.y, palette, 48, 1.8);
-    floatText(to.x, to.y - 22, '-' + hit.damage, 'fire', 'big');
+    hitText(actor, hit, hit.damage, 'fire', 'big');
     if (hit.blocked > 0) floatText(to.x + (foe ? -46 : 46), to.y + 4, 'BLOCKED ' + hit.blocked, 'ward', 'sm');
-    showCallout('ERUPTION!', 'super', (foe ? state.enemy.name + ' · ' : '') + hit.damage + ' damage');
+    showCallout('ERUPTION!', 'super', (foe ? state.enemy.name + ' · ' : '') + (hit.missed ? 'It missed' : hit.damage + ' damage'));
     logEffect(hit);
     await wait(T(700));
   }
@@ -1743,12 +1752,12 @@
       bramble: tiles + ' locked to ' + (foe ? 'you' : 'the monster'), snap: foe ? 'You are chilled: half the time' : 'The monster is chilled',
       harden: 'Ward ' + Math.round(state[ev.actor].ward * 100) + '%', blizzard: n + ' runes turn to ice', quake: tiles + ' of land broken',
       regrow: '+' + ev.amount + ' HP', hex: (foe ? 'Your' : 'The monster\'s') + ' next hit is halved', shackles: 'A row is locked to ' + (foe ? 'you' : 'the monster'),
-      spikes: 'Returns half of the next hit', screech: (foe ? 'Your' : 'The monster\'s') + ' charge is halved', boulder: ev.amount + ' damage, a column smashed',
+      spikes: 'Returns half of the next hit', screech: (foe ? 'Your' : 'The monster\'s') + ' charge is halved', boulder: (ev.missed ? 'It missed' : ev.amount + ' damage') + ', a column smashed',
       doom: 'Strikes in two turns', veil: 'The next hit misses',
-      meltdown: (foe ? 'You are' : 'The monster is') + ' burning', siphon: ev.amount + ' health drained', step: tiles + ' of land stolen'
+      meltdown: (foe ? 'You are' : 'The monster is') + ' burning', siphon: ev.missed ? 'It missed' : ev.amount + ' health drained', step: tiles + ' of land stolen'
     }[ev.id];
     showCallout(skill.name.toUpperCase() + '!', foe ? 'fire' : 'gold', who + ' · ' + text);
-    pushLog(foe ? 'enemy' : 'good', who + (foe ? ' uses ' : ' use ') + skill.name + ': ' + text.toLowerCase() + '.');
+    pushLog(foe ? 'enemy' : 'good', who + (foe ? ' uses ' : ' use ') + skill.name + ': ' + text.toLowerCase() + spikesNote(ev) + '.');
     playSfx(CS.SFX[ev.id] ? ev.id : foe ? 'enemyWarn' : 'super');
     shake('sm');
     burstAt(self.x, self.y, palette, 24, 1.2);
@@ -1759,7 +1768,7 @@
     if (ev.id === 'harden') { if (foe) enemyWardFlash(); else wardFlash(); }
     if (ev.id === 'siphon') {
       if (foe) hitPlayer(); else hitEnemy();
-      floatText(rival.x, rival.y - 22, '-' + ev.amount, 'heal', 'big');
+      hitText(ev.actor, ev, ev.amount, 'heal', 'big');
     }
     if (ev.id === 'regrow') {
       popFx('sprout', self.x, self.y);
@@ -1776,7 +1785,7 @@
       await wait(T(400));
       if (foe) hitPlayer(); else hitEnemy();
       shake('lg');
-      floatText(rival.x, rival.y - 22, '-' + ev.amount, 'bronze', 'big');
+      hitText(ev.actor, ev, ev.amount, 'bronze', 'big');
     }
     ev.cells.forEach((i) => beamFx(self, tileCenter(i), palette[0]));
     await wait(T(260));
@@ -1809,7 +1818,7 @@
     shake('lg');
     flashScreen(COLOR_PARTICLE[tone][0]);
     burstAt(foe.x, foe.y, COLOR_PARTICLE[tone], 24 + 12 * Math.min(3, ev.level), 1 + 0.25 * Math.min(3, ev.level));
-    floatText(foe.x, foe.y - 22, ev.missed ? 'MISS!' : '-' + ev.damage, tone, 'big');
+    hitText('player', ev, ev.damage, tone, 'big');
     if (tag) floatText(foe.x, foe.y + 26, tag, tone, 'sm');
   }
 
@@ -1825,6 +1834,7 @@
     await wait(T(260));
     let text = ev.damage + ' damage';
     if (ev.path === 'flame') {
+      if (ev.blast) await presentBackdraft(ev.blast);
       await wait(launchAttack('fire', you, { x: foe.x, y: foe.y + 30 }, tier));
       updateHud();
       shake('sm');
@@ -1877,7 +1887,7 @@
       await wait(T(560));
     }
     showCallout(path.power.toUpperCase() + '!', tone, ev.missed ? 'It missed' : text);
-    pushLog('good', 'You use ' + path.power + ': ' + (ev.missed ? 'it misses' : text) + '.');
+    pushLog('good', 'You use ' + path.power + ': ' + (ev.missed ? 'it misses' : text) + spikesNote(ev) + '.');
     updateIntent();
   }
 
@@ -1930,9 +1940,9 @@
   async function presentItem(ev) {
     if (ev.failed) { playSfx('invalid'); showToast('No playable board is left to deal. You keep the scroll.'); return; }
     const item = E.ITEMS[ev.id], you = playerCenter(), foe = enemyCenter();
-    const text = { potion: '+' + ev.amount + ' HP', flask: ev.amount + ' damage', scroll: 'Fresh board', aegis: 'Nothing can hurt you for 2 turns' }[ev.id];
+    const text = { potion: '+' + ev.amount + ' HP', flask: ev.missed ? 'It missed' : ev.amount + ' damage', scroll: 'Fresh board', aegis: 'Nothing can hurt you for 2 turns' }[ev.id];
     showCallout(item.name.toUpperCase() + '!', ev.id === 'potion' ? 'green' : 'gold', text);
-    pushLog('good', 'You use a ' + item.name + ': ' + text + '.');
+    pushLog('good', 'You use a' + (ev.id === 'aegis' ? 'n ' : ' ') + item.name + ': ' + text + spikesNote(ev) + '.');
     if (ev.id === 'potion') {
       playSfx('heal');
       burstAt(you.x, you.y, COLOR_PARTICLE.heal, 26, 1);
@@ -1944,7 +1954,7 @@
       hitEnemy();
       shake('lg');
       burstAt(foe.x, foe.y, COLOR_PARTICLE.fire, 36, 1.5);
-      floatText(foe.x, foe.y - 22, '-' + ev.amount, 'fire', 'big');
+      hitText('player', ev, ev.amount, 'fire', 'big');
     } else if (ev.id === 'aegis') {
       playSfx('aegis');
       popFx('dome', you.x, you.y, 3);
@@ -2675,9 +2685,12 @@
     const top = E.topReplay(state);
     box.hidden = !top;
     if (!top) return;
+    // Keep the rift picked in this camp while other things are bought.
+    const old = $('select', box), picked = old && old.length === top ? old.value : top;
     box.innerHTML = '<h3 class="camp-heading">FIGHT AN OLD RIFT AGAIN</h3><p class="camp-note">Half its XP, and nothing else. Losing there costs nothing.</p><div class="replay-row"><select aria-label="Rift to fight again">' +
       Array.from({ length: top }, (_, k) => top - k).map((n) => '<option value="' + n + '">RIFT ' + pad(n) + ' · ' + esc(E.nextEnemy(n, state.seed).name) + ' · +' + Math.round(E.rewardForStage(n) / 2) + ' XP</option>').join('') +
       '</select><button type="button" class="btn btn-ghost" data-replay>FIGHT AGAIN</button></div>';
+    $('select', box).value = picked;
   }
 
   function onReplayClick(e) {
@@ -2842,7 +2855,8 @@
   /** The training cards, shared by camp and the loss screen. */
   function renderTrain(box) {
     const p = E.purse(state);
-    box.append(dom.trainBlock);
+    // Moving it again would drop the keyboard focus.
+    if (dom.trainBlock.parentElement !== box) box.append(dom.trainBlock);
     dom.trainHeading.textContent = 'TRAIN WITH XP' + (state.phase === 'defeat' ? ' · YOU HAVE ' + p.xp : '');
     setupUpgradeCard(dom.upgradeAtk, 'atk', p.atkRank, E.upgradeCost(p.atkRank), dom.upgradeAtkDesc, dom.upgradeAtkRank, dom.upgradeAtkCost);
     setupUpgradeCard(dom.upgradeHp, 'hp', p.hpRank, E.upgradeCost(p.hpRank), dom.upgradeHpDesc, dom.upgradeHpRank, dom.upgradeHpCost);
