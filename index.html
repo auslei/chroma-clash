@@ -57,6 +57,7 @@
         </div>
 
         <p class="title-note" id="title-note" hidden>THE RIFTS HAVE CHANGED. YOUR OLD RUN HAS ENDED, BUT YOUR BEST RIFT IS KEPT.</p>
+        <div class="journey" id="title-journey"></div>
         <p class="title-best" id="title-best">BEST RIFT <span>00</span></p>
       </div>
 
@@ -296,6 +297,7 @@
       <p class="training-sub" id="training-sub">The rift falls silent. Your spoils: <strong>+100 XP</strong>.</p>
 
       <div class="unlock" id="training-unlock" hidden></div>
+      <div class="unlock" id="training-reward" hidden></div>
 
       <div class="training-top">
         <div class="xp-bank">
@@ -309,7 +311,7 @@
         </div>
       </div>
 
-      <div class="realm-map" id="realm-map"></div>
+      <div class="journey" id="training-journey"></div>
       <div class="perk-choice" id="training-perks"></div>
       <div class="perk-choice" id="training-path" data-needs="path"></div>
       <div class="perk-choice" id="training-skills" data-needs="skills"></div>
@@ -384,7 +386,8 @@
       <span class="eyebrow" id="defeat-eyebrow">RIFT 01</span>
       <h2 id="defeat-title">THE LIGHT GUTTERS</h2>
       <div class="defeat-art" id="defeat-art" aria-hidden="true"></div>
-      <p class="defeat-sub">Not every wayfarer survives the first telling. The gate remembers your name.</p>
+      <div class="defeat-foe" id="defeat-foe"></div>
+      <div class="journey" id="defeat-journey"></div>
 
       <div class="defeat-stats">
         <div><span>FELL AT</span><strong id="defeat-stage">RIFT 01</strong></div>
@@ -446,6 +449,7 @@
       <h2 id="gate-title">YOU CLOSED THE VOID GATE</h2>
       <div class="gate-hero" id="gate-hero" aria-hidden="true"></div>
       <p class="training-sub"><strong>All four realms are free.</strong> You wear the gold of the Wayfarers now.</p>
+      <div class="unlock" id="gate-reward" hidden></div>
       <p class="training-sub">But the rifts never end. They open again, tougher. How deep can you go?</p>
       <button type="button" class="btn btn-primary btn-wide" id="gate-btn" data-autofocus>CARRY ON <span aria-hidden="true">▶</span></button>
     </section>

@@ -252,17 +252,56 @@ body.is-roused .portal-ring::before { animation-duration: 5s; }
 @keyframes rousedScene { from { filter: none; } to { filter: saturate(1.7) brightness(1.35); } }
 
 /* Camp: how far the run has come. */
-.realm-map { display: flex; align-items: center; gap: 10px; margin: 10px 0 12px; padding: 8px 10px; background: #0d0a21; border: 2px solid var(--edge); }
-.realm-map > svg { flex: none; width: 38px; height: 46px; }
-.realm-map ol { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.realm-map li { padding: 5px 2px 6px; border-bottom: 3px solid var(--realm); text-align: center; color: var(--dim); font-family: var(--font-display); font-size: 6px; line-height: 1.6; }
-.realm-map li.is-far { opacity: .5; }
-.realm-map li.is-here { color: #fff; background: rgba(255, 255, 255, .07); }
-.realm-map li > span { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 4px; height: 11px; }
-.realm-map i { width: 7px; height: 7px; border: 1px solid var(--realm); }
-.realm-map i:last-child { width: 10px; height: 10px; }
-.realm-map i.is-done { background: var(--realm); }
-.realm-map i.is-next { border-color: #fff; box-shadow: 0 0 0 2px var(--yellow); }
+.journey { position: relative; margin: 10px 0 12px; background: #0d0a21; border: 2px solid var(--edge); }
+.journey ol { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; padding: 0; list-style: none; }
+.journey li { position: relative; height: 104px; overflow: visible; background: linear-gradient(180deg, transparent 20%, color-mix(in srgb, var(--realm) 26%, transparent)); }
+.journey li + li { border-left: 2px solid var(--edge-soft); }
+.journey li.is-far { background: none; }
+.journey li.is-far .stop, .journey li.is-far .trail, .journey li.is-far b { opacity: .5; }
+.journey li.is-here { background: linear-gradient(180deg, transparent 8%, color-mix(in srgb, var(--realm) 46%, transparent)); box-shadow: inset 0 0 0 2px var(--realm); }
+.journey li > b { position: absolute; left: 0; right: 0; bottom: 5px; color: var(--muted); font-family: var(--font-display); font-size: 6px; font-weight: 400; line-height: 1.4; text-align: center; }
+.journey li.is-here > b { color: #fff; }
+.trail { position: absolute; inset: 0; width: 100%; height: 100%; }
+.trail polyline { fill: none; stroke: #5d5288; stroke-width: 3; stroke-dasharray: 4 5; vector-effect: non-scaling-stroke; }
+.trail .walked { stroke: var(--realm); stroke-width: 4; stroke-dasharray: none; clip-path: inset(-20px calc(100% - var(--walked)) -20px 0); }
+.stop { position: absolute; width: 0; height: 0; }
+.stop > i { position: absolute; left: -11px; top: -11px; display: grid; place-items: center; width: 22px; height: 22px; background: #17122f; border: 2px solid #6d61a0; color: var(--muted); font-family: var(--font-display); font-size: 7px; font-style: normal; }
+.stop.is-gift > i { border-color: var(--yellow); }
+.stop.is-gift > i svg, .stop.is-gift > i .block-art { width: 16px; height: 16px; }
+.stop.is-gift > i > * + * { display: none; }
+.stop.is-gift .special { display: none; }
+.stop.is-boss > i { left: -16px; top: -18px; width: 32px; height: 32px; border-color: var(--red); }
+.stop.is-boss > i svg { width: 26px; height: 26px; }
+.stop.is-done > i { background: var(--realm); border-color: #fff; }
+.stop.is-done:not(.is-boss) > i { left: -7px; top: -7px; width: 14px; height: 14px; }
+.stop.is-done.is-boss > i svg { opacity: .55; filter: grayscale(1) brightness(.4); }
+.stop.is-next > i { border-color: #fff; box-shadow: 0 0 0 2px var(--yellow), 0 0 14px var(--yellow); }
+.journey-hero { position: absolute; z-index: 2; left: -15px; top: -46px; width: 30px; height: 36px; filter: drop-shadow(0 2px 0 rgba(2, 1, 8, .8)); }
+.stop.is-boss .journey-hero { left: -40px; top: -34px; }
+.journey-hero svg { width: 100%; height: 100%; }
+.journey-lap { position: absolute; z-index: 1; left: 6px; top: 6px; padding: 3px 5px; background: var(--yellow); color: #2e1908; font-family: var(--font-display); font-size: 7px; line-height: 1.4; }
+.goal { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-top: 2px solid var(--edge); text-align: left; }
+.goal p { margin: 0; color: #fff; font-size: 15px; font-weight: 700; line-height: 1.25; }
+.goal b { display: block; margin-bottom: 2px; color: var(--yellow); font-family: var(--font-display); font-size: 7px; font-weight: 400; line-height: 1.5; }
+.goal .unlock-art { min-width: 36px; min-height: 36px; }
+.goal .unlock-art > svg { width: 32px; height: 32px; }
+.title-center .journey { width: min(620px, 100%); margin: 20px auto 0; background: rgba(13, 10, 33, .86); }
+.defeat-foe { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 8px 12px; background: #0d091c; border: 1px solid var(--edge-soft); text-align: left; }
+.defeat-foe > span { flex: none; width: 46px; height: 46px; }
+.defeat-foe svg { width: 100%; height: 100%; }
+.defeat-foe p { flex: 1; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.3; }
+.defeat-foe p b { color: #fff; }
+.defeat-foe i { display: block; height: 10px; margin-top: 6px; background: #2a1022; border: 2px solid #5c2740; }
+.defeat-foe u { display: block; height: 100%; background: var(--red); }
+@media (max-width: 560px) {
+  /* On a phone the realm you are in gets most of the width. */
+  .journey ol { display: flex; }
+  .journey li { flex: 1 1 0; min-width: 0; }
+  .journey li.is-here { flex: 4 1 0; }
+  .journey li:not(.is-here) > b { font-size: 0; }
+  .journey li:not(.is-here) .stop > i { left: -5px; top: -5px; width: 10px; height: 10px; font-size: 0; }
+  .journey li:not(.is-here) .stop > i * { display: none; }
+}
 
 /* What is not unlocked yet stays off the page. game.js sets the no- classes. */
 body.no-lines [data-needs="lines"], body.no-bomb [data-needs="bomb"], body.no-skills [data-needs="skills"], body.no-insight [data-needs="insight"],

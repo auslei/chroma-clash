@@ -15,6 +15,7 @@
   const TUTORIAL_KEY = 'chroma-clash-tutorial-v1';
   const TIPS_KEY = 'chroma-clash-tips-v1';
   const LEGACY_KEY = 'chroma-clash-legacy-v1';
+  const REWARDS_KEY = 'chroma-clash-rewards-v1';
   const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -67,6 +68,7 @@
   let bestStage = 0;
   /** The furthest rift beaten before the unlocks moved. Nothing unlocked by then is taken away. */
   let legacy = 0;
+  let rewards = []; // the paths that have earned their perk
   let sound = null;
   let locked = true;
   let selected = null;
@@ -115,7 +117,7 @@
       'modal-layer', 'title-note', 'enemy-intent', 'enemy-affinity', 'enemy-conditions', 'player-conditions',
       'land-bar', 'land-you', 'land-foe', 'land-fill-you', 'land-fill-foe', 'erupt-btn', 'erupt-fill', 'erupt-label',
       'turn-clock', 'turn-clock-bar', 'timer-toggle', 'upgrade-time', 'upgrade-time-icon', 'upgrade-time-desc', 'upgrade-time-rank', 'upgrade-time-cost',
-      'pouch', 'enemy-skill', 'realm-map', 'training-skills', 'training-shop', 'defeat-shop', 'next-skill-chip',
+      'pouch', 'enemy-skill', 'title-journey', 'training-journey', 'training-reward', 'defeat-journey', 'defeat-foe', 'gate-reward', 'training-skills', 'training-shop', 'defeat-shop', 'next-skill-chip',
       'player-perks', 'training-perks', 'defeat-perks',
       'training-modal', 'training-eyebrow', 'training-sub', 'training-xp',
       'training-atk', 'training-hp', 'training-fallen', 'upgrade-atk', 'upgrade-hp',
@@ -190,6 +192,20 @@
   function loadBest() {
     const n = parseInt(lsGet(BEST_KEY), 10);
     return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function loadRewards() {
+    try {
+      const list = JSON.parse(lsGet(REWARDS_KEY));
+      return Array.isArray(list) ? Object.keys(E.PATHS).filter((id) => list.includes(id)) : [];
+    } catch (err) { return []; }
+  }
+
+  /** What a run has earned outlives it. */
+  function keepRewards() {
+    rewards = Object.keys(E.PATHS).filter((id) => rewards.includes(id) || state.rewards.includes(id));
+    for (const run of [state, state.replay && state.replay.back]) if (run) run.rewards = rewards.slice();
+    lsSet(REWARDS_KEY, JSON.stringify(rewards));
   }
 
   function setBest(stage) {
@@ -629,6 +645,7 @@
     dom.titleHero.innerHTML = P.hero(false, state ? myLook() : 0);
     dom.titlePrimaryLabel.textContent = state ? 'CONTINUE RIFT ' + pad(state.stage) : 'ENTER THE RIFT';
     dom.titleNew.hidden = !state;
+    renderJourney(dom.titleJourney);
     dom.titleNote.hidden = !oldRunEnded;
     setTimeout(() => {
       if (titleMode) {
@@ -659,7 +676,7 @@
     hideAllModals();
     hideTitle();
     oldRunEnded = false;
-    state = E.createRunState(undefined, everBeaten(), legacy);
+    state = E.createRunState(undefined, everBeaten(), legacy, rewards);
     state.logs = [{ type: 'system', text: 'A wild rift splits the dark. Seven runes hum in the quiet.' }];
     selected = null;
     locked = true;
@@ -1703,7 +1720,7 @@
     burstAt(to.x, to.y, palette, 48, 1.8);
     hitText(actor, hit, hit.damage, 'fire', 'big');
     if (hit.blocked > 0) floatText(to.x + (foe ? -46 : 46), to.y + 4, 'BLOCKED ' + hit.blocked, 'ward', 'sm');
-    showCallout('ERUPTION!', 'super', (foe ? state.enemy.name + ' · ' : '') + (hit.missed ? 'It missed' : hit.damage + ' damage'));
+    showCallout('ERUPTION!', 'super', (foe ? state.enemy.name + ' · ' : '') + (hit.missed ? 'It missed' : hit.damage + ' damage' + (hit.burning ? ' · BURNING' : '')));
     logEffect(hit);
     await wait(T(700));
   }
@@ -2287,6 +2304,8 @@
     state.player.xp = (state.player.xp || 0) + reward;
     state.stats.defeats = (state.stats.defeats || 0) + 1;
     const loot = E.collectLoot(state), unlocked = E.UNLOCKS.find((u) => u.id === state.newUnlock);
+    justWon = true;
+    keepRewards();
     E.offerPerks(state, newRng());
     setBest(stage + 1);
     saveState(); // before the animation, so closing the page cannot lose the win or its unlock
@@ -2576,7 +2595,7 @@
         note('insight', 'TIME', 'You have ' + (state ? E.turnSeconds(state) : 20) + ' seconds to swap, and camp can add more. Out of time passes your turn. If you both pass in a row, each of you takes a random attack and the board is recast.') +
         note('shop', 'SHOP AND ITEMS', 'Each win pays ' + E.coinsFor({}) + ' coins, a boss double. Spend them in camp or after a loss. Your bag holds ' + E.BAG_SIZE + ', and you can use one item a turn without losing it. A retry gives back what you used.') +
         note('lines', 'OLD RIFTS', 'In camp or after a loss you can fight a beaten rift again for half its XP. It gives nothing else, and losing there costs nothing.') +
-        note('', 'LAND', 'Tiles you match become your land, and are locked to your opponent for their next turn. Each rune matched on your own land adds ' + Math.round(E.landBonus(state ? state.player.perks.roots || 0 : 0) * 100) + '% to an attack. A match needs at least one tile outside your opponent\'s land. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them for damage.') +
+        note('', 'LAND', 'Tiles you match become your land, and are locked to your opponent for their next turn. Each rune matched on your own land adds ' + Math.round(E.landBonus(state ? state.player.perks.roots || 0 : 0) * 100) + '% to an attack. A match needs at least one tile outside your opponent\'s land. Fully enclose up to ' + (state && state.player.perks.border ? E.WIDE_CAPTURE : E.CAPTURE_LIMIT) + ' tiles (the board edge counts as a wall) to capture them for damage.') +
         note('', 'ERUPTION', 'With ' + (state ? E.eruptMin(state, 'player') : E.ERUPT_MIN) + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it.' + (known('insight') ? ' The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.' : '')) +
         note('', 'FURY', 'From turn ' + (E.FURY_AFTER + 1) + ' both sides hit harder, and harder again every turn, so no fight goes on forever.') +
         note('perks', 'PERKS', 'Pick one of three after every win, and one after a loss, once per monster. The same perk again makes it stronger.' + (owned.length ? ' Yours: ' + owned.map(([id, rank]) => esc(E.PERKS[id].name + ' ' + rank + '. ' + E.PERKS[id].desc(rank))).join(' ') : '')) +
@@ -2610,10 +2629,13 @@
     const card = (found, rift, art, name, text) => '<li class="find' + (found ? '' : ' is-far') + '"><span class="unlock-art" aria-hidden="true">' + (found ? art() : '?') + '</span>' +
       '<div><b>' + (found ? esc(name.toUpperCase()) : 'TO COME') + '</b><p>' + (found ? esc(text) : 'Beat rift ' + rift + '.') + '</p></div></li>';
     const looks = E.REALMS.map((realm, k) => ({ rift: (k + 1) * 3, name: k === 3 ? 'Gold Wayfarer' : 'Wayfarer ' + ['', 'II', 'III', 'IV'][k + 1], text: 'Earned by freeing ' + realm.name + '.' }));
-    const found = E.UNLOCKS.filter((u) => E.has({ beaten, legacy }, u.id)).length + looks.filter((l) => beaten >= l.rift).length;
-    dom.collectionBody.innerHTML = '<p class="training-sub">Found <strong>' + found + ' of ' + (E.UNLOCKS.length + looks.length) + '</strong>.</p>' +
+    const gifts = Object.keys(E.PATHS).map((path) => ({ path, got: rewards.includes(path), perk: E.PERKS[E.rewardOf(path)] }));
+    const found = E.UNLOCKS.filter((u) => E.has({ beaten, legacy }, u.id)).length + looks.filter((l) => beaten >= l.rift).length + rewards.length;
+    dom.collectionBody.innerHTML = '<p class="training-sub">Found <strong>' + found + ' of ' + (E.UNLOCKS.length + looks.length + gifts.length) + '</strong>.</p>' +
       '<button type="button" class="btn btn-ghost btn-wide" data-open-path>SEE THE FOUR HERO PATHS</button>' +
       '<h3 class="camp-heading">TOOLS</h3><ul class="finds">' + E.UNLOCKS.map((u) => card(E.has({ beaten, legacy }, u.id), u.rift, UNLOCK_ART[u.id], u.name, u.text)).join('') + '</ul>' +
+      '<h3 class="camp-heading">PATH REWARDS</h3><p class="camp-note">Beat rift 12 on a path, and its perk joins the ones you can be offered, in every run.</p><ul class="finds">' + gifts.map(({ path, got, perk }) =>
+        '<li class="find' + (got ? '' : ' is-far') + '"><span class="unlock-art" aria-hidden="true">' + P.path(path) + '</span><div><b>' + (got ? '' : E.PATHS[path].name.toUpperCase() + ': ') + esc(perk.name.toUpperCase()) + '</b><p>' + esc(perk.desc(1)) + (got ? '' : ' Not earned yet.') + '</p></div></li>').join('') + '</ul>' +
       '<h3 class="camp-heading">HERO LOOKS</h3><ul class="finds">' + looks.map((l, k) => card(beaten >= l.rift, l.rift, () => P.hero(false, k + 1), l.name, l.text)).join('') + '</ul>';
     openModal('collectionModal');
   }
@@ -2749,7 +2771,8 @@
     if (freed) dom.trainingSub.innerHTML = '<b>' + freed + ' is free.</b> ' + dom.trainingSub.innerHTML;
     applyUnlocks();
     renderUnlock();
-    renderRealmMap(nextStage);
+    renderReward(dom.trainingReward);
+    renderJourney(dom.trainingJourney);
     dom.trainingXp.textContent = String(p.xp);
     dom.trainingAtk.textContent = String(E.attackForRank(p.atkRank));
     dom.trainingHp.textContent = String(p.maxHp);
@@ -2781,16 +2804,78 @@
     dom.nextRiftBtn.innerHTML = state.perkOffer ? 'PICK A PERK FIRST' : pathPending() ? 'CHOOSE YOUR PATH <span aria-hidden="true">▶</span>' : 'FACE RIFT ' + pad(nextStage) + ' <span aria-hidden="true">▶</span>';
   }
 
+  // ---------------------------------------------------------------------------
+  // The journey: twelve stops through four realms, and the next thing to earn
+  // ---------------------------------------------------------------------------
   const REALM_COLORS = { gloom: '#5fc46b', frost: '#8fe3ff', ember: '#ff8a3d', void: '#e05fd0' };
+  /** The run as it waits outside a replay. */
+  const ownRun = () => (state && state.replay ? state.replay.back : state);
+  /** The rift to beat next. */
+  const riftAhead = () => { const run = ownRun(); return run ? run.stage + (run.phase === 'training' ? 1 : 0) : 1; };
 
-  /** The twelve rifts of this round, three to a realm. */
-  function renderRealmMap(nextStage) {
-    const size = E.REALMS.length * 3, first = nextStage - ((nextStage - 1) % size), here = E.realmOf(nextStage).index;
-    dom.realmMap.innerHTML = P.hero(false, myLook()) + '<ol aria-label="Realms">' + E.REALMS.map((realm, r) => {
-      const rifts = [0, 1, 2].map((k) => first + r * 3 + k), done = rifts.filter((n) => n < nextStage).length;
-      return '<li class="' + (r === here ? 'is-here' : r > here ? 'is-far' : '') + '" style="--realm:' + REALM_COLORS[realm.id] + '" aria-label="' + realm.name + ': ' + done + ' of 3 rifts cleared">' +
-        realm.name.toUpperCase() + '<span>' + rifts.map((n) => '<i class="' + (n < nextStage ? 'is-done' : n === nextStage ? 'is-next' : '') + '"></i>').join('') + '</span></li>';
-    }).join('') + '</ol>';
+  /** What the next goal is, and how to say it. */
+  function goalCard() {
+    const run = ownRun() || { beaten: everBeaten(), legacy, rewards }, ahead = riftAhead(), goal = E.nextGoal(run, ahead);
+    const beat = 'Beat rift ' + goal.rift;
+    let art, text;
+    if (goal.kind === 'unlock') {
+      const name = E.UNLOCKS.find((u) => u.id === goal.id).name;
+      art = UNLOCK_ART[goal.id]();
+      text = beat + ' to unlock ' + name.replace(/^The /, 'the ') + '.';
+    } else if (goal.kind === 'path') {
+      art = P.path(goal.path);
+      text = beat + ' on the ' + E.PATHS[goal.path].name + ' path to earn the perk ' + E.PERKS[goal.perk].name + ', for good.';
+    } else {
+      art = P.enemy(E.nextEnemy(goal.rift).kind);
+      text = beat + '\'s boss to ' + (!known('path') || goal.rift > 9 ? 'make your power stronger.' : 'shape your hero\'s path.');
+    }
+    // Past the last realm, a path's reward takes a new run.
+    const open = Object.keys(E.PATHS).find((id) => !run.rewards.includes(id));
+    const more = ahead > E.MILESTONE && open ? ' A new run on the ' + E.PATHS[open].name + ' path can earn ' + E.PERKS[E.rewardOf(open)].name + '.' : '';
+    return '<div class="goal"><span class="unlock-art" aria-hidden="true">' + art + '</span><p><b>NEXT GOAL</b>' + esc(text + more) + '</p></div>';
+  }
+
+  // Where the three stops of a realm sit, in hundredths of its box. The trail runs through them.
+  const STOPS = [[17, 68], [50, 34], [83, 62]];
+
+  let justWon = false; // the hero still has to walk on from the rift just cleared
+
+  function renderJourney(box) {
+    const ahead = riftAhead(), size = E.MILESTONE, first = ahead - ((ahead - 1) % size), here = E.realmOf(ahead).index, lap = (first - 1) / size + 1;
+    const hero = '<span class="journey-hero" aria-hidden="true">' + P.hero(false, E.heroLook(ahead)) + '</span>';
+    const stop = (n, k) => {
+      const boss = k === 2, unlock = E.UNLOCKS.find((u) => u.rift === n && !E.has(ownRun() || { beaten: everBeaten(), legacy }, u.id));
+      const art = boss ? P.enemy(E.nextEnemy(n).kind) : unlock ? UNLOCK_ART[unlock.id]() : '';
+      return '<span class="stop' + (boss ? ' is-boss' : '') + (unlock && !boss ? ' is-gift' : '') + (n < ahead ? ' is-done' : n === ahead ? ' is-next' : '') + '" style="left:' + STOPS[k][0] + '%;top:' + STOPS[k][1] + '%">' +
+        '<i>' + (n < ahead && !boss ? '' : art || n) + '</i>' + (n === ahead ? hero : '') + '</span>';
+    };
+    box.innerHTML = '<ol aria-label="Your journey' + (lap > 1 ? ', lap ' + lap : '') + '">' + E.REALMS.map((realm, r) => {
+      const rifts = [0, 1, 2].map((k) => first + r * 3 + k), done = rifts.filter((n) => n < ahead).length;
+      return '<li class="' + (r === here ? 'is-here' : r > here ? 'is-far' : 'is-past') + '" data-land="' + realm.id + '" style="--realm:' + REALM_COLORS[realm.id] + '" aria-label="' + realm.name + ': ' + done + ' of 3 rifts cleared">' +
+        '<svg class="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
+        '<polyline points="0,64 17,68 50,34 83,62 100,64"/><polyline class="walked" style="--walked:' + [0, 17, 50, 100][done] + '%" points="0,64 17,68 50,34 83,62 100,64"/></svg>' +
+        rifts.map(stop).join('') + '<b>' + realm.name.toUpperCase() + '</b></li>';
+    }).join('') + '</ol>' + (lap > 1 ? '<span class="journey-lap">LAP ' + lap + '</span>' : '') + goalCard();
+  }
+
+  /** The hero hops over from the stop before. */
+  function walkHero(box) {
+    if (REDUCED || (riftAhead() - 1) % E.MILESTONE === 0) return;
+    const hero = $('.journey-hero', box), stops = $$('.stop', box), at = stops.findIndex((el) => el.classList.contains('is-next'));
+    const a = rectCenter(stops[at - 1]), b = rectCenter(stops[at]), dx = a.x - b.x, dy = a.y - b.y, hops = 4;
+    const frames = Array.from({ length: hops * 2 + 1 }, (_, k) => {
+      const left = 1 - k / (hops * 2);
+      return { transform: 'translate(' + dx * left + 'px, ' + (dy * left - (k % 2 ? 9 : 0)) + 'px)' };
+    });
+    hero.animate(frames, { duration: 1100, delay: 350, easing: 'linear', fill: 'backwards' });
+  }
+
+  /** A path's perk, earned with the win just made. */
+  function renderReward(box) {
+    const perk = E.PERKS[state.newReward];
+    box.hidden = !perk;
+    box.innerHTML = perk ? '<span class="unlock-art" aria-hidden="true">' + P.path(perk.path) + '</span><div><h3>' + E.PATHS[perk.path].name.toUpperCase() + ' REWARD: ' + esc(perk.name.toUpperCase()) +
+      '</h3><p>' + esc(perk.desc(1)) + ' From now on you can be offered this perk, in every run.</p></div>' : '';
   }
 
   /** Three perk cards, or nothing once one is picked. The way on stays shut until then. */
@@ -2908,9 +2993,11 @@
 
   function openTrainingModal() {
     if (!state || state.phase !== 'training') return;
-    if (E.gateClosed(state)) { dom.gateHero.innerHTML = P.hero(false, E.heroLook(state.stage + 1)); playSfx('victory'); openModal('gateModal'); return; }
+    if (E.gateClosed(state)) { dom.gateHero.innerHTML = P.hero(false, E.heroLook(state.stage + 1)); renderReward(dom.gateReward); playSfx('victory'); openModal('gateModal'); return; }
     renderTraining();
     openModal('trainingModal');
+    if (justWon) walkHero(dom.trainingJourney);
+    justWon = false;
   }
 
   function onUpgradeClick(e) {
@@ -2990,6 +3077,10 @@
     dom.defeatBest.textContent = 'RIFT ' + pad(Math.max(bestStage, state.stage));
     dom.defeatFallen.textContent = String((state.stats && state.stats.defeats) || 0);
     dom.defeatTipText.textContent = tips[(state.stage + state.turn) % tips.length][1];
+    const foe = state.enemy, left = Math.max(1, Math.ceil(100 * foe.hp / foe.maxHp));
+    dom.defeatFoe.innerHTML = '<span aria-hidden="true">' + P.enemy(foe.kind) + '</span><p>' + esc(foe.name) + ' had <b>' + foe.hp + ' of ' + foe.maxHp + '</b> health left.' + (left <= 25 ? ' So close!' : '') +
+      '<i aria-hidden="true"><u style="width:' + left + '%"></u></i></p>';
+    renderJourney(dom.defeatJourney);
     renderPerkChoice(dom.defeatPerks, 'TAKE A PERK FOR THE REMATCH', dom.retryBtn);
     renderShop(dom.defeatShop);
     if (known('path')) renderPathCard(dom.defeatPath);
@@ -3220,12 +3311,14 @@
     updateSoundLabels();
     timerOn = lsGet(TIMER_KEY) !== '0';
     bestStage = loadBest();
+    rewards = loadRewards();
     const saved = loadSavedState(), before = parseInt(lsGet(LEGACY_KEY), 10);
     if (saved) {
       state = saved;
       // Earlier versions stored the rift being fought. What was ever beaten stays unlocked.
       bestStage = Math.max(bestStage, state.stage, state.beaten + 1);
       state.beaten = everBeaten();
+      keepRewards();
     }
     legacy = before >= 0 ? before : everBeaten();
     lsSet(LEGACY_KEY, legacy);

@@ -714,12 +714,13 @@
     const scorched = scorch(state, actor);
     const hit = me.hp > 0 ? strike(state, actor, null, eruptDamage(state, actor), [], false) : { damage: 0, blocked: 0 };
     me.power = power;
-    if (hit.damage > 0 && perk(state, actor, 'scorch')) setBurning(state, actor, attackOf(state, actor) * SCORCH_BURN);
+    const burning = hit.damage > 0 && perk(state, actor, 'scorch') > 0;
+    if (burning) setBurning(state, actor, attackOf(state, actor) * SCORCH_BURN);
     beginMove(state, actor);
     cells.forEach((i) => { state.land[i] = 0; });
     state.recent[actor] = [];
     state.passes = 0;
-    return Object.assign({ type: 'erupt', actor, tiles, cells, scorched }, hit);
+    return Object.assign({ type: 'erupt', actor, tiles, cells, scorched, burning }, hit);
   }
 
   // ---------------------------------------------------------------------------
@@ -1357,6 +1358,7 @@
     state.beaten = Math.max(state.beaten, state.stage);
     const path = state.stage === MILESTONE && p.hero ? p.hero.path : null, reward = path && !state.rewards.includes(path) ? rewardOf(path) : null;
     if (reward) state.rewards = state.rewards.concat(path);
+    state.newReward = reward;
     if (!has(state, 'skills')) return { coins, reward, skill: null };
     if (own) own.level += 1;
     else if (p.skills.length < SKILL_SLOTS) p.skills.push({ id, level: 1, energy: 0 });
@@ -1620,6 +1622,7 @@
       beaten,
       legacy,
       rewards: rewards.slice(), // the paths that have earned their perk, in this run or an earlier one
+      newReward: null, // the perk this win has just earned
       replay: null,
       newUnlock: null,
       fury: true,
@@ -1659,7 +1662,7 @@
 
   function advanceStage(state, rng) {
     state.stage += 1;
-    state.newUnlock = null;
+    state.newUnlock = state.newReward = null;
     state.skillOffer = null;
     state.enemy = nextEnemy(state.stage, state.seed);
     beginStage(state, rng);
@@ -1681,7 +1684,7 @@
     if (!Number.isInteger(stage) || stage < 1 || stage > topReplay(state)) return false;
     const back = JSON.parse(JSON.stringify(state));
     state.player = JSON.parse(JSON.stringify(purse(state)));
-    Object.assign(state, { replay: { back }, stage, enemy: nextEnemy(stage, state.seed), perkOffer: null, skillOffer: null, newUnlock: null, logs: [] });
+    Object.assign(state, { replay: { back }, stage, enemy: nextEnemy(stage, state.seed), perkOffer: null, skillOffer: null, newUnlock: null, newReward: null, logs: [] });
     beginStage(state, rng);
     return true;
   }
@@ -1810,6 +1813,7 @@
       const won = s.phase === 'training' ? s.stage : s.stage - 1, hero = s.player.hero;
       s.rewards = s.replay ? s.replay.back.rewards : won >= MILESTONE && hero && Object.hasOwn(PATHS, hero.path) ? [hero.path] : [];
     }
+    if (s.newReward === undefined) s.newReward = null;
     if (s.newUnlock === undefined || s.newUnlock === 'land') s.newUnlock = null;
     if (s.gateSeen === undefined) s.gateSeen = false;
     if (s.guard === undefined) s.guard = { by: 'player', cells: [] };
@@ -1869,6 +1873,7 @@
       isValidBoard(s.board) && isCount(s.beaten) && isCount(s.legacy) && isCount(s.seed) &&
       Array.isArray(s.rewards) && new Set(s.rewards).size === s.rewards.length && s.rewards.every((id) => typeof id === 'string' && Object.hasOwn(PATHS, id)) &&
       (s.replay === null || (!!s.replay && !!s.replay.back && s.replay.back.replay === null && s.replay.back.phase !== 'idle' && isValidState(s.replay.back))) && typeof s.gateSeen === 'boolean' &&
+      (s.newReward === null || s.rewards.some((id) => rewardOf(id) === s.newReward)) &&
       (s.newUnlock === null || UNLOCKS.some((u) => u.id === s.newUnlock)) &&
       Array.isArray(s.land) && s.land.length === SIZE && s.land.every((v) => v === 0 || v === 1 || v === 2) &&
       !!s.guard && ['player', 'enemy'].includes(s.guard.by) && isCellList(s.guard.cells) && isCellList(s.guard.held || []) && isCellList(s.pending) &&
@@ -1885,7 +1890,7 @@
 
   return {
     COLS, ROWS, SIZE, COLORS, ATTACK_COLORS, ORDER, SCALES, COLOR_META,
-    SIZE_MULT, ELEMENT_MULT, WARD_BLOCK, POWER_BONUS, HEAL_SHARE, LAND_BONUS, CAPTURE_LIMIT,
+    SIZE_MULT, ELEMENT_MULT, WARD_BLOCK, POWER_BONUS, HEAL_SHARE, LAND_BONUS, CAPTURE_LIMIT, WIDE_CAPTURE,
     BOSS_HP_MULT, BOSS_ATK_MULT, BOSS_START_WARD, BOSS_START_POWER, UNLOCKS, has, gateClosed, MILESTONE,
     attackForRank, maxHpForRank, upgradeCost, rewardForStage, attackOf, turnSeconds, SECONDS_STEP,
     makeRng, areAdjacent, findClusters, swapped, readSwap, readMove, hasFoothold, PERKS, offerPerks, offerMercy, choosePerk, landBonus, guardedCells, legalMoves,
