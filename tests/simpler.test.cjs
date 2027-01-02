@@ -118,7 +118,7 @@ test('Meltdown sets the other side burning and plants nothing', () => {
 });
 
 test('each unlock is missing before its rift is beaten and there after it, in a new run and after a reload', () => {
-  assert.deepEqual(E.UNLOCKS.map((u) => [u.rift, u.id]), [[1, 'lines'], [2, 'bomb'], [3, 'path'], [4, 'skills'], [5, 'shop'], [6, 'land'], [7, 'perks'], [8, 'effects']]);
+  assert.deepEqual(E.UNLOCKS.map((u) => [u.rift, u.id]), [[1, 'lines'], [2, 'bomb'], [3, 'path'], [4, 'skills'], [5, 'shop'], [6, 'perks'], [7, 'effects']]);
   const s = E.createRunState(3, 0), rng = E.makeRng(3);
   for (let rift = 1; rift <= 9; rift++) {
     assert.equal(s.stage, rift);
@@ -144,11 +144,9 @@ test('what is locked does nothing, for either side', () => {
   s = fight([...four, [4, 4, 'fire']], 1); play(s, 'player', ...swap);
   assert.deepEqual(s.specials.filter(Boolean), ['col'], '5 in a line still gives a line block before bombs');
   for (const side of ['player', 'enemy']) {
-    s = fight(four, 5); play(s, side, ...swap, true);
-    assert.ok(s.land.every((v) => v === 0)); s.land.fill(side === 'player' ? 1 : 2); assert.equal(E.canErupt(s, side), false);
     const hit = (color, beaten) => { const t = fight([], beaten); E.applyCluster(t, { color, n: 5, cells: [] }, side, false, () => 0); return t[side === 'player' ? 'enemy' : 'player']; };
     for (const [color, key] of [['fire', 'burn'], ['water', 'chilled'], ['water', 'soaked'], ['lightning', 'stunned'], ['bronze', 'tripped']]) {
-      assert.ok(!hit(color, 7)[key]); assert.ok(hit(color, 8)[key]);
+      assert.ok(!hit(color, 6)[key]); assert.ok(hit(color, 7)[key]);
     }
   }
   s = fight([], 3); s.enemy.energy = 6; assert.equal(E.enemySkill(s, E.makeRng(1)), null);
@@ -158,7 +156,6 @@ test('what is locked does nothing, for either side', () => {
   assert.ok(E.applyCluster(s, { color: 'fire', n: 3, cells: [] }, 'player', false).damage > plain);
   s = E.createRunState(1, 0); s.phase = 'training'; s.player.coins = 500; assert.equal(E.buyItem(s, 'potion'), false);
   E.offerPerks(s, E.makeRng(1)); assert.equal(s.perkOffer, null);
-  s = E.createRunState(1, 4); s.player.skills = [{ id: 'ooze', level: 1, energy: 6 }]; assert.equal(E.canUseSkill(s, 'player', 0), false, 'Ooze needs land');
 });
 
 test('monsters grow by smaller and smaller steps, a boss\'s extra lasts one fight, and there is no last rift', () => {
@@ -269,20 +266,48 @@ test('careful play clears at least twice as many rifts as random play', () => {
   assert.ok(careful >= 2 * random);
 });
 
-test('skills about land wait for land: nobody charges, wins or uses them before it', () => {
+test('skills about land work as soon as skills do, and no skill does before that', () => {
   const s = fight([[4, 0, 'heal'], [4, 1, 'heal'], [4, 2, 'fire'], [5, 2, 'heal']], 4);
   s.player.skills = [{ id: 'ooze', level: 1, energy: 0 }];
-  assert.equal(E.skillWorks(s, 'ooze'), false); assert.equal(E.skillWorks(s, 'bramble'), true);
-  play(s, 'player', at(4, 2), at(5, 2)); assert.equal(s.player.skills[0].energy, 0);
+  play(s, 'player', at(4, 2), at(5, 2)); assert.equal(s.player.skills[0].energy, 3);
   const foes = fight([[4, 0, 'heal'], [4, 1, 'heal'], [4, 2, 'fire'], [5, 2, 'heal']], 4);
   foes.enemy.skill = 'ooze';
-  play(foes, 'enemy', at(4, 2), at(5, 2)); assert.equal(foes.enemy.energy, 0);
+  play(foes, 'enemy', at(4, 2), at(5, 2)); assert.equal(foes.enemy.energy, 3);
   s.enemy.skill = 'ooze'; s.phase = 'training'; s.player.skills = [];
-  assert.equal(E.collectLoot(s).skill, null, 'the slime keeps its Ooze'); assert.deepEqual(s.player.skills, []);
+  E.collectLoot(s); assert.equal(s.player.skills[0].id, 'ooze');
   const early = fight([], 1); early.player.skills = [{ id: 'ignite', level: 1, energy: 6 }];
   assert.equal(E.canUseSkill(early, 'player', 0), false, 'a skill saved by the live version waits for its unlock');
   assert.equal(early.player.skills.length, 1);
 });
+
+test('land and eruptions work in a brand new player\'s first fight, and monsters erupt once their plan shows', () => {
+  const s = fight(FIRE([[4, 0], [4, 1], [5, 2]]), 0);
+  play(s, 'player', at(4, 2), at(5, 2), true); assert.ok(E.landCount(s, 'player') >= 3);
+  for (const [beaten, monster] of [[0, false], [2, false], [3, true]]) {
+    const t = fight([], beaten);
+    t.land.fill(1); assert.equal(E.canErupt(t, 'player'), true); t.land.fill(2); assert.equal(E.canErupt(t, 'enemy'), monster);
+  }
+  const camp = E.createRunState(2, 6); camp.newUnlock = 'land'; E.upgradeSave(camp); assert.equal(camp.newUnlock, null); assert.ok(E.isValidState(camp), 'a save that was announcing land still loads');
+});
+
+test('fury: both sides hit harder each turn after the seventh', () => {
+  const hit = (turn, side) => { const s = fight([]); s.turn = turn; return E.applyCluster(s, { color: 'fire', n: 3, cells: [] }, side, false, () => 1).damage; };
+  for (const side of ['player', 'enemy']) {
+    assert.equal(hit(7, side), hit(1, side)); assert.ok(hit(8, side) > hit(7, side)); assert.ok(hit(15, side) >= 2.9 * hit(7, side));
+  }
+});
+
+// Whatever is unlocked and however someone plays, a fight must not drag on.
+for (const [who, style, options, typical] of [['a new player', 'casual', { beaten: 0 }, 10], ['a new player who never erupts', 'casual', { beaten: 0, eruptAt: 99 }, 15],
+  ['a new player who swaps at random', 'random', { beaten: 0 }, 12], ['a player with everything', 'casual', {}, 8]]) {
+  test('no fight drags on for ' + who, () => {
+    const turns = {}; let longest = 0;
+    for (let seed = 1; seed <= 60; seed++) simulateRun(seed, style, (ev, s) => { longest = Math.max(longest, s.turn); if (ev.type === 'cleared') (turns[s.stage] = turns[s.stage] || []).push(ev.turn); }, Object.assign({ rifts: 8 }, options));
+    const middle = Object.values(turns).map((t) => t.sort((a, b) => a - b)[t.length >> 1]);
+    console.log('    ' + who + ': typical win by rift ' + middle.join(' ') + ', longest fight ' + longest);
+    assert.ok(Math.max(...middle) <= typical); assert.ok(longest <= 20);
+  });
+}
 
 test('a stun that blocks the only swaps does not replace the board', () => {
   const s = fight(FIRE([[4, 0], [4, 1], [5, 2]])), before = s.board.join();

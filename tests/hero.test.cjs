@@ -276,8 +276,8 @@ test('a replay pays half XP and changes nothing else, won or lost, from camp or 
 });
 
 test('nobody loses an unlock to the new order', () => {
-  assert.deepEqual(E.UNLOCKS.map((u) => u.id), ['lines', 'bomb', 'path', 'skills', 'shop', 'land', 'perks', 'effects']);
-  const old = { skills: 3, shop: 4, land: 5, perks: 6, effects: 7 };
+  assert.deepEqual(E.UNLOCKS.map((u) => u.id), ['lines', 'bomb', 'path', 'skills', 'shop', 'perks', 'effects']);
+  const old = { skills: 3, shop: 4, perks: 6, effects: 7 };
   for (let beaten = 0; beaten <= 8; beaten++) {
     const s = copy(E.createRunState(2, beaten)); delete s.legacy; delete s.seed; delete s.replay;
     for (const p of [s.player, s.stageStart.player]) { delete p.hero; delete p.forks; delete p.used.power; }
@@ -300,8 +300,8 @@ test('locks set between two swaps hold the other side, whether the second swap i
 });
 
 test('the monster and the hints plan with a kept unlock too', () => {
-  const s = fight(lineUp('fire')); s.beaten = 5; s.legacy = 0; const without = E.evaluateMove(s, E.legalMoves(s, 'player')[0], 'player').score;
-  s.legacy = 5; assert.ok(E.has(s, 'land'));
+  const s = fight(lineUp('fire')); s.player.skills = [{ id: 'ignite', level: 1, energy: 0 }]; s.beaten = 3; s.legacy = 0; const without = E.evaluateMove(s, E.legalMoves(s, 'player')[0], 'player').score;
+  s.legacy = 3; assert.ok(E.has(s, 'skills'));
   assert.notEqual(E.evaluateMove(s, E.legalMoves(s, 'player')[0], 'player').score, without);
 });
 

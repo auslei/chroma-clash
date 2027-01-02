@@ -13,13 +13,16 @@
   const SOUND_KEY = 'chroma-clash-sound-v1';
   const TIMER_KEY = 'chroma-clash-timer-v1';
   const TUTORIAL_KEY = 'chroma-clash-tutorial-v1';
+  const TIPS_KEY = 'chroma-clash-tips-v1';
   const LEGACY_KEY = 'chroma-clash-legacy-v1';
   const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const T = (ms) => (REDUCED ? Math.max(25, Math.round(ms * 0.3)) : ms);
+  // Every pause between steps of a turn goes through here, so this sets the pace.
+  const PACE = 0.75;
+  const T = (ms) => (REDUCED ? Math.max(25, Math.round(ms * 0.3)) : Math.round(ms * PACE));
   const pad = (n) => String(Math.max(0, Number(n) || 0)).padStart(2, '0');
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -53,9 +56,9 @@
     ['', 'Stuck? Fight an old rift again for XP. Losing there costs nothing.'],
     ['skills', 'Clear runes of the colour the monster\'s skill charges on. Each one takes charge off it.'],
     ['shop', 'A potion costs no turn. Drink it before you are in danger, not after.'],
-    ['land', 'Land you have just taken is locked to the monster for a turn. Take the tiles it needs.'],
-    ['land', 'Your land is ammunition. Erupt with ' + E.ERUPT_MIN + ' tiles, or wait for a bigger blast.'],
-    ['land', 'If the monster is about to erupt, match on its land to bring it below ' + E.ERUPT_MIN + ' tiles.'],
+    ['', 'Land you have just taken is locked to the monster for a turn. Take the tiles it needs.'],
+    ['', 'Your land is ammunition. Erupt with ' + E.ERUPT_MIN + ' tiles, or wait for a bigger blast.'],
+    ['insight', 'If the monster is about to erupt, match on its land to bring it below ' + E.ERUPT_MIN + ' tiles.'],
     ['effects', 'Frost the monster with ice, then strike with lightning for double damage.'],
     ['effects', 'Matching 5 attack runes always lands the burn, chill or stun.']
   ];
@@ -835,7 +838,7 @@
 
   /** The monster's skill and how close it is. */
   function renderEnemySkill() {
-    dom.enemySkill.hidden = !E.skillWorks(state, E.skillOf(state.enemy));
+    dom.enemySkill.hidden = !known('skills');
     const { id, energy, cost } = E.readSkill(state, 'enemy'), skill = E.SKILLS[id], ready = energy >= cost;
     const text = skill.name + ', ' + energy + ' of ' + cost + ' charged. ' + skill.desc + ' It charges on ' + runeNames([skill.rune]) + ' runes, and by ' + E.ENEMY_CHARGE + ' on each of its turns. Clear them yourself to take charge off it.';
     dom.enemySkill.className = 'enemy-skill tone--' + skill.rune + (ready ? ' is-ready' : '');
@@ -860,8 +863,6 @@
     screech: 'The monster has no charge to lose.'
   };
 
-  const NEEDS_LAND = 'It needs land. Beat rift 6 to unlock that.';
-
   /** What one of your skill or item buttons shows and says. */
   function pouchEntry(kind, slot) {
     if (kind === 'item') {
@@ -876,7 +877,7 @@
     }
     const { id, energy, cost } = E.readSkill(state, 'player', slot), skill = E.SKILLS[id], usable = E.canUseSkill(state, 'player', slot);
     return { name: skill.name, desc: skill.desc, usable, art: P.enemy(skill.kind), tone: skill.rune, meter: pips(energy, cost),
-      why: usable ? '' : !E.skillWorks(state, id) ? NEEDS_LAND : energy < cost ? energy + ' of ' + cost + ' charged. Clear ' + E.COLOR_META[skill.rune].label.toLowerCase() + ' runes to fill it.'
+      why: usable ? '' : energy < cost ? energy + ' of ' + cost + ' charged. Clear ' + E.COLOR_META[skill.rune].label.toLowerCase() + ' runes to fill it.'
         : state.player.used.skill ? 'One skill a turn.' : SKILL_BLOCKED[id] };
   }
 
@@ -1090,7 +1091,7 @@
     $$('.tile.is-dropping', dom.board).forEach((el) => {
       const rows = Number(el.getAttribute('data-drop-rows')) || 1;
       const row = Math.floor(Number(el.getAttribute('data-index')) / COLS);
-      const delay = REDUCED ? 0 : (ROWS - 1 - row) * 16;
+      const delay = REDUCED ? 0 : (ROWS - 1 - row) * 12;
       el.style.setProperty('--drop-y', (-rows * step).toFixed(1) + 'px');
       el.style.setProperty('--drop-delay', delay + 'ms');
     });
@@ -1162,7 +1163,7 @@
     const p = state.player;
     if (tutorial) { setTurnPhase('idle', 'PRACTICE', lessonNow().title); return; }
     setTurnPhase('idle', p.encore === 2 ? 'SECOND SWAP' : p.stunned ? 'STUNNED' : p.chilled && clockOn() ? 'CHILLED' : 'YOUR TURN',
-      p.encore === 1 ? 'TWO SWAPS THIS TURN' : p.stunned ? 'NO ATTACK RUNES THIS TURN' : p.chilled && clockOn() ? 'HALF THE TIME. HURRY!' : 'MAKE A MATCH');
+      p.encore === 1 ? 'TWO SWAPS THIS TURN' : p.stunned ? 'NO ATTACK RUNES THIS TURN' : p.chilled && clockOn() ? 'HALF THE TIME. HURRY!' : E.fury(state) > 1 ? 'FURY +' + Math.round((E.fury(state) - 1) * 100) + '%: BOTH HIT HARDER' : 'MAKE A MATCH');
   }
 
   function setChain(wave) {
@@ -1423,7 +1424,7 @@
     if (!E.freshRunes(state, newRng())) return true;
     locked = true;
     showCallout('NEW RUNES!', 'gold', 'No swap was left');
-    pushLog('system', 'No swap was left, so new runes fell in.' + (known('land') ? ' Land stays.' : ''));
+    pushLog('system', 'No swap was left, so new runes fell in.' + ' Land stays.');
     playSfx('shuffle');
     renderBoard({ drops: new Array(N).fill(ROWS) });
     updateIntent();
@@ -2088,7 +2089,22 @@
     updateIntent();
     syncTiles();
     renderCodex();
+    if (state.turn === E.FURY_AFTER + 1) {
+      playSfx('enemyWarn');
+      showCallout('FURY!', 'super', 'Both sides hit harder every turn');
+      pushLog('system', 'Fury! Both sides hit harder every turn from now on.');
+    }
+    teach();
     openTurn();
+  }
+
+  /** Two tips, each shown once: the first land taken, and the first time there is enough to erupt. */
+  function teach() {
+    const seen = lsGet(TIPS_KEY) || '', tip = E.canErupt(state, 'player') ? 'erupt' : E.landCount(state, 'player') ? 'land' : '';
+    if (!tip || seen.includes(tip)) return;
+    lsSet(TIPS_KEY, seen + tip + ' ');
+    showToast(tip === 'land' ? 'The tiles you match become your land. Hold ' + E.eruptMin(state, 'player') + ' and you can erupt for a huge hit.'
+      : 'You have enough land. Press ERUPT to blow it up: it is your biggest hit.', 5000, true);
   }
 
   /** After the player's swap or eruption: the fight ends, Knight's Charge gives one more, or the monster goes. */
@@ -2557,8 +2573,9 @@
         note('insight', 'TIME', 'You have ' + (state ? E.turnSeconds(state) : 20) + ' seconds to swap, and camp can add more. Out of time passes your turn. If you both pass in a row, each of you takes a random attack and the board is recast.') +
         note('shop', 'SHOP AND ITEMS', 'Each win pays ' + E.coinsFor({}) + ' coins, a boss double. Spend them in camp or after a loss. Your bag holds ' + E.BAG_SIZE + ', and you can use one item a turn without losing it. A retry gives back what you used.') +
         note('lines', 'OLD RIFTS', 'In camp or after a loss you can fight a beaten rift again for half its XP. It gives nothing else, and losing there costs nothing.') +
-        note('land', 'LAND', 'Tiles you match become your land, and are locked to your opponent for their next turn. Each rune matched on your own land adds ' + Math.round(E.landBonus(state ? state.player.perks.roots || 0 : 0) * 100) + '% to an attack. A match needs at least one tile outside your opponent\'s land. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them for damage.') +
-        note('land', 'ERUPTION', 'With ' + (state ? E.eruptMin(state, 'player') : E.ERUPT_MIN) + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it. The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.') +
+        note('', 'LAND', 'Tiles you match become your land, and are locked to your opponent for their next turn. Each rune matched on your own land adds ' + Math.round(E.landBonus(state ? state.player.perks.roots || 0 : 0) * 100) + '% to an attack. A match needs at least one tile outside your opponent\'s land. Fully enclose up to ' + E.CAPTURE_LIMIT + ' tiles (the board edge counts as a wall) to capture them for damage.') +
+        note('', 'ERUPTION', 'With ' + (state ? E.eruptMin(state, 'player') : E.ERUPT_MIN) + ' or more land you can spend your turn to blow it all up. More land hits harder, up to ' + E.ERUPT_FULL + ' tiles. You keep the land you took on your last turn. Wards block it.' + (known('insight') ? ' The monster can erupt too, and warns you first: cut its land below ' + E.ERUPT_MIN + ' to stop it.' : '')) +
+        note('', 'FURY', 'From turn ' + (E.FURY_AFTER + 1) + ' both sides hit harder, and harder again every turn, so no fight goes on forever.') +
         note('perks', 'PERKS', 'Pick one of three after every win, and one after a loss, once per monster. The same perk again makes it stronger.' + (owned.length ? ' Yours: ' + owned.map(([id, rank]) => esc(E.PERKS[id].name + ' ' + rank + '. ' + E.PERKS[id].desc(rank))).join(' ') : '')) +
         note('effects', 'ATTACK EFFECTS', 'Fire can burn for 3 turns. Ice can chill: half the time for you, missed moves for the monster. Lightning can stun: no attack runes next turn. Bronze can trip: the next turn is lost. The odds are 15% for a match of 3, 35% for 4 and certain for 5, and half that for a trip. Nobody is stunned or tripped two turns in a row.') +
         note('', 'CHAINS', 'Falling runes that line up work at half strength and never spend your power. If no swap is left, new runes fall in.') +
@@ -2574,7 +2591,7 @@
   const blockArt = (kind) => '<span class="block-art">' + P.tile('fire') + '<i class="special special--' + kind + '"></i></span>';
   const UNLOCK_ART = {
     lines: () => blockArt('row') + blockArt('col'), bomb: () => blockArt('bomb'), path: () => P.path('flame'), skills: () => P.enemy('slime'), shop: () => P.item('potion'),
-    land: () => '<span class="land-art">' + P.tile('bronze') + '</span>', perks: () => P.tile('power'), effects: () => P.tile('water')
+    perks: () => P.tile('power'), effects: () => P.tile('water')
   };
 
   function renderUnlock() {
@@ -2752,7 +2769,7 @@
     dom.nextBossNote.hidden = !next.isBoss;
     dom.nextBossNote.textContent = bossBoonText(next);
     dom.nextEnemySprite.innerHTML = P.enemy(next.kind);
-    dom.nextSkillChip.hidden = !E.skillWorks(state, E.skillOf(next));
+    dom.nextSkillChip.hidden = !known('skills');
     dom.nextSkillChip.textContent = 'SKILL: ' + E.SKILLS[E.skillOf(next)].name.toUpperCase();
     dom.nextSkillChip.title = E.SKILLS[E.skillOf(next)].desc;
     renderPerkChoice(dom.trainingPerks, 'PICK A PERK · FREE', dom.nextRiftBtn);
@@ -2794,7 +2811,7 @@
     dom.trainingSkills.hidden = !state.player.skills.length;
     if (!known('skills')) return;
     const offer = state.skillOffer, won = E.skillOf(state.enemy);
-    const line = (own) => esc(E.SKILLS[own.id].desc) + (!E.skillWorks(state, own.id) ? ' ' + NEEDS_LAND : ' Fills with ' + E.skillCost(own.level) + ' ' + E.COLOR_META[E.SKILLS[own.id].rune].label.toLowerCase() + ' runes.');
+    const line = (own) => esc(E.SKILLS[own.id].desc) + ' Fills with ' + E.skillCost(own.level) + ' ' + E.COLOR_META[E.SKILLS[own.id].rune].label.toLowerCase() + ' runes.';
     dom.trainingSkills.innerHTML = '<h3 class="camp-heading">YOUR SKILLS</h3>' +
       (offer ? '<p class="camp-note"><b>' + esc(E.SKILLS[offer.id].name.toUpperCase()) + '</b> ' + line(offer) + ' You can carry two: tap one to trade it, or move on without it.</p>' : '') +
       '<div class="upgrade-grid upgrade-grid--pair">' + state.player.skills.map((own, slot) => {
@@ -3039,8 +3056,10 @@
     showToast(next ? 'Sound on.' : 'Sound muted.');
   }
 
-  function showToast(message, ms) {
+  /** tip: up out of the way of the buttons. */
+  function showToast(message, ms, tip) {
     if (!dom.toast) return;
+    dom.toast.classList.toggle('toast--tip', !!tip);
     dom.toast.textContent = message;
     dom.toast.hidden = false;
     dom.toast.style.animation = 'none';

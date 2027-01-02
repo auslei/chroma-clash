@@ -83,15 +83,14 @@
     { rift: 3, id: 'path', name: 'Hero Paths', text: 'Pick one of four paths. Its power charges on its own colour, and each boss lets you shape it.' },
     { rift: 4, id: 'skills', name: 'Skills', text: 'Beat a monster to win its skill. Clear runes of its colour to fill it, then tap it to use it.' },
     { rift: 5, id: 'shop', name: 'The Shop', text: 'Spend coins on potions and other items in camp. Tap one in a fight to use it.' },
-    { rift: 6, id: 'land', name: 'Land', text: 'Tiles you match become your land, locked to the monster for a turn. Hold ' + ERUPT_MIN + ' to erupt.' },
-    { rift: 7, id: 'perks', name: 'Perks', text: 'Pick one of three lasting boosts after every win.' },
-    { rift: 8, id: 'effects', name: 'Attack Effects', text: 'Fire can burn, ice chill, lightning stun and bronze trip. Bigger matches make it likelier.' }
+    { rift: 6, id: 'perks', name: 'Perks', text: 'Pick one of three lasting boosts after every win.' },
+    { rift: 7, id: 'effects', name: 'Attack Effects', text: 'Fire can burn, ice chill, lightning stun and bronze trip. Bigger matches make it likelier.' }
   ];
   const ALL_UNLOCKED = UNLOCKS.length;
   // The turn clock, the monster's plan and its weak and tough spots come with the second realm.
   const NEEDED = UNLOCKS.reduce((out, u) => Object.assign(out, { [u.id]: u.rift }), { insight: 3 });
   // These used to come a rift earlier. Players who had them by then keep them.
-  const NEEDED_BEFORE = { skills: 3, shop: 4, land: 5, perks: 6, effects: 7 };
+  const NEEDED_BEFORE = { skills: 3, shop: 4 };
   /** True once the rift that unlocks this has been beaten, in this run or an earlier one. */
   const has = (state, id) => state.beaten >= NEEDED[id] || state.legacy >= NEEDED_BEFORE[id];
   const MILESTONE = 12;
@@ -253,8 +252,14 @@
     return (BASE_SECONDS + SECONDS_STEP * state.player.timeRank) * (state.player.chilled ? 0.5 : 1);
   }
 
+  // A fight must not drag on: after this many turns both sides hit harder, and more so every turn.
+  const FURY_AFTER = 7;
+  const FURY_STEP = 0.25;
+  const fury = (state) => 1 + FURY_STEP * Math.max(0, state.turn - FURY_AFTER);
+
+  /** Attack right now, fury included. */
   function attackOf(state, actor) {
-    return actor === 'enemy' ? state.enemy.attack : attackForRank(state.player.atkRank);
+    return (actor === 'enemy' ? state.enemy.attack : attackForRank(state.player.atkRank)) * fury(state);
   }
 
   function makeRng(seed) {
@@ -639,7 +644,6 @@
    * Tiles that change hands are guarded through the opponent's next turn.
    */
   function claimLand(state, cells, actor) {
-    if (!has(state, 'land')) return { actor, captured: [], damage: 0 };
     const owner = LAND_ID[actor];
     const taken = cells.filter((i) => state.land[i] !== owner);
     cells.forEach((i) => { state.land[i] = owner; });
@@ -682,7 +686,8 @@
   }
 
   const eruptMin = (state, actor) => ERUPT_MIN - perk(state, actor, 'vent');
-  const canErupt = (state, actor) => has(state, 'land') && landCount(state, actor) >= eruptMin(state, actor);
+  /** Monsters only erupt once the player can see their plan, so it never comes without a warning. */
+  const canErupt = (state, actor) => (actor === 'player' || has(state, 'insight')) && landCount(state, actor) >= eruptMin(state, actor);
 
   /** Eruption damage before wards, for the land held now. */
   function eruptDamage(state, actor) {
@@ -1028,11 +1033,8 @@
   }
 
   /** Cleared runes charge their owner's skills. The player's also take charge off the monster's. */
-  const LAND_SKILLS = ['ooze', 'quake', 'step'];
-  /** Skills wait for their unlock, and those about land for land as well. */
-  const skillWorks = (state, id) => has(state, 'skills') && (has(state, 'land') || !LAND_SKILLS.includes(id));
   /** How much charge these runes give a skill. */
-  const chargeFrom = (state, id, colors) => (skillWorks(state, id) ? colors.filter((c) => c === SKILLS[id].rune).length : 0);
+  const chargeFrom = (state, id, colors) => (has(state, 'skills') ? colors.filter((c) => c === SKILLS[id].rune).length : 0);
 
   function gainEnergy(state, actor, colors) {
     const count = (id) => chargeFrom(state, id, colors), foe = state.enemy;
@@ -1049,7 +1051,7 @@
   function canUseSkill(state, actor, slot) {
     const skill = readSkill(state, actor, slot), foe = state[opponent(actor)];
     if (!skill || skill.energy < skill.cost || (actor === 'player' && state.player.used.skill)) return false;
-    if (!skillWorks(state, skill.id)) return false;
+    if (!has(state, 'skills')) return false;
     if (skill.id === 'drain') return foe.ward > 0 || foe.power > 0;
     if (skill.id === 'snap') return !foe.chilled;
     if (skill.id === 'harden') return state[actor].ward < HARDEN_WARD;
@@ -1336,7 +1338,7 @@
     state.newUnlock = found ? found.id : null;
     if (state.enemy.isBoss) p.forks += 1;
     state.beaten = Math.max(state.beaten, state.stage);
-    if (!skillWorks(state, skillOf(state.enemy))) return { coins, skill: null };
+    if (!has(state, 'skills')) return { coins, skill: null };
     if (own) own.level += 1;
     else if (p.skills.length < SKILL_SLOTS) p.skills.push({ id, level: 1, energy: 0 });
     else state.skillOffer = { id, level: 1, energy: 0 };
@@ -1765,7 +1767,8 @@
     if (s.seed === undefined) s.seed = 1;
     if (s.replay === undefined) s.replay = null;
     if (s.replay) upgradeSave(s.replay.back);
-    if (s.newUnlock === undefined) s.newUnlock = null;
+    // Land used to be an unlock. A camp that was announcing it has nothing to announce.
+    if (s.newUnlock === undefined || s.newUnlock === 'land') s.newUnlock = null;
     if (s.gateSeen === undefined) s.gateSeen = false;
     if (s.guard === undefined) s.guard = { by: 'player', cells: [] };
     if (s.pending === undefined) s.pending = [];
@@ -1834,7 +1837,7 @@
     makeRng, areAdjacent, findClusters, swapped, readSwap, readMove, hasFoothold, PERKS, offerPerks, offerMercy, choosePerk, landBonus, guardedCells, legalMoves,
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, eruptMin, ERUPT_MIN, ERUPT_FULL, blastCells, lockedFor,
-    applyCluster, skillWorks, freshRunes, startTurn, skipTurn, stunBlocks,
+    applyCluster, fury, FURY_AFTER, freshRunes, startTurn, skipTurn, stunBlocks,
     PATHS, POWER_COST, POWER_CHARGE, powerLevel, canChangePath, pathTree, choosePath, forkOpen, chooseFork, canUsePower, usePower, topReplay, startReplay, finishReplay,
     SKILLS, SKILL_SLOTS, ENEMY_CHARGE, skillOf, coinsFor, skillCost, readSkill, canUseSkill, useSkill, enemySkill, endSwap,
     ITEMS, BAG_SIZE, FLASK_MULT, POTION_SHARE, canUseItem, useItem, purse, canBuyItem, buyItem, collectLoot, swapSkill, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,

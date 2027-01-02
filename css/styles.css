@@ -266,7 +266,7 @@ body.is-roused .portal-ring::before { animation-duration: 5s; }
 
 /* What is not unlocked yet stays off the page. game.js sets the no- classes. */
 body.no-lines [data-needs="lines"], body.no-bomb [data-needs="bomb"], body.no-skills [data-needs="skills"], body.no-insight [data-needs="insight"],
-body.no-shop [data-needs="shop"], body.no-path [data-needs="path"], body.no-land [data-needs="land"] { display: none !important; }
+body.no-shop [data-needs="shop"], body.no-path [data-needs="path"] { display: none !important; }
 #enemy-skill[hidden], .next-enemy-chips [hidden] { display: none; }
 .unlock { display: flex; align-items: center; gap: 14px; margin: 0 0 13px; padding: 12px 14px; background: linear-gradient(90deg, #3a2a08, #171030); border: 2px solid var(--yellow); box-shadow: 0 0 18px rgba(255, 211, 72, .28); animation: unlockIn .5s cubic-bezier(.2, 1.4, .4, 1) both; }
 .unlock[hidden] { display: none; }
@@ -275,9 +275,8 @@ body.no-shop [data-needs="shop"], body.no-path [data-needs="path"], body.no-land
 .unlock p { margin: 0; color: #fff; font-size: 15px; font-weight: 700; line-height: 1.3; }
 .unlock-art { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; min-height: 44px; color: var(--dim); font-family: var(--font-display); font-size: 16px; }
 .unlock-art > svg { width: 40px; height: 40px; }
-.block-art, .land-art { position: relative; display: grid; place-items: center; width: 42px; height: 42px; background: #15102f; }
-.block-art svg, .land-art svg { width: 30px; height: 30px; }
-.land-art { background: rgba(55, 211, 198, .35); box-shadow: inset 0 0 0 2px var(--you); }
+.block-art { position: relative; display: grid; place-items: center; width: 42px; height: 42px; background: #15102f; }
+.block-art svg { width: 30px; height: 30px; }
 .finds { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; text-align: left; }
 .find { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #0d0a21; border: 2px solid var(--yellow-d); }
 .find.is-far { border-color: var(--edge-soft); }
@@ -1076,7 +1075,7 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
 .tile.is-hint { border-color: var(--yellow-l); animation: hintPulse .9s steps(2, end) infinite; z-index: 3; }
 .tile.is-hint .tile-art { filter: drop-shadow(0 0 8px var(--yellow)); }
 .tile.is-swapping { z-index: 5; animation: tileSwapIn .16s ease-out both; }
-.tile.is-dropping { z-index: 3; animation: tileDrop .42s cubic-bezier(.2, .76, .32, 1) both; animation-delay: var(--drop-delay, 0ms); }
+.tile.is-dropping { z-index: 3; animation: tileDrop .32s cubic-bezier(.2, .76, .32, 1) both; animation-delay: var(--drop-delay, 0ms); }
 .tile.is-invalid { animation: tileRefuse .22s steps(2, end) 2; border-color: var(--red); filter: saturate(.55) brightness(.9); }
 .tile.is-matched { z-index: 2; border-color: rgba(255, 255, 255, .75); }
 .tile.is-matched .tile-art { filter: drop-shadow(0 0 11px var(--tile-color)) brightness(1.3); animation: matchQuiver .3s steps(2, end) infinite alternate; }
@@ -1519,6 +1518,7 @@ body.is-enemy-turn .board-frame { border-color: #b88a3c; filter: saturate(.9); }
   color: #fff5de; font-size: 14px; font-weight: 700; line-height: 1.3; text-align: center;
   animation: toastIn .2s steps(3, end) both;
 }
+.toast.toast--tip { bottom: auto; top: calc(var(--header-h) + 6px); width: max-content; }
 
 /* --------------------------------------------------------------------------
    Motion

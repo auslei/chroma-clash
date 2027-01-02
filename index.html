@@ -202,7 +202,7 @@
         </div>
 
         <div class="board-frame" id="board-frame">
-          <div class="land-bar" id="land-bar" data-needs="land" role="img" aria-label="Territory: you 0, monster 0">
+          <div class="land-bar" id="land-bar" role="img" aria-label="Territory: you 0, monster 0">
             <b id="land-you">YOU 0</b>
             <span class="land-track"><i class="land-fill land-fill--you" id="land-fill-you"></i><i class="land-fill land-fill--foe" id="land-fill-foe"></i></span>
             <b id="land-foe">0 FOE</b>
@@ -211,7 +211,7 @@
         </div>
 
         <div class="action-row">
-        <button type="button" class="erupt-btn" id="erupt-btn" data-needs="land" disabled>
+        <button type="button" class="erupt-btn" id="erupt-btn" disabled>
           <i class="erupt-fill" id="erupt-fill" aria-hidden="true"></i>
           <span id="erupt-label">ERUPT · 0 / 8 LAND</span>
         </button>
@@ -273,7 +273,7 @@
           <div class="codex-rules">
             <p data-needs="lines"><b>BLOCKS</b> Match 4 to leave a row or column block. Match it again to clear its whole line. Only you can use it.</p>
             <p data-needs="bomb"><b>BOMB</b> Match 5 to leave a bomb. It clears the tiles around it.</p>
-            <p data-needs="land"><b>LAND</b> Tiles you match are locked to the monster for a turn. Matching on your own land adds 15% attack per rune. Enclose up to 8 tiles to capture them. Hold 8 to erupt.</p>
+            <p><b>LAND</b> Tiles you match are locked to the monster for a turn. Matching on your own land adds 15% attack per rune. Enclose up to 8 tiles to capture them. Hold 8 to erupt.</p>
           </div>
         </article>
       </section>

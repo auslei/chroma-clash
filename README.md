@@ -52,7 +52,7 @@ From rift 4 you have **20 seconds** to swap, and camp can add more. The clock pa
 
 ### One new thing at a time
 
-Rift 1 is just the board and two health bars. Until something is unlocked it is not on screen, not in the field guide, and the monster does not have it either.
+Rift 1 has the board, two health bars, and land to take and erupt. Until something is unlocked it is not on screen, not in the field guide, and the monster does not have it either.
 
 | Beat rift | Unlocks |
 | --- | --- |
@@ -61,9 +61,8 @@ Rift 1 is just the board and two health bars. Until something is unlocked it is 
 | 3 | Hero paths. The turn timer, the monster's plan and its weak spots also start |
 | 4 | Skills, for you and the monsters |
 | 5 | The shop |
-| 6 | Land and eruptions |
-| 7 | Perks |
-| 8 | Attack effects: burn, chill, stun and trip |
+| 6 | Perks |
+| 7 | Attack effects: burn, chill, stun and trip |
 
 Unlocks are yours for good, in every later run. The `COLLECTION` page shows what you have found and what is to come.
 
@@ -81,13 +80,14 @@ Unlocks are yours for good, in every later run. The `COLLECTION` page shows what
 
 Matches of 6 and 7 are stronger still. Only the strongest ward and power are kept.
 
-Burn, frost, chill, stun and trip start once rift 8 is beaten. Their chance grows with the match: 15% for 3, 35% for 4, certain for 5 or more. Trip has half those odds. Chains never cause effects, and nobody is stunned or tripped two turns in a row.
+Burn, frost, chill, stun and trip start once rift 7 is beaten. Their chance grows with the match: 15% for 3, 35% for 4, certain for 5 or more. Trip has half those odds. Chains never cause effects, and nobody is stunned or tripped two turns in a row.
 
 ### What makes it tactical
 
 - **Special blocks.** Match 4 in a line to leave a gold-edged block: a sideways swap leaves a row block, an up or down swap a column block. Match 5 for a bomb. Match the block again to clear its row, its column or the tiles around it: every rune it clears does its own job at double strength (half of that in a chain). Locked land is spared. Only you can make one or set one off; to the monster it is a plain rune.
 - **Land.** Runes you match turn their tiles into your land. Each rune matched on your own land adds 15% to an attack.
-- **Eruption.** With 8 or more land, spend your turn to blow it all up. It starts at 700% of attack and grows with every tile up to 20. You keep the land you took on your last turn. Wards block it.
+- **Eruption.** With 8 or more land, spend your turn to blow it all up. It starts at 700% of attack and grows with every tile up to 20. You keep the land you took on your last turn. Wards block it. Monsters can erupt from rift 4, when you can see their plan.
+- **Fury.** From turn 8 both sides hit 25% harder, and 25% more each turn after that, so no fight drags on.
 - **Locked land.** Tiles you take in a turn, chains included, are locked to your opponent for their next turn: no moving or matching runes there, whatever their colour. Locked runes sit out of a match; the free ones still count. Use it to deny what they need.
 - **Foothold.** A match needs at least one tile outside your opponent's land. Chains are exempt.
 - **Captures.** Fully enclose up to 8 connected tiles to take them. The board edge counts as a wall. Each tile deals 20% of your attack, straight through wards.
@@ -146,7 +146,7 @@ Clearing a rift awards 100 XP, rising 40% per rift. Spend it on **+10 attack**, 
 
 **Fight an old rift again.** In camp or after a loss, take on any rift you have beaten in this run for half its XP. It pays nothing else, and losing costs nothing. Afterwards you are back where you were.
 
-Once rift 7 is beaten, every win also offers three **perks**; pick one for free. Taking the same perk again makes it stronger. A loss offers a perk too, once per monster, and the rematch keeps it.
+Once rift 6 is beaten, every win also offers three **perks**; pick one for free. Taking the same perk again makes it stronger. A loss offers a perk too, once per monster, and the rematch keeps it.
 
 | Perk | Each rank |
 | --- | --- |
@@ -207,7 +207,7 @@ node tests/simpler.test.cjs 1/4   # one of four parts, to run them side by side
 node tests/simulate.cjs   # balance: careful, casual and random play
 ```
 
-In simulation without retries and with everything unlocked, careful play clears about 19 rifts per run, a casual player about 12 and random play about 8. A casual player on any path wins at least 80% of the fights they reach up to rift 11. A typical win takes 6 turns.
+In simulation without retries and with everything unlocked, careful play clears about 19 rifts per run, a casual player about 12 and random play about 8. A casual player on any path wins at least 80% of the fights they reach up to rift 11. A typical win takes 6 turns with everything unlocked and at most 10 for a new player, and no fight took more than 20.
 
 ## Credits & licenses
 
