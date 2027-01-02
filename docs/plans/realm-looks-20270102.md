@@ -6,7 +6,7 @@ From: a backlog item, now folded in here
 **Goal:** every rift looks different from the one before it, on a phone as well as on a desktop.
 **Usability:** nothing to learn or set. The rules of the game do not change.
 
-Status: paused — docs/plans/reasons-to-return-20270102.md comes first. Not yet approved.
+Status: waiting for approval. Its turn now that docs/completed/reasons-to-return-20270102.md has shipped.
 
 ## The looks
 | Realm | 1 | 2 | 3 | 4 |

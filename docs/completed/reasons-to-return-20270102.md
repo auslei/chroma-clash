@@ -6,7 +6,7 @@ From: a review of an article on game loops, and docs/completed/elements-and-terr
 **Goal:** the next goal is always on screen between fights, each hero path gives a lasting reward, and every rune can be told apart by its movement alone.
 **Usability:** no new buttons or rules to learn. Turns take no longer than today. Fits a 390px phone.
 
-Status: approved by the Human on 2027-01-02. Built and tested, waiting for the merge.
+Status: done 2027-01-02.
 **Outcome:** the next goal is always on screen between fights, each path gives a lasting perk, and every rune moves, breaks and lands in its own way. 173 tests pass.
 
 ## Decisions
