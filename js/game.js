@@ -41,6 +41,7 @@
     ward: 'ward', power: 'charge', heal: 'green'
   };
   const MAX_FIT_CELL = 60;
+  const MIN_FIT_CELL = 27; // below this a rune is too small to tap; let the page scroll instead
   const MODAL_KEYS = ['trainingModal', 'defeatModal', 'rulesModal', 'confirmModal', 'collectionModal', 'gateModal', 'pathModal'];
   /** Each tip waits for the thing it is about to be unlocked. */
   const DEFEAT_TIPS = [
@@ -247,14 +248,15 @@
       root.style.removeProperty('--cell-fit');
       return;
     }
-    let cell = Math.min(MAX_FIT_CELL, Math.floor((window.innerWidth - 56) / COLS));
-    root.style.setProperty('--cell-fit', cell + 'px');
-    let guard = 0;
-    while (cell > 20 && root.scrollHeight > window.innerHeight + 1 && guard++ < 12) {
-      const overflow = root.scrollHeight - window.innerHeight;
-      cell = Math.max(20, cell - Math.max(1, Math.ceil(overflow / ROWS)));
-      root.style.setProperty('--cell-fit', cell + 'px');
-    }
+    // Measured against the page's own size: on iOS, window.innerHeight shrinks as soon as the page is zoomed a little.
+    const width = root.clientWidth, height = root.clientHeight;
+    const grid = $('.game-grid'), below = parseFloat(window.getComputedStyle(grid).paddingBottom);
+    const now = tileAt(0) ? tileAt(0).offsetWidth : 0;
+    // Everything but the runes: bars, panels, buttons and gaps.
+    const rest = $('.action-row').getBoundingClientRect().bottom - dom.app.getBoundingClientRect().top + below - now * ROWS;
+    if (!now) return;
+    const cell = Math.min(MAX_FIT_CELL, Math.floor((width - 56) / COLS), Math.floor((height - rest) / ROWS));
+    root.style.setProperty('--cell-fit', Math.max(MIN_FIT_CELL, cell) + 'px');
   }
 
   // ---------------------------------------------------------------------------
@@ -447,7 +449,11 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
 
-  function tileCenter(i) { return rectCenter(tileAt(i)); }
+  /** Where a tile belongs, even while it is still sliding there. */
+  function tileCenter(i) {
+    const el = tileAt(i), home = el.offsetParent, box = home.getBoundingClientRect();
+    return { x: box.left + home.clientLeft + el.offsetLeft + el.offsetWidth / 2, y: box.top + home.clientTop + el.offsetTop + el.offsetHeight / 2 };
+  }
 
   function clusterCenter(cells) {
     const points = cells.map(tileCenter);
@@ -617,6 +623,54 @@
       if (fx) fx.scatter(some(10 + size * 5, (k, rnd) => ({ x: to.x + (rnd() - 0.5) * 120, y: to.y + 20 + rnd() * 34, vx: (rnd() - 0.5) * 14, vy: -55 - rnd() * 65, life: 0.6 + rnd() * 0.5, size: 9 + rnd() * 9, shape: 'plus', color: pick(COLOR_PARTICLE.heal) })));
     }
   };
+  /** The same, small, on every rune of a match while it is still on the board. cell is the width of its tile. */
+  const SPARKS = {
+    fire(at, cell, delay) {
+      for (const side of [-1, 0, 1]) {
+        const x = at.x + side * cell * 0.27, y = at.y + cell * 0.45, tall = cell / (side ? 50 : 36);
+        pieceFx('piece--flame', [[x, y, 0.1], [x, y - 3, tall], [x + 2, y - 6, tall * 0.7], [x - 1, y - cell * 0.3, tall], [x, y - cell * 0.8, 0]], 540, delay + (side + 1) * 40);
+      }
+    },
+    water(at, cell, delay) {
+      for (let k = 0; k < 6; k++) {
+        const a = k * Math.PI / 3 + 0.5, x = at.x + Math.cos(a) * cell * 0.55, y = at.y + Math.sin(a) * cell * 0.55, scale = cell / 62;
+        fly(shot('ice'), [[at.x, at.y, 0, a], [x, y, scale, a], [x, y, scale, a], [x, y, 0, a]], 540, delay, 'ease-out');
+      }
+    },
+    lightning(at, cell, delay) {
+      setTimeout(() => boltFx(some(3, (k, rnd) => {
+        const a = k * 2.1 + rnd(), far = cell * 0.75;
+        return [at, { x: at.x + Math.cos(a) * far, y: at.y + Math.sin(a) * far }, 0.45, cell * 0.12];
+      }), 300), delay);
+    },
+    bronze(at, cell, delay) {
+      pieceFx('piece--wave', [[at.x, at.y + cell * 0.3, 0.05], [at.x, at.y + cell * 0.3, cell / 105], [at.x, at.y + cell * 0.3, cell / 85]], 420, delay);
+      if (fx) fx.scatter(some(5, (k, rnd) => ({ x: at.x, y: at.y + cell * 0.3, vx: (k - 2) * cell * 1.3, vy: -cell * (2 + rnd() * 1.5), gravity: cell * 11, life: 0.5, size: cell * 0.13, shape: 'chunk', spin: 5, color: pick(COLOR_PARTICLE.bronze) })));
+    },
+    ward(at, cell, delay) {
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const near = [at.x + sx * cell * 0.27, at.y + sy * cell * 0.27, cell / 72];
+        pieceFx('piece--plate is-thin', [[at.x + sx * cell, at.y + sy * cell, 0.1, sx], near, near, [near[0], near[1], 0]], 480, delay);
+      }
+    },
+    power(at, cell, delay) {
+      for (let k = 0; k < 4; k++) {
+        pieceFx('piece--orb', some(9, (n) => {
+          const a = (k / 4 + n / 8) * Math.PI * 2, far = cell * (0.75 - n * 0.07);
+          return [at.x + Math.cos(a) * far, at.y + Math.sin(a) * far, n === 8 ? 0 : cell / 70];
+        }), 540, delay);
+      }
+    },
+    heal(at, cell) {
+      if (fx) fx.scatter(some(6, (k, rnd) => ({ x: at.x + (rnd() - 0.5) * cell, y: at.y + rnd() * cell * 0.4, vy: -cell * (0.9 + rnd() * 1.3), life: 0.5 + rnd() * 0.4, size: cell * (0.18 + rnd() * 0.16), shape: 'plus', color: pick(COLOR_PARTICLE.heal) })));
+    }
+  };
+  /** Set off every rune of a match. It runs while the attack flies, so it costs no time. */
+  function sparkFx(color, cells) {
+    if (REDUCED) return;
+    cells.forEach((i, k) => SPARKS[color](tileCenter(i), tileAt(i).offsetWidth, k * 30));
+  }
+
   const landFx = (color, to, size) => { if (!REDUCED) LANDINGS[color](to, size); };
 
   /**
@@ -1699,6 +1753,7 @@
     const palette = COLOR_PARTICLE[ev.color];
     const big = ev.shocked || ev.n >= 5;
     playSfx(COLOR_SOUND[ev.color]);
+    sparkFx(ev.color, cells);
     if (ev.color === 'lightning') arcFx(cells);
     if (foe) retrigger(dom.enemyPortrait, 'is-attacking', 500);
     await wait(launchAttack(ev.color, from, to, attackSize(ev.actor, ev.n)));
@@ -1729,6 +1784,7 @@
     const text = ev.color === 'heal' ? (ev.amount > 0 ? '+' + ev.amount + ' HP' : 'HP FULL')
       : ev.color === 'ward' ? 'WARD ' + Math.round(ev.value * 100) + '%' : 'POWER +' + Math.round(ev.value * 100) + '%';
     playSfx(COLOR_SOUND[ev.color]);
+    sparkFx(ev.color, cells);
     if (REDUCED) ringPulse(from.x, from.y, palette[0]);
     burstAt(from.x, from.y, palette, REDUCED ? 18 : 8, 0.85);
     landFx(ev.color, to, Math.min(3, ev.n - 3));
@@ -1768,6 +1824,7 @@
       const color = state.board[i], at = tileCenter(i), palette = COLOR_PARTICLE[color];
       tileAt(i).classList.add('is-firing');
       burstAt(at.x, at.y, palette, 6, 0.7);
+      sparkFx(color, [i]);
       beamFx(at, E.ATTACK_COLORS.includes(color) ? target : self, palette[0]);
       playSfx('select');
       await wait(T(55));
@@ -1835,6 +1892,7 @@
     showCallout('ERUPTION!', 'super', (foe ? state.enemy.name + ' · ' : '') + hit.tiles + ' land');
     playSfx('enemyWarn');
     hit.cells.forEach((i) => tileAt(i).classList.add('is-firing'));
+    hit.cells.forEach((i) => sparkFx('fire', [i]));
     await wait(T(420));
     hit.cells.filter((_, k) => k % 3 === 0).forEach((i) => beamFx(tileCenter(i), to, palette[i % 3]));
     playSfx('super');
