@@ -5,6 +5,6 @@
   "description": "A flashy pixel-art rune-matching roguelike where both you and the monster solve the board.",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node tests/engine.test.cjs && node tests/acceptance.test.cjs && node tests/realms.test.cjs && node tests/simpler.test.cjs && node tests/hero.test.cjs"
+    "test": "node tests/engine.test.cjs && node tests/acceptance.test.cjs && node tests/realms.test.cjs && node tests/simpler.test.cjs && node tests/hero.test.cjs && node tests/return.test.cjs"
   }
 }

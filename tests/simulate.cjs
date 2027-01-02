@@ -39,6 +39,7 @@ function useBag(s, style, rng, log) {
  * options.beaten: the furthest rift beaten before, which decides what is unlocked. Without it, everything is.
  * options.from: start at this rift, trained for it. options.rifts: stop after clearing this many.
  * options.path: the hero path to follow. Without it, the seed picks one.
+ * options.rewards: the paths whose reward perk was earned in earlier runs.
  * options.replays: after the first loss, replay the furthest beaten rift this often, train, and return the share of rematches won (0 without a loss).
  * 'careful' plays the same way as the in-game hint; 'random' plays any legal swap.
  * 'casual' stands in for a real person on the clock: it spots four swaps at a
@@ -46,7 +47,7 @@ function useBag(s, style, rng, log) {
  */
 function simulateRun(seed, style, log, options) {
   const rng = E.makeRng(seed * 7919);
-  const s = E.createRunState(seed, options && options.beaten);
+  const s = E.createRunState(seed, options && options.beaten, 0, options && options.rewards);
   const path = (options && options.path) || Object.keys(E.PATHS)[seed % 4];
   const followPath = () => {
     if (!s.player.hero) E.choosePath(s, path);
