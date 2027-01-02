@@ -1653,7 +1653,9 @@
     const boss = Math.ceil(stage / REALM_RIFTS) * REALM_RIFTS;
     const open = Object.keys(PATHS).filter((id) => !view.rewards.includes(id));
     if (unlock && unlock.rift <= boss) return { kind: 'unlock', rift: unlock.rift, id: unlock.id };
-    if (boss === MILESTONE && open.length) {
+    // In the fight itself it is too late to change to a path that still has one.
+    const settled = !!view.player && stage === MILESTONE && !canChangePath(view) && !open.includes(path);
+    if (boss === MILESTONE && open.length && !settled) {
       const aim = open.includes(path) ? path : open[0];
       return { kind: 'path', rift: MILESTONE, path: aim, perk: rewardOf(aim) };
     }

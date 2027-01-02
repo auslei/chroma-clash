@@ -201,9 +201,10 @@
     } catch (err) { return []; }
   }
 
-  /** What a run has earned outlives it. */
+  /** What a run has earned outlives it. Another tab may have stored more since this one opened. */
   function keepRewards() {
-    rewards = Object.keys(E.PATHS).filter((id) => rewards.includes(id) || state.rewards.includes(id));
+    const stored = loadRewards();
+    rewards = Object.keys(E.PATHS).filter((id) => stored.includes(id) || rewards.includes(id) || state.rewards.includes(id));
     for (const run of [state, state.replay && state.replay.back]) if (run) run.rewards = rewards.slice();
     lsSet(REWARDS_KEY, JSON.stringify(rewards));
   }
@@ -2956,9 +2957,9 @@
       art = P.enemy(E.nextEnemy(goal.rift).kind);
       text = beat + '\'s boss to ' + (!known('path') || goal.rift > 9 ? 'make your power stronger.' : 'shape your hero\'s path.');
     }
-    // Past the last realm, a path's reward takes a new run.
+    // Past the last realm, or in its boss fight on a path already rewarded, the next one takes a new run.
     const open = Object.keys(E.PATHS).find((id) => !run.rewards.includes(id));
-    const more = ahead > E.MILESTONE && open ? ' A new run on the ' + E.PATHS[open].name + ' path can earn ' + E.PERKS[E.rewardOf(open)].name + '.' : '';
+    const more = open && (ahead > E.MILESTONE || (goal.kind === 'boss' && goal.rift === E.MILESTONE)) ? ' A new run on the ' + E.PATHS[open].name + ' path can earn ' + E.PERKS[E.rewardOf(open)].name + '.' : '';
     return '<div class="goal"><span class="unlock-art" aria-hidden="true">' + art + '</span><p><b>NEXT GOAL</b>' + esc(text + more) + '</p></div>';
   }
 

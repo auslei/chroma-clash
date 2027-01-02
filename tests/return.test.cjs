@@ -153,6 +153,12 @@ test('the next goal is the nearest thing to earn', () => {
   // Everything earned, and past rift 12: the next boss.
   assert.deepEqual([goal(12, 11, PATHS).kind, goal(12, 11, PATHS).rift], ['boss', 12]);
   assert.deepEqual([goal(13, 14, ['storm']).kind, goal(13, 14, ['storm']).rift], ['boss', 15]);
+  // In the rift 12 fight the path is settled: no promise it cannot keep.
+  const fighting = camp(11, 'storm', ['storm']); E.collectLoot(fighting); E.advanceStage(fighting, rng());
+  assert.equal(E.nextGoal(fighting, 12).kind, 'boss');
+  fighting.phase = 'defeat'; assert.equal(E.nextGoal(fighting, 12).path, 'flame', 'after a loss it can still change');
+  const unearned = camp(11, 'steel', ['storm']); E.collectLoot(unearned); E.advanceStage(unearned, rng());
+  assert.equal(E.nextGoal(unearned, 12).path, 'steel');
   // Skills came earlier for some players; they are not promised twice.
   assert.equal(goal(3, 4, [], null, 3).id, 'shop');
 });
