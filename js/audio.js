@@ -7,6 +7,7 @@
   // Hero powers, their final forms, the newer skills and the Aegis. One line per voice:
   // [wave, start Hz, seconds, volume, end Hz, delay], or ['noise', filter Hz, seconds, volume, filter kind, delay].
   const SFX = {
+    ready: [['triangle', 784, 0.12, 0.05, null, 0], ['triangle', 1175, 0.28, 0.05, 1568, 0.08]],
     flame: [['noise', 900, 0.7, 0.15, 'bandpass', 0], ['sawtooth', 90, 0.6, 0.08, 220, 0], ['noise', 2600, 0.35, 0.06, 'bandpass', 0.25]],
     frost: [['triangle', 1760, 0.3, 0.06, 880, 0], ['triangle', 2093, 0.3, 0.05, 1046, 0.07], ['triangle', 2637, 0.35, 0.05, 1318, 0.14], ['noise', 5200, 0.5, 0.07, 'highpass', 0.05]],
     storm: [['noise', 3800, 0.1, 0.16, 'highpass', 0], ['sawtooth', 1400, 0.12, 0.07, 180, 0], ['square', 2200, 0.08, 0.05, 300, 0.12], ['square', 1900, 0.08, 0.05, 260, 0.22], ['noise', 400, 0.5, 0.11, 'lowpass', 0.1]],

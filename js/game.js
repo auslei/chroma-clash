@@ -1324,6 +1324,35 @@
     bomb: { name: 'BOMB', clears: 'the tiles around it' }
   };
 
+  /** What was ready at the last look, so each thing flashes once when it fills and not again every turn. */
+  let shownReady = new Set();
+
+  /** A power, a skill or the eruption that has just become ready flashes on its button. */
+  function flashReady() {
+    const { hero, skills } = state.player, acts = [];
+    if (E.canErupt(state, 'player')) acts.push({ key: 'erupt', usable: true, el: dom.eruptBtn, tone: 'fire' });
+    if (!tutorial && known('path') && hero && hero.energy >= E.POWER_COST) {
+      acts.push({ key: 'power', usable: E.canUsePower(state), el: $('.act--power', dom.pouch), tone: E.PATHS[hero.path].rune });
+    }
+    if (!tutorial && known('skills')) {
+      skills.forEach((own, slot) => {
+        const { energy, cost } = E.readSkill(state, 'player', slot);
+        if (energy >= cost) acts.push({ key: own.id, usable: E.canUseSkill(state, 'player', slot), el: $$('.act--skill', dom.pouch)[slot], tone: E.SKILLS[own.id].rune });
+      });
+    }
+    // A full one that cannot be used yet still gets its flash later.
+    const fresh = acts.filter((act) => act.usable && !shownReady.has(act.key));
+    shownReady = new Set(acts.filter((act) => act.usable || shownReady.has(act.key)).map((act) => act.key));
+    fresh.forEach((act, i) => {
+      const at = rectCenter(act.el), palette = COLOR_PARTICLE[act.tone];
+      ringPulse(at.x, at.y, palette[0]);
+      burstAt(at.x, at.y, palette, 22, 0.9);
+      // Neighbouring buttons: each label sits above the last.
+      floatText(at.x, at.y - 30 - i * 18, 'READY!', act.tone, 'sm');
+    });
+    if (fresh.length) playSfx('ready');
+  }
+
   /** Selection, land and lock marks. */
   function syncTiles() {
     updateErupt();
@@ -1635,6 +1664,7 @@
     saveState();
     if (stuck()) { passPlayerTurn('NO MOVES'); return; }
     locked = false;
+    flashReady();
     retrigger(dom.turnBar, 'is-fresh', 700);
     startClock();
     scheduleHint();
@@ -2199,6 +2229,7 @@
     locked = false;
     showYourTurn();
     syncTiles();
+    flashReady();
     scheduleHint();
   }
 

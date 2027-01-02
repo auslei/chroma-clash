@@ -96,6 +96,7 @@ Burn, frost, chill, stun and trip start once rift 7 is beaten. Their chance grow
 - **The monster's plan.** It announces the colour it wants next, or an eruption, and does it if it still can. Take those runes first, or cut its land below 8, and you deny it.
 - **Weak spots.** Each monster takes 50% more damage from one element and half from another.
 - **Skills.** Beat a monster to win its skill. Clear runes of its colour to fill it, then use it without losing your turn. The monster fills its own in plain sight: every rune of that colour you clear takes one charge off it, even when it is full.
+- **Ready buttons.** When your power, a skill or an eruption becomes ready, its button flashes `READY!` with a chime. It keeps moving on your turns until you use it.
 - **Chains** work at half strength and never spend your power. So luck matters less than planning.
 
 ## Hero paths
