@@ -32,13 +32,16 @@ test('adjacency only counts up/down/left/right (no row wrapping)', () => {
   assert.equal(E.areAdjacent(48, 49), false);
 });
 
-test('runs match, intersecting runs merge, and loose neighbours stay out', () => {
+test('runs match, intersecting runs merge, and every touching rune of the colour joins', () => {
   let c = E.findClusters(board(row(3, 2, 4, 'fire')));
   assert.equal(c.length, 1); assert.equal(c[0].n, 4);
   c = E.findClusters(board([...row(3, 2, 3, 'fire'), [4, 3, 'fire'], [5, 3, 'fire']]));
   assert.equal(c.length, 1); assert.equal(c[0].n, 5);
   c = E.findClusters(board([...row(3, 2, 3, 'fire'), [4, 3, 'fire']]));
-  assert.equal(c[0].n, 3);
+  assert.equal(c[0].n, 4); assert.equal(c[0].line, 3, 'but it is not in line');
+  c = E.findClusters(board([...row(3, 2, 3, 'fire'), [4, 3, 'fire'], [4, 2, 'fire'], [5, 2, 'fire'], [5, 5, 'fire']]));
+  assert.deepEqual([c.length, c[0].rawSize], [1, 6], 'a whole connected group, but nothing further off');
+  assert.equal(E.findClusters(board([[3, 2, 'fire'], [3, 3, 'fire'], [4, 3, 'fire'], [4, 4, 'fire']])).length, 0, 'without a line of 3 nothing happens');
   c = E.findClusters(board(row(3, 0, 7, 'fire')));
   assert.equal(c[0].n, 7);
   assert.equal(E.findClusters(Array(81).fill('fire'), 9, 9)[0].n, 7, 'effects cap at 7');

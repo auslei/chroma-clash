@@ -28,7 +28,7 @@
   };
 
   const SIZE_MULT = { 3: 1, 4: 1.5, 5: 2.2, 6: 3, 7: 4 };
-  const ELEMENT_MULT = { fire: 0.9, water: 0.8, lightning: 1, bronze: 1.25 };
+  const ELEMENT_MULT = { fire: 1.25, water: 1.1, lightning: 1.35, bronze: 1.7 };
   const WARD_BLOCK = { 3: 0.4, 4: 0.6, 5: 0.8, 6: 1, 7: 1 };
   const POWER_BONUS = { 3: 0.75, 4: 1.25, 5: 2, 6: 2.5, 7: 3 };
   const HEAL_SHARE = 0.15;
@@ -52,8 +52,8 @@
   const SWEPT = 2;
   const ERUPT_MIN = 8;
   const ERUPT_FULL = 20; // land beyond this adds nothing
-  const ERUPT_BASE = 7;
-  const ERUPT_PER_TILE = 0.75;
+  const ERUPT_BASE = 3.5;
+  const ERUPT_PER_TILE = 0.9;
   const LAND_ID = { player: 1, enemy: 2 };
 
   const BASE_ATTACK = 15;
@@ -63,7 +63,7 @@
   const BASE_SECONDS = 20;
   const SECONDS_STEP = 3;
   const ENEMY_HP = 200;
-  const ENEMY_ATTACK = 5.5;
+  const ENEMY_ATTACK = 4.4;
   const XP_BASE = 100;
   const XP_GROWTH = 1.4;
   const COST_BASE = 45;
@@ -71,7 +71,7 @@
   // A monster's health and attack at rift n are the first one's times 1 + a(n - 1) + b(n - 1)². Training
   // grows in a line too, so the steps shrink and the game tightens slowly instead of hitting a wall.
   const HP_CURVE = [0.26, 0.034];
-  const ATTACK_CURVE = [0.42, 0.061];
+  const ATTACK_CURVE = [0.45, 0.073];
   // A boss's extra counts for that fight only.
   const BOSS_HP_MULT = 1.15;
   const BOSS_ATK_MULT = 1.1;
@@ -79,8 +79,8 @@
   const BOSS_START_POWER = 0.5;
   // What beating each rift for the first time unlocks. A later run keeps it.
   const UNLOCKS = [
-    { rift: 1, id: 'lines', name: 'Row and Column Blocks', text: 'Match 4 in a line to leave a block. Match it again to clear its whole row or column.' },
-    { rift: 2, id: 'bomb', name: 'Bomb Block', text: 'Match 5 to leave a bomb. Match it again to clear the tiles around it.' },
+    { rift: 1, id: 'lines', name: 'Row and Column Blocks', text: 'Match 4 in a line to leave a block. It then matches with any colour, adds its own, and clears its whole row or column.' },
+    { rift: 2, id: 'bomb', name: 'Bomb Block', text: 'Match 5 in a line, an L or a T to leave a bomb. It matches with any colour too, and clears the tiles around it.' },
     { rift: 3, id: 'path', name: 'Hero Paths', text: 'Pick one of four paths. Its power charges on its own colour, and each boss lets you shape it.' },
     { rift: 4, id: 'skills', name: 'Skills', text: 'Beat a monster to win its skill. Clear runes of its colour to fill it, then tap it to use it.' },
     { rift: 5, id: 'shop', name: 'The Shop', text: 'Spend coins on potions and other items in camp. Tap one in a fight to use it.' },
@@ -164,6 +164,22 @@
       [{ name: 'Pierce', desc: 'Ignores wards.' }, { name: 'Sweep', desc: 'Trips the monster, but never two turns in a row.' }],
       [{ name: 'Executioner', desc: 'A kill keeps the power charged for the next fight.' }, { name: 'Star Blade', desc: 'Uses up stored power to hit for triple or more.' }]] }
   };
+  // The third pick of every fork strengthens matches instead of the power. They add up.
+  const TALENT = 2;
+  const TALENT_OWN = 0.4, TALENT_ALL = 0.2, TALENT_FINAL = 1;
+  const TALENT_NAMES = { flame: ['Hot Blood', 'War Cry', 'Inferno'], frost: ['Cold Steel', 'Winter\'s Edge', 'Absolute Zero'], storm: ['Live Current', 'Tailwind', 'Thunderlord'], steel: ['Iron Grip', 'Battle Drill', 'Juggernaut'] };
+  for (const [id, path] of Object.entries(PATHS)) {
+    const own = COLOR_META[path.rune].label;
+    [own + ' matches hit ' + TALENT_OWN * 100 + '% harder.', 'All your attack matches hit ' + TALENT_ALL * 100 + '% harder.', own + ' matches hit ' + TALENT_FINAL * 100 + '% harder.']
+      .forEach((desc, k) => path.forks[k].push({ name: TALENT_NAMES[id][k], desc }));
+  }
+  /** How much harder a player's runes of this colour hit, from the damage talents on their path. Eruptions, skills and powers are not matches. */
+  function talentMult(player, color) {
+    const hero = player.hero, took = (k) => hero.picks[k] === TALENT;
+    if (!hero || !ATTACK_COLORS.includes(color)) return 1;
+    const own = PATHS[hero.path].rune === color;
+    return 1 + (own && took(0) ? TALENT_OWN : 0) + (took(1) ? TALENT_ALL : 0) + (own && took(2) ? TALENT_FINAL : 0);
+  }
   const ITEMS = {
     potion: { name: 'Healing Potion', cost: 25, desc: 'Restores 40% of your max HP.' },
     flask: { name: 'Fire Flask', cost: 30, desc: 'Hits for 4 times your attack, straight through a ward.' },
@@ -294,97 +310,82 @@
     return Math.abs(ra - rb) + Math.abs(ca - cb) === 1;
   }
 
-  /**
-   * A match is a maximal horizontal or vertical run of 3+ same-coloured tiles.
-   * Runs sharing a tile merge into one cluster (an L, T or plus shape counts as
-   * all of its unique tiles). A same-coloured tile that is not part of any run
-   * is never pulled into a cluster just because it happens to sit next to one.
-   */
-  function findClusters(board, cols, rows) {
-    const c = cols || COLS;
-    const r = rows || ROWS;
+  /** Horizontal and vertical lines of 3+ same-coloured tiles. */
+  function findRuns(board, c, r) {
     const runs = [];
-
-    // Horizontal runs.
-    for (let y = 0; y < r; y++) {
-      let x = 0;
-      while (x < c) {
-        const color = board[y * c + x];
-        let end = x + 1;
-        while (end < c && board[y * c + end] === color) end++;
-        if (color && end - x >= 3) {
-          const cells = [];
-          for (let k = x; k < end; k++) cells.push(y * c + k);
-          runs.push({ color, direction: 'h', cells });
+    const scan = (lines, length, across, along) => {
+      for (let line = 0; line < lines; line++) {
+        for (let from = 0; from < length;) {
+          const start = line * across + from * along, color = board[start];
+          let n = 1;
+          while (from + n < length && board[start + n * along] === color) n++;
+          if (color && n >= 3) runs.push({ color, cells: Array.from({ length: n }, (_, k) => start + k * along) });
+          from += n;
         }
-        x = end;
       }
-    }
+    };
+    scan(r, c, c, 1);
+    scan(c, r, 1, c);
+    return runs;
+  }
 
-    // Vertical runs.
-    for (let x = 0; x < c; x++) {
-      let y = 0;
-      while (y < r) {
-        const color = board[y * c + x];
-        let end = y + 1;
-        while (end < r && board[end * c + x] === color) end++;
-        if (color && end - y >= 3) {
-          const cells = [];
-          for (let k = y; k < end; k++) cells.push(k * c + x);
-          runs.push({ color, direction: 'v', cells });
+  /** Lines of one colour that touch become one cluster, with every rune of that colour connected to them side by side. */
+  function growClusters(board, runs, c, r) {
+    const out = [];
+    for (const color of new Set(runs.map((run) => run.color))) {
+      const mine = runs.filter((run) => run.color === color), inLine = new Set(mine.flatMap((run) => run.cells)), seen = new Set();
+      for (const start of mine) {
+        if (seen.has(start.cells[0])) continue;
+        const group = new Set(start.cells), cells = start.cells.slice();
+        const add = (j) => { if ((board[j] === color || inLine.has(j)) && !group.has(j)) { group.add(j); cells.push(j); } };
+        for (let k = 0; k < cells.length; k++) {
+          const i = cells[k], x = colOf(i, c);
+          if (x > 0) add(i - 1);
+          if (x < c - 1) add(i + 1);
+          if (i >= c) add(i - c);
+          if (i + c < c * r) add(i + c);
         }
-        y = end;
+        cells.forEach((i) => seen.add(i));
+        cells.sort((m, n) => m - n);
+        out.push({ color, cells, rawSize: cells.length, n: clampSize(cells.length), line: cells.filter((i) => inLine.has(i)).length,
+          runs: mine.filter((run) => group.has(run.cells[0])).length, row: rowOf(cells[0], c), col: colOf(cells[0], c) });
       }
     }
+    return out.sort((a, b) => a.cells[0] - b.cells[0]);
+  }
 
-    if (!runs.length) return [];
+  /** A match needs a line of 3+ of one colour, and then takes every rune of that colour touching it. */
+  function findClusters(board, cols, rows) {
+    const c = cols || COLS, r = rows || ROWS;
+    return growClusters(board, findRuns(board, c, r), c, r);
+  }
 
-    const parent = runs.map((_, i) => i);
-    function find(a) {
-      while (parent[a] !== a) {
-        parent[a] = parent[parent[a]];
-        a = parent[a];
+  /**
+   * The same for the player's own swap, where a special block stands in for any colour. Such a line has to
+   * use a swapped tile, so a block never goes off by itself. It also adds its own colour's job, as a match of 3.
+   */
+  function fuseClusters(board, specials, a, b) {
+    const runs = findRuns(board, COLS, ROWS);
+    for (const tile of [a, b]) {
+      if (!board[tile]) continue;
+      for (const [step, place, length] of [[1, colOf(tile), COLS], [COLS, rowOf(tile), ROWS]]) {
+        const first = tile - place * step;
+        for (const color of COLORS) {
+          const fits = (k) => k >= 0 && k < length && (board[first + k * step] === color || (!!board[first + k * step] && !!specials[first + k * step]));
+          if (!fits(place)) continue;
+          let from = place, to = place;
+          while (fits(from - 1)) from--;
+          while (fits(to + 1)) to++;
+          if (to - from < 2) continue;
+          const cells = Array.from({ length: to - from + 1 }, (_, k) => first + (from + k) * step);
+          // It takes a plain rune of the colour, and a block of another one.
+          if (cells.some((i) => board[i] === color && !specials[i]) && cells.some((i) => board[i] !== color)) runs.push({ color, cells });
+        }
       }
-      return a;
     }
-    function union(a, b) {
-      const ra = find(a), rb = find(b);
-      if (ra !== rb) parent[rb] = ra;
-    }
-
-    const firstRunAtCell = new Map();
-    runs.forEach((run, ri) => {
-      run.cells.forEach((cell) => {
-        if (firstRunAtCell.has(cell)) union(ri, firstRunAtCell.get(cell));
-        else firstRunAtCell.set(cell, ri);
-      });
-    });
-
-    const groups = new Map();
-    runs.forEach((run, ri) => {
-      const key = find(ri);
-      if (!groups.has(key)) groups.set(key, { color: run.color, cells: new Set(), runs: 0 });
-      const g = groups.get(key);
-      g.runs += 1;
-      run.cells.forEach((cell) => g.cells.add(cell));
-    });
-
-    return Array.from(groups.values())
-      .map((g) => {
-        const cells = Array.from(g.cells).sort((a, b) => a - b);
-        const rawSize = cells.length;
-        const first = cells[0];
-        return {
-          color: g.color,
-          cells,
-          rawSize,
-          n: clampSize(rawSize),
-          runs: g.runs,
-          row: rowOf(first, c),
-          col: colOf(first, c)
-        };
-      })
-      .sort((a, b) => a.cells[0] - b.cells[0]);
+    const clusters = growClusters(board, runs, COLS, ROWS);
+    const added = new Set(clusters.flatMap((cl) => cl.cells.filter((i) => board[i] !== cl.color)));
+    return clusters.concat(Array.from(added, (i) => ({ color: board[i], cells: [i], rawSize: 1, n: 3, line: 1, runs: 0, row: rowOf(i), col: colOf(i), added: true })));
   }
 
   function cloneBoard(board) { return Array.isArray(board) ? board.slice() : []; }
@@ -407,8 +408,12 @@
     return pairs;
   }
 
-  /** What a swap would set off, before any chains. Swapping two equal runes does nothing. */
-  function readSwap(board, a, b) {
+  /** What a swap would set off, before any chains. Swapping two equal runes does nothing. With specials, blocks match any colour. */
+  function readSwap(board, a, b, specials) {
+    if (specials && specials.some(Boolean)) {
+      const same = board[a] === board[b] && !specials[a] === !specials[b];
+      return { a, b, clusters: same ? [] : fuseClusters(swapped(board, a, b), swapped(specials, a, b), a, b) };
+    }
     return { a, b, clusters: board[a] === board[b] ? [] : findClusters(swapped(board, a, b)) };
   }
 
@@ -423,11 +428,13 @@
    * A swap that only works with locked runes is returned as it is, and guardedCells refuses it.
    */
   function readMove(state, actor, a, b, open = openBoard(state, actor)) {
+    // To the monster a special block is a plain rune.
+    const specials = actor === 'player' ? state.specials : null;
     if (open !== state.board && open[a] && open[b]) {
-      const move = readSwap(open, a, b);
+      const move = readSwap(open, a, b, specials);
       if (move.clusters.length) return move;
     }
-    return readSwap(state.board, a, b);
+    return readSwap(state.board, a, b, specials);
   }
 
   /** The move's cells that the opponent took last turn, chains included, and still guards. */
@@ -597,14 +604,16 @@
     return queue.slice(cells.length);
   }
 
-  /** Big matches made by the player's swap leave a special block on a swapped tile: a line follows the swap. Returns those tiles. */
+  /** Four or more in line, made by the player's swap, leave a special block on a swapped tile: a row or column follows the swap. Runes that only touch the line do not count. Returns those tiles. */
   function leaveSpecials(state, move, actor) {
     const made = [];
     if (actor === 'enemy' || !has(state, 'lines')) return made;
     for (const cluster of move.clusters) {
-      const cell = [move.a, move.b].find((i) => cluster.cells.includes(i));
-      if (cluster.n < 4 || cell === undefined) continue;
-      state.specials[cell] = cluster.n > 4 && has(state, 'bomb') ? 'bomb' : rowOf(move.a) === rowOf(move.b) ? 'row' : 'col';
+      const cell = [move.a, move.b].find((i) => cluster.cells.includes(i) && !made.includes(i));
+      if (cluster.line < 4 || cell === undefined) continue;
+      // A block used up as another colour leaves one of the colour it was matched with.
+      if (state.board[cell] !== cluster.color) state.board = state.board.map((color, i) => (i === cell ? cluster.color : color));
+      state.specials[cell] = cluster.line > 4 && has(state, 'bomb') ? 'bomb' : rowOf(move.a) === rowOf(move.b) ? 'row' : 'col';
       made.push(cell);
     }
     return made;
@@ -873,11 +882,11 @@
   function applyCluster(state, cluster, actor, chain, roll) {
     const color = cluster.color, n = cluster.n, me = state[actor];
     const strength = chain ? CHAIN_MULT : 1;
-    const result = { type: color, color, actor, n, chain: !!chain };
+    const result = { type: color, color, actor, n, chain: !!chain, added: !!cluster.added };
     state.stats.matches += 1;
 
     if (ATTACK_COLORS.includes(color)) {
-      const raw = attackOf(state, actor) * ELEMENT_MULT[color] * SIZE_MULT[n];
+      const raw = attackOf(state, actor) * ELEMENT_MULT[color] * SIZE_MULT[n] * (actor === 'player' ? talentMult(me, color) : 1);
       Object.assign(result, strike(state, actor, color, raw, cluster.cells, chain));
       const target = state[opponent(actor)];
       const effects = has(state, 'effects');
@@ -1018,7 +1027,7 @@
     const me = state[actor], foe = state[opponent(actor)];
     const each = SWEPT / 3 * (1 + 0.5 * perk(state, actor, 'blast')) * (chain ? CHAIN_MULT : 1);
     const count = (color) => colors.filter((c) => c === color).length;
-    const force = ATTACK_COLORS.reduce((sum, c) => sum + count(c) * ELEMENT_MULT[c] * (!has(state, 'insight') ? 1 : foe.weak === c ? WEAK_MULT : foe.resist === c ? RESIST_MULT : 1), 0);
+    const force = ATTACK_COLORS.reduce((sum, c) => sum + count(c) * ELEMENT_MULT[c] * talentMult(state.player, c) * (!has(state, 'insight') ? 1 : foe.weak === c ? WEAK_MULT : foe.resist === c ? RESIST_MULT : 1), 0);
     const health = me.hp, missed = force > 0 && misses(foe);
     const result = { damage: force && !missed ? land(state, actor, Math.max(1, Math.round(attackOf(state, actor) * force * each))) : 0, missed };
     result.returned = health - me.hp;
@@ -1210,7 +1219,7 @@
   }
 
   function chooseFork(state, side) {
-    if (!canChangePath(state) || forkOpen(state) < 0 || (side !== 0 && side !== 1)) return false;
+    if (!canChangePath(state) || forkOpen(state) < 0 || ![0, 1, TALENT].includes(side)) return false;
     purse(state).hero.picks.push(side);
     return true;
   }
@@ -1767,7 +1776,7 @@
     Array.isArray(p.items) && p.items.length <= BAG_SIZE && p.items.every((id) => Object.hasOwn(ITEMS, id)) && isCount(p.coins) &&
     !!p.used && typeof p.used.skill === 'boolean' && typeof p.used.item === 'boolean' && typeof p.used.power === 'boolean';
   const isHero = (p) => Number.isInteger(p.forks) && p.forks >= 0 && (p.hero === null || (!!p.hero && Object.hasOwn(PATHS, p.hero.path) &&
-    Array.isArray(p.hero.picks) && p.hero.picks.length <= Math.min(3, p.forks) && p.hero.picks.every((side) => side === 0 || side === 1) &&
+    Array.isArray(p.hero.picks) && p.hero.picks.length <= Math.min(3, p.forks) && p.hero.picks.every((side) => [0, 1, TALENT].includes(side)) &&
     isCount(p.hero.energy) && typeof p.hero.kept === 'boolean'));
   const isValidPlayer = (p) => isValidDuelist(p) && arePerks(p.perks) && isBag(p) && isHero(p) && ['atkRank', 'hpRank', 'timeRank', 'xp'].every((k) => isCount(p[k]));
   const isValidEnemy = (e) => isValidDuelist(e) && isCount(e.attack) && isCount(e.energy) && typeof e.name === 'string' && !!e.name &&
@@ -1899,7 +1908,7 @@
     makeBoard, ensurePlayable, collapseBoard, orderClusters,
     enclosedCells, claimLand, landCount, canErupt, eruptDamage, erupt, eruptMin, ERUPT_MIN, ERUPT_FULL, blastCells, lockedFor,
     applyCluster, fury, FURY_AFTER, freshRunes, startTurn, skipTurn, stunBlocks,
-    PATHS, POWER_COST, POWER_CHARGE, powerLevel, canChangePath, pathTree, choosePath, forkOpen, chooseFork, canUsePower, usePower, topReplay, startReplay, finishReplay,
+    PATHS, TALENT, talentMult, POWER_COST, POWER_CHARGE, powerLevel, canChangePath, pathTree, choosePath, forkOpen, chooseFork, canUsePower, usePower, topReplay, startReplay, finishReplay,
     SKILLS, SKILL_SLOTS, ENEMY_CHARGE, skillOf, coinsFor, skillCost, readSkill, canUseSkill, useSkill, enemySkill, endSwap,
     ITEMS, BAG_SIZE, FLASK_MULT, POTION_SHARE, canUseItem, useItem, purse, canBuyItem, buyItem, collectLoot, swapSkill, effectChance, EFFECT_OF, resolveTurn, passTurn, riftStorm,
     REALMS, realmOf, nextGoal, rewardOf, heroLook, nextEnemy, aiTierForStage, evaluateMove, chooseMove, planIntent, chooseEnemyMove, choosePlayerMove,

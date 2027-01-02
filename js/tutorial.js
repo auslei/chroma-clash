@@ -16,7 +16,7 @@
     },
     {
       title: 'HELP YOURSELF', text: 'Purple powers up your next attack. Silver blocks the next hit, and green heals. Line up three purple.',
-      runes: [[3, 1, 'power'], [3, 2, 'power'], [3, 3, 'bronze'], [4, 3, 'power']], move: swap([3, 3], [4, 3])
+      runes: [[3, 1, 'power'], [3, 2, 'power'], [3, 3, 'bronze'], [4, 3, 'power'], [2, 3, 'fire'], [4, 1, 'fire']], move: swap([3, 3], [4, 3])
     },
     {
       title: 'GO BIGGER', text: 'Four in a line hits much harder than three, and your purple boost is ready. Finish the slime!',

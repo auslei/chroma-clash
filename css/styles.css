@@ -2006,6 +2006,8 @@ button.hero-badge:hover:not(:disabled) { border-color: var(--yellow); }
 .fork.is-open .fork-when b, .fork.is-next .fork-when b { color: var(--yellow); }
 .fork-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .fork-card { display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; background: #0d0a21; border: 2px solid var(--edge); color: var(--muted); font-family: var(--font-body); font-size: 14px; font-weight: 700; line-height: 1.25; text-align: left; }
+/* The damage talent sits below the two picks that shape the power. */
+.fork-card--talent { grid-column: 1 / -1; }
 .fork-card strong { color: #fff7ed; font-family: var(--font-display); font-size: 9px; font-weight: 400; line-height: 1.5; }
 .fork-card b { color: var(--dim); font-family: var(--font-display); font-size: 7px; font-weight: 400; line-height: 1.6; }
 .fork-card.is-taken { border-color: var(--tile-color); background: linear-gradient(180deg, color-mix(in srgb, var(--tile-color) 30%, #0d0a21), #0d0a21); color: #fff; }

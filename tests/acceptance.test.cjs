@@ -102,7 +102,7 @@ for (const [me, foe, owner] of BOTH) {
   test(me + ': chains deal half damage and leave stored power alone', () => {
     // Clearing (3..5, 4) drops the bronze at (2,4) to row 5, between two others.
     const s = run(board([[3, 4, 'fire'], [4, 4, 'fire'], [5, 5, 'fire'],
-      [2, 4, 'bronze'], [5, 3, 'bronze'], [5, 4, 'bronze'], [6, 5, 'bronze']]));
+      [2, 4, 'bronze'], [5, 3, 'bronze'], [5, 4, 'bronze']]));
     s[me].power = 0;
     const events = [];
     // (5,4) bronze swaps with (5,5) fire; (5,3) bronze waits.
@@ -223,17 +223,17 @@ test('every rune a row block clears does its own job at double strength', () => 
     const s = run(b); s.specials[at(4, 1)] = 'row'; if (set) set(s);
     return [s, play(s, 'player', SWAP).find((e) => e.type === 'blast')];
   };
-  // A third of a match of 3 for each rune, doubled: 15 attack x (0.9 + 0.8 + 1 + 1.25) x 2/3.
+  // A third of a match of 3 for each rune, doubled: 15 attack x (1.25 + 1.1 + 1.35 + 1.7) x 2/3.
   const all = ['water', 'fire', 'lightning', 'bronze'];
   let [s, hit] = sweep(all, (x) => { x.enemy.ward = 1; });
-  assert.equal(hit.damage, 40, 'straight through a ward');
+  assert.equal(hit.damage, 54, 'straight through a ward');
   assert.equal(s.enemy.burn, null);
   for (const k of ['chilled', 'stunned', 'tripped']) assert.equal(s.enemy[k], false);
   [s, hit] = sweep(['heal', 'ward', 'heal', 'power']);
   assert.equal(hit.damage, 0); assert.equal(hit.healed, 2000); assert.equal(s.player.hp, 7000);
   assert.ok(Math.abs(s.player.ward - 0.4 * 2 / 3) < 1e-9); assert.ok(Math.abs(s.player.power - 0.5) < 1e-9);
   [, hit] = sweep(all, (x) => { x.enemy.weak = 'bronze'; });
-  assert.ok(hit.damage > 40, 'weak spots count');
+  assert.ok(hit.damage > 54, 'weak spots count');
 });
 
 /** Every step of a whole turn, chains included. */
@@ -253,6 +253,67 @@ test('matching a special block clears its area, claims it and deals more', () =>
   }
   const s = run(lineUp('fire')); s.specials[at(4, 1)] = 'row'; s.specials[at(4, 5)] = 'bomb';
   assert.ok(play(s, 'player', SWAP).find((e) => e.type === 'blast').cells.includes(at(5, 5)), 'one sets off another');
+});
+
+/** A heal block at (4,1) and a fire at (4,0). SWAP brings in the second fire. */
+const withBlock = (color, kind) => {
+  const s = run(board([[4, 0, 'fire'], [4, 1, color || 'heal'], [5, 2, 'fire']]));
+  s.specials[at(4, 1)] = kind || 'row';
+  return s;
+};
+
+test('a heal block and two fires make a fire attack that also heals, and clear the row', () => {
+  for (const kind of ['row', 'col', 'bomb']) {
+    const s = withBlock('heal', kind);
+    assert.equal(legal(s, 'player', SWAP), true);
+    const events = play(s, 'player', SWAP), hits = events.filter((e) => e.type === 'match').map((e) => e.result);
+    assert.deepEqual(hits.map((r) => [r.color, r.n, r.added]), [['fire', 3, false], ['heal', 3, true]]);
+    assert.ok(hits[0].damage > 0); assert.equal(hits[1].amount, 1500, 'as much as a match of 3');
+    assert.ok(events.some((e) => e.type === 'blast')); assert.equal(s.land[at(4, 1)], 1);
+  }
+  const moved = run(board([[4, 0, 'fire'], [4, 1, 'fire'], [5, 2, 'heal']])); moved.specials[at(5, 2)] = 'col';
+  assert.equal(legal(moved, 'player', SWAP), true, 'the block itself can be the rune that moves in');
+  const beside = run(board([[4, 0, 'fire'], [4, 1, 'fire'], [4, 2, 'heal']])); beside.specials[at(4, 2)] = 'row';
+  assert.equal(legal(beside, 'player', [at(4, 1), at(4, 2)]), true, 'one that already lies in line goes off by sliding it along');
+});
+
+test('a block adds its colour in the right order: power first, and a ward for you', () => {
+  const plain = match(play(withBlock('heal'), 'player', SWAP)).damage;
+  const s = withBlock('power'), hits = play(s, 'player', SWAP).filter((e) => e.type === 'match').map((e) => e.result);
+  assert.deepEqual(hits.map((r) => r.color), ['power', 'fire']); assert.ok(hits[1].damage > plain * 1.7);
+  const w = withBlock('ward'); play(w, 'player', SWAP); assert.ok(w.player.ward >= 0.4);
+});
+
+test('only the player\'s own swap uses a block as another colour, never the monster or falling runes', () => {
+  const s = withBlock();
+  assert.equal(legal(s, 'enemy', SWAP), false);
+  s.board = E.swapped(s.board, ...SWAP);
+  assert.equal(E.findClusters(s.board).length, 0);
+  assert.ok(E.legalMoves(s, 'player').every((m) => m.clusters.every((c) => c.added || !c.cells.includes(at(4, 1)) || c.cells.includes(m.a) || c.cells.includes(m.b))));
+  const locked = withBlock(); locked.guard = { by: 'enemy', cells: [at(4, 1)] };
+  assert.equal(legal(locked, 'player', SWAP), false, 'a locked block sits out');
+});
+
+test('a match takes every touching rune of its colour, for both sides, but only a line of 4 leaves a block', () => {
+  for (const me of ['player', 'enemy']) {
+    const s = run(lineUp('fire')); s.board[at(3, 0)] = s.board[at(3, 1)] = 'fire';
+    const events = play(s, me, SWAP);
+    assert.equal(match(events).n, 5); assert.equal(events.find((e) => e.type === 'land').cells.length, 5);
+    assert.ok(s.specials.every((k) => k === null));
+  }
+  const used = withBlock(); used.board[at(4, 3)] = 'fire';
+  const events = whole(used, 'player', SWAP);
+  assert.deepEqual(events.find((e) => e.type === 'collapse').made, ['col']);
+  const cell = used.specials.indexOf('col');
+  assert.equal(used.board[cell], 'fire', 'the new block has the colour it was matched with');
+});
+
+test('an early eruption is no longer the whole fight, and saving up still pays', () => {
+  const s = E.createRunState(5, 0), hit = match(play(Object.assign(s, { board: lineUp('fire') }), 'player', SWAP)).damage;
+  const t = E.createRunState(5, 0); own(t, 'player', tiles(8));
+  const small = E.eruptDamage(t, 'player'); own(t, 'player', tiles(20));
+  assert.ok(small <= t.enemy.maxHp * 0.3 && small <= hit * 3.5, small + ' against a match of ' + hit);
+  assert.ok(E.eruptDamage(t, 'player') >= small * 3);
 });
 
 for (const [me, foe, owner] of BOTH) {
@@ -654,7 +715,7 @@ test('every kind of monster uses its skill', () => {
   const used = {};
   Object.keys(E.SKILLS).forEach((id) => {
     const from = Array.from({ length: 12 }, (_, i) => i + 1).find((stage) => E.nextEnemy(stage).kind === E.SKILLS[id].kind);
-    for (let seed = 1; seed <= 30 && !used[id]; seed++) {
+    for (let seed = 1; seed <= 90 && !used[id]; seed++) {
       simulateRun(seed, 'casual', (ev) => { if (ev.type === 'skill' && ev.actor === 'enemy') used[ev.id] = (used[ev.id] || 0) + 1; }, { from, rifts: 1 });
     }
   });
