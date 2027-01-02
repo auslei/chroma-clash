@@ -2110,9 +2110,10 @@ button.hero-badge:hover:not(:disabled) { border-color: var(--yellow); }
   .title-star, .rune-chip, .tile.is-hint, .title-screen::before,
   .tile.is-selected::after, .tile.is-selected .tile-art,
   .tile.is-matched .tile-art, .tile.is-firing .tile-art,
-  .special, .erupt-btn, .act, .act::after, .act .pixel-svg, .enemy-skill :is(b, .pips), .land-bar b, body.is-danger::after, .wall-fx i, .has-doom, .player-panel.has-aegis, .fork-card.is-open, .path-link.is-pending, .tile.is-freezing, .pop,
+  .special, .erupt-btn, .act, .enemy-skill :is(b, .pips), .land-bar b, body.is-danger::after, .wall-fx i, .has-doom, .player-panel.has-aegis, .fork-card.is-open, .path-link.is-pending, .tile.is-freezing, .pop,
   .turn-bar, .chain-meter, .unlock { animation: none !important; }
   .btn, .tile, .tile-art, .hp-fill { transition-duration: .01ms !important; }
+  .act::after, .act .pixel-svg { animation: none !important; }
   .erupt-btn::after { display: none; }
   .tile.is-clearing { animation-name: tileClear !important; }
   .callout.is-showing { animation-duration: .45s; }
